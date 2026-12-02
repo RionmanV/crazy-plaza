@@ -12,7 +12,8 @@ export interface PlayerCommand {
  // A chat line (one per request) and the newest chat message id already shown.
  chat?:string; seen?:number
 }
-export type ChatMessage={id:number;from:string;text:string;system:boolean}
+// by: the speaker's player id (for the speech bubble); system: a reply to a command.
+export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean}
 export interface PlayerSnapshot {
  seat?:number
  car?:number

@@ -334,9 +334,11 @@ test('katana: slash, X slash, then a flurry of stabs; only owners can hold it',(
 
 test('car boarding is exclusive, a fast car runs players over, E exits',async()=>{
  const {carSpawns}=await import('../shared/cars.mjs')
- const {room,advance,connect}=scenario(),a=connect(),b=connect(),{x,z,yaw}=carSpawns[0]
- room._place(a.token,x,z);room._place(b.token,x,z)
- assert.equal(player(a.send({interact:true}),a.id).car,0)
+ const {room,advance,connect}=scenario(),a=connect(),b=connect(),c=connect(),{x,z,yaw}=carSpawns[0]
+ room._place(a.token,x,z);room._place(b.token,x,z);room._place(c.token,x,z)
+ assert.equal(player(a.send({interact:true}),a.id).seat,0)
+ // The next one takes the free passenger seat; once both seats are taken nobody else gets in.
+ let ride=player(c.send({interact:true}),c.id);assert.equal(ride.car,0);assert.equal(ride.seat,1)
  assert.equal(player(b.send({interact:true}),b.id).car,-1)
  // b stands 9 units ahead of the car; the car speeds up before it reaches b.
  room._place(b.token,x+Math.sin(yaw)*9,z+Math.cos(yaw)*9)
@@ -564,4 +566,36 @@ test('wave rolls from the caster, sweeps players and vehicles in its path once',
  assert.ok(player(snap,b.id).z>10.5,'pushed along the wave')
  assert.equal(player(snap,c.id).hp,maxHealth,'behind the caster is safe')
  advance(2000);assert.equal(player(b.send(),b.id).hp,maxHealth-rule.damage,'hit once')
+})
+
+test('Retona: four seats, the closest free one; heavy in a crash',async()=>{
+ const {carSpawns,vehicles,bumpVehicles,freeSeat}=await import('../shared/cars.mjs')
+ const id=carSpawns.findIndex(c=>c.kind==='retona'),{x,z,yaw}=carSpawns[id]
+ const {room,connect}=scenario(),riders=[0,1,2,3,4].map(()=>connect())
+ for(const r of riders)room._place(r.token,x,z)
+ const seats=riders.map(r=>player(r.send({interact:true}),r.id))
+ assert.deepEqual(seats.slice(0,4).map(p=>p.car),[id,id,id,id])
+ assert.deepEqual(seats.slice(0,4).map(p=>p.seat).sort(),[0,1,2,3])
+ assert.equal(seats[4].car,-1,'full')
+ // Standing by the back right door picks the back right seat.
+ const retona={kind:'retona',x:0,z:0,yaw:0}
+ assert.equal(freeSeat({x:-2,z:-1},retona,new Set()),3)
+ assert.equal(freeSeat({x:-2,z:-1},retona,new Set([3])),1)
+ // A car driving into a parked Retona bounces off; the Retona barely moves.
+ const car={kind:'car',x:0,z:-3,yaw:0,speed:15,vx:0,vz:0},heavy={kind:'retona',x:0,z:0,yaw:Math.PI/2,speed:0,vx:0,vz:0}
+ bumpVehicles([car,heavy],[])
+ assert.ok(vehicles.retona.mass>vehicles.car.mass)
+ assert.ok(Math.hypot(heavy.vx,heavy.vz)+Math.abs(heavy.speed)<Math.abs(15-car.speed),JSON.stringify([car,heavy]))
+})
+
+test('firework is harmless: it goes off over the aimed spot without hurting or pushing anyone',()=>{
+ const {room,advance,connect}=scenario()
+ const a=connect(undefined,{uid:'a',skills:['firework']}),b=connect()
+ room._place(a.token,5,5);room._place(b.token,8,5)
+ advance(50)
+ let snap=a.send({cast:'firework',tx:8,tz:5})
+ assert.equal(player(snap,a.id).casts,1);assert.equal(player(snap,a.id).castSkill,'firework')
+ advance(skills.firework.delay+100)
+ snap=b.send();const target=player(snap,b.id)
+ assert.equal(target.hp,maxHealth);assert.equal(target.hit,0);assert.ok(Math.hypot(target.x-8,target.z-5)<.01)
 })

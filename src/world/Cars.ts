@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {carSpawns} from '../../server/shared/cars.mjs'
+import {carSpawns,vehicles} from '../../server/shared/cars.mjs'
 import {buildAvatar} from '../character/AvatarModel'
 import {normalizeAppearance} from '../../server/shared/characters.mjs'
 import type {PlayerSnapshot} from '../net/Network'
@@ -14,7 +14,7 @@ export class Cars{
  }
  // Vehicles beyond the spawned ones (an admin's /summon) are built when they first show up,
  // and rebuilt if a reused slot changes between car and bike.
- private make(kind:string,p:{x:number;z:number;yaw:number},i:number):Model{return kind==='bike'?this.bike(this.scene,p):this.car(this.scene,p,i)}
+ private make(kind:string,p:{x:number;z:number;yaw:number},i:number):Model{return kind==='bike'?this.bike(this.scene,p):kind==='retona'?this.retona(this.scene,p):this.car(this.scene,p,i)}
  private car(scene:T.Scene,p:{x:number;z:number;yaw:number},i:number):Model{
   {
    const root=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[]
@@ -80,6 +80,73 @@ export class Cars{
    box(.5,.13,.025,0,.62,-1.995,chrome)
    root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);return {kind:'car',root,body,wheels,wheelRadius:.43,front,riders,looks:['',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
   }
+ }
+ // Retona: a big four-seat off-roader. Open top with a roll bar, chunky tyres under wide
+ // fender flares, round lamps behind a bull bar and a spare wheel on the tailgate.
+ private retona(scene:T.Scene,p:{x:number;z:number;yaw:number}):Model{
+  const root=new T.Group(),body=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[];root.add(body)
+  const paint=new T.MeshStandardMaterial({color:0x56663a,metalness:.25,roughness:.55})
+  const trim=new T.MeshStandardMaterial({color:0x23282b,roughness:.75})
+  const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
+  const leather=new T.MeshStandardMaterial({color:0x5a3d2b,roughness:.9})
+  const glass=new T.MeshStandardMaterial({color:0xb8e1e9,transparent:true,opacity:.18,depthWrite:false,roughness:.1,side:T.DoubleSide})
+  const lamp=new T.MeshStandardMaterial({color:0xffefc4,emissive:0x8a7440})
+  const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,parent:T.Object3D=body)=>{
+   const mesh=new T.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=material!==glass;mesh.receiveShadow=true;parent.add(mesh);return mesh
+  }
+  const box=(w:number,h:number,d:number,x:number,y:number,z:number,m:T.Material=paint,parent:T.Object3D=body)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,parent)
+  // Chassis, hood, tub with floor and tailgate.
+  box(2.36,.3,4.5,0,.66,0,trim)
+  box(2.34,.56,1.5,0,1.08,1.45)
+  box(2.2,.06,1.3,0,1.38,1.4,trim)
+  box(2.2,.1,2.95,0,.86,-.72,trim)
+  for(const side of [-1,1])box(.12,.62,2.95,side*1.13,1.12,-.72)
+  box(2.34,.62,.12,0,1.12,-2.2)
+  // Grille with slats, round headlights, bull bar.
+  box(1.5,.46,.06,0,1.06,2.21,trim)
+  for(let j=-3;j<=3;j++)box(.05,.38,.04,j*.2,1.06,2.25,chrome)
+  for(const side of [-1,1]){
+   const light=add(new T.CylinderGeometry(.17,.17,.08,16),lamp,side*.88,1.12,2.22);light.rotation.x=Math.PI/2
+   box(.3,.14,.04,side*.9,1.0,-2.27,new T.MeshStandardMaterial({color:0xc93532,emissive:0x50100d}))
+   box(.07,.5,.07,side*.75,.95,2.42,chrome)
+  }
+  box(1.9,.08,.08,0,.82,2.45,chrome);box(1.9,.08,.08,0,1.16,2.45,chrome)
+  box(2.4,.16,.2,0,.62,2.3,trim);box(2.4,.16,.2,0,.62,-2.3,trim)
+  // Windscreen (folding frame), dashboard, steering wheel.
+  for(const side of [-1,1])box(.07,.75,.07,side*1.08,1.78,.72,trim)
+  box(2.22,.07,.07,0,2.15,.72,trim)
+  box(2.12,.66,.025,0,1.79,.72,glass)
+  box(2.16,.26,.32,0,1.48,.58,trim)
+  const steering=add(new T.TorusGeometry(.22,.035,8,24),trim,.6,1.62,.38);steering.rotation.x=-.5
+  // Roll bar over the back seats, joined to the windscreen by side rails.
+  for(const side of [-1,1]){
+   box(.09,1.1,.09,side*1.08,1.9,-1.35,trim)
+   const rail=box(.07,.07,2.1,side*1.08,2.3,-.32,trim);rail.rotation.x=.08
+   box(.18,.06,1.6,side*1.34,.6,-.1,chrome)
+  }
+  box(2.25,.09,.09,0,2.45,-1.35,trim)
+  // Seats: two in front, two behind (raised a little).
+  for(const [x,z] of vehicles.retona.seatsAt){
+   box(.8,.16,.72,x,1.02,z-.12,leather)
+   const back=box(.8,.62,.14,x,1.33,z-.52,leather);back.rotation.x=-.12
+  }
+  // Spare wheel on the tailgate.
+  const spare=add(new T.CylinderGeometry(.46,.46,.26,20),trim,0,1.25,-2.4);spare.rotation.x=Math.PI/2
+  const spareHub=add(new T.CylinderGeometry(.24,.24,.28,16),chrome,0,1.25,-2.4);spareHub.rotation.x=Math.PI/2
+  // Wheels under wide flares.
+  for(const side of [-1,1])for(const z of [-1.5,1.45]){
+   box(.34,.12,1.25,side*1.2,1.32,z,trim)
+   const pivot=new T.Group();pivot.position.set(side*1.2,.52,z);body.add(pivot)
+   const roll=new T.Group();pivot.add(roll);wheels.push(roll);if(z>0)front.push(pivot)
+   const tire=add(new T.CylinderGeometry(.52,.52,.42,24),trim,0,0,0,roll);tire.rotation.z=Math.PI/2
+   const hub=add(new T.CylinderGeometry(.26,.26,.44,16),chrome,0,0,0,roll);hub.rotation.z=Math.PI/2
+   for(let j=0;j<18;j++){const a=j*Math.PI/9;const lug=box(.44,.07,.09,0,Math.cos(a)*.52,Math.sin(a)*.52,trim,roll);lug.rotation.x=a}
+  }
+  vehicles.retona.seatsAt.forEach(([x,z],seat)=>{
+   const rider=new T.Group();rider.position.set(x,.97,z);rider.scale.setScalar(.61);body.add(rider);riders[seat]=rider
+  })
+  root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
+  return {kind:'retona',root,body,wheels,wheelRadius:.52,front,riders,looks:['','','',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
  }
  // A one-seat motorbike: two wheels, a fuel tank, a saddle and handlebars on the turning fork.
  private bike(scene:T.Scene,p:{x:number;z:number;yaw:number}):Model{
@@ -174,7 +241,7 @@ export class Cars{
     if(model.looks[seat]!==key){
      rider.clear();const body=new T.Group(),face=new T.Group(),arms:[T.Group,T.Group]=[new T.Group(),new T.Group()]
      rider.add(body);buildAvatar(body,face,arms,appearance)
-     arms.forEach(arm=>arm.rotation.x=model.kind==='bike'?-1.25:-.7);model.looks[seat]=key
+     arms.forEach(arm=>arm.rotation.x=model.kind==='bike'?-1.25:seat<2?-.7:-.25);model.looks[seat]=key
     }
    }
   }

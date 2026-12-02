@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {Cars} from './world/Cars'
-import {canReachCar,seatNear,driveCar,bumpVehicles,pushFromCars} from '../server/shared/cars.mjs'
+import {canReachCar,freeSeat,driveCar,bumpVehicles,pushFromCars} from '../server/shared/cars.mjs'
 /// <reference types="vite/client" />
 import * as T from 'three'
 import './style.css'
@@ -18,6 +18,7 @@ import {SkillBag} from './ui/SkillBag'
 import {SkillLoadout} from './skills/loadout'
 import {LightningFx} from './skills/LightningFx'
 import {WaveFx} from './skills/WaveFx'
+import {FireworkFx} from './skills/FireworkFx'
 import {Chat} from './ui/Chat'
 import {castTarget} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
@@ -36,9 +37,13 @@ scene.background=new T.Color(0xb4cb82)
 scene.add(new T.HemisphereLight(0xfff5dd,0xb0bc93,2.05))
 const sun=new T.DirectionalLight(0xffe4bd,2.25)
 sun.castShadow=true
-Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:1,far:78})
+// The shadow area is resized every frame to cover the whole screen (see the render loop),
+// so there is no line where shadows suddenly stop.
+Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:1,far:100})
 sun.shadow.camera.updateProjectionMatrix()
-sun.shadow.mapSize.set(1024,1024)
+const shadowSize=2048
+sun.shadow.mapSize.set(shadowSize,shadowSize)
+let shadowReach=19
 sun.shadow.normalBias=.041
 scene.add(sun,sun.target)
 const cars=new Cars(scene,(x,z,power,own)=>{const p=player.root.position,d=Math.hypot(x-p.x,z-p.z);if(d>30)return;audio.crash(power,own?1:1-d/30);if(own)hitstop=Math.max(hitstop,Math.min(.12,power/150));shake=Math.max(shake,own?Math.min(.75,.15+power/30):d<6?.2:0)})
@@ -87,15 +92,31 @@ const fx=new LightningFx(scene,(x,z)=>{
  const pos=player.root.position,near=Math.max(0,1-Math.hypot(x-pos.x,z-pos.z)/26)
  audio.thunder(.25+.75*near);shake=Math.max(shake,.08+.4*near)
 })
+const labels=document.querySelector<HTMLElement>('#plaza-names')!
 // Wave: "휘우우욱" as it rises, louder and shakier the closer it is.
 const waveFx=new WaveFx(scene,(x,z)=>{
  const pos=player.root.position,near=Math.max(0,1-Math.hypot(x-pos.x,z-pos.z)/30)
  audio.wave(.25+.75*near);shake=Math.max(shake,.05+.2*near)
 })
+// Firework: a whistle going up, then "팡! 타타닥" — closer is louder.
+const nearTo=(x:number,z:number,far:number)=>{const pos=player.root.position;return Math.max(0,1-Math.hypot(x-pos.x,z-pos.z)/far)}
+const fireworkFx=new FireworkFx(scene,(x,z)=>audio.launch(.3+.7*nearTo(x,z,30)),(x,z)=>{
+ const near=nearTo(x,z,30);audio.firework(.3+.7*near);shake=Math.max(shake,.12*near)
+})
 // Chat box (left of the minimap). Typing releases held movement keys.
 const chat=new Chat(text=>network.say(text),()=>input.reset())
-network.onChat=messages=>chat.add(messages)
-const labels=document.querySelector<HTMLElement>('#plaza-names')!
+// Speech bubbles over whoever said something, for a few seconds (longer for longer lines).
+const bubbles=new Map<string,{element:HTMLElement;until:number}>()
+network.onChat=messages=>{
+ chat.add(messages)
+ for(const m of messages){
+  if(m.system||!m.by)continue
+  let bubble=bubbles.get(m.by)
+  if(!bubble){const element=document.createElement('div');element.className='chat-bubble';labels.append(element);bubble={element,until:0};bubbles.set(m.by,bubble)}
+  bubble.element.textContent=m.text.length>60?m.text.slice(0,58)+'…':m.text
+  bubble.until=performance.now()+4500+m.text.length*70
+ }
+}
 scene.add(player.root);player.root.position.set(0,0,5)
 
 type Remote={avatar:Player;label:HTMLElement;attack:number;hit:number;dodges:number;jumps:number;bounces:number;casts:number}
@@ -192,7 +213,8 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number){
  if(snapshot.jumps!==remote.jumps){remote.jumps=snapshot.jumps;remote.avatar.jump()}
  if((snapshot.bounces??0)!==remote.bounces){remote.bounces=snapshot.bounces??0;remote.avatar.jump();world.bounceAt(snapshot.x,snapshot.z)}
  if((snapshot.casts??0)!==remote.casts){remote.casts=snapshot.casts;remote.avatar.strike(0)
-  if(snapshot.castSkill==='wave')waveFx.cast(snapshot.castFromX??snapshot.x,snapshot.castFromZ??snapshot.z,snapshot.castX,snapshot.castZ,snapshot.yaw)
+  if(snapshot.castSkill==='firework')fireworkFx.cast(snapshot.castX,snapshot.castZ)
+  else if(snapshot.castSkill==='wave')waveFx.cast(snapshot.castFromX??snapshot.x,snapshot.castFromZ??snapshot.z,snapshot.castX,snapshot.castZ,snapshot.yaw)
   else fx.cast(snapshot.castX,snapshot.castZ)}
  if(snapshot.hit!==remote.hit){remote.hit=snapshot.hit;remote.avatar.hit()}
  remote.avatar.animate(dt,snapshot.moving,snapshot.running,snapshot.hp===0)
@@ -259,7 +281,9 @@ renderer.setAnimationLoop((now:number)=>{
   if(ray.ray.intersectPlane(ground,aim)&&loadout.use(skill,now)){
    const at=castTarget(skill,pos.x,pos.z,aim.x,aim.z)
    network.cast(skill,at.x,at.z);player.strike(0)
-   if(skill==='wave')waveFx.cast(pos.x,pos.z,at.x,at.z,player.root.rotation.y);else fx.cast(at.x,at.z)
+   if(skill==='wave')waveFx.cast(pos.x,pos.z,at.x,at.z,player.root.rotation.y)
+   else if(skill==='firework')fireworkFx.cast(at.x,at.z)
+   else fx.cast(at.x,at.z)
   }
  }
  if(playing){
@@ -339,6 +363,14 @@ renderer.setAnimationLoop((now:number)=>{
   remote.label.style.left=((projected.x+1)*innerWidth/2)+'px'
   remote.label.style.top=((1-projected.y)*innerHeight/2)+'px'
  }
+ for(const [id,bubble] of bubbles){
+  const at=id===network.id?player.root.position:remotes.get(id)?.avatar.root.position
+  if(!at||now>bubble.until){bubble.element.remove();bubbles.delete(id);continue}
+  projected.copy(at);projected.y+=2.06*duckScale;projected.project(camera.view)
+  bubble.element.hidden=Math.abs(projected.x)>1||Math.abs(projected.y)>1
+  bubble.element.style.left=((projected.x+1)*innerWidth/2)+'px'
+  bubble.element.style.top=((1-projected.y)*innerHeight/2)+'px'
+ }
  hitstop=Math.max(0,hitstop-dt)
  player.animate(hitstop>0?dt*.06:dt,Math.hypot(pos.x-oldX,pos.z-oldZ)>.004,running,self?.hp===0)
  cars.update(network.cars,dt,drive.id,pos,drive.yaw,network.players)
@@ -356,18 +388,24 @@ renderer.setAnimationLoop((now:number)=>{
   const gate=pos.y<.5?warpAt(pos.x,pos.z):-1
   const door=network.state==='online'?doorNear(pos.x,pos.z):-1
   const terrain=bounceAt(pos.x,pos.z)?'점프하면 계속 튀어요':springAt(pos.x,pos.z)?'회복 온천':boostAt(pos.x,pos.z)?'가속 발판':mudAt(pos.x,pos.z)?'진흙탕 · 이동이 느려져요':riverFlow(pos.x,pos.z)?'물살 · 움직이지 않아도 흘러가요':inCircle(pos.x,pos.z,windField)?'바람길 · 점프하면 옆으로 밀려요':''
-  const reachable=network.cars.find(c=>canReachCar(pos,c,network.doors)&&!network.players.some(p=>p.car===c.id&&p.seat===seatNear(pos,c)))
+  const taken=(id:number)=>new Set(network.players.filter(p=>p.car===id&&p.hp>0).map(p=>p.seat??-1))
+  const reachable=network.cars.find(c=>canReachCar(pos,c,network.doors)&&freeSeat(pos,c,taken(c.id))>=0)
   const riding=network.cars.find(c=>c.id===self?.car)
   const carNear=!!riding||!!reachable
   prompt.hidden=!alive||!(carNear||gate>=0||door>=0||terrain)
   prompt.querySelector('kbd')?.toggleAttribute('hidden',!carNear&&gate<0&&door<0)
-  if(carNear)promptText.textContent=riding?(riding.kind==='bike'?'오토바이 · E 내리기':self?.seat===0?'운전석 · E 내리기':'조수석 · E 내리기')
-   :reachable?.kind==='bike'?'오토바이 타기':'가까운 쪽 좌석 타기 · 왼쪽 운전석'
+  if(carNear)promptText.textContent=riding?(riding.kind==='bike'?'오토바이 · E 내리기':(['운전석','조수석'][self?.seat??0]??'뒷좌석')+' · E 내리기')
+   :reachable?.kind==='bike'?'오토바이 타기':reachable?.kind==='retona'?'레토나 타기 · 가까운 빈 좌석':'가까운 쪽 좌석 타기 · 왼쪽 운전석'
   else if(gate>=0)promptText.textContent=warps[gate].label+' 이동'
   else if(door>=0)promptText.textContent=network.doors[door]?'문 닫기':'문 열기'
   else promptText.textContent=terrain
  }
- sun.target.position.set(pos.x*.98,0,pos.z*.98)
+ // Shadows reach a little past the screen's corners (tall trees cast from just off screen).
+ const reach=Math.ceil(camera.groundReach()+4)
+ if(reach!==shadowReach){shadowReach=reach;Object.assign(sun.shadow.camera,{left:-reach,right:reach,top:reach,bottom:-reach});sun.shadow.camera.updateProjectionMatrix()}
+ // Centred on what the camera sees, moved in whole shadow pixels so edges don't shimmer.
+ const texel=2*shadowReach/shadowSize,focus=camera.focus
+ sun.target.position.set(Math.round(focus.x/texel)*texel,0,Math.round(focus.z/texel)*texel)
  sun.position.copy(sun.target.position).add(sunOffset)
- fx.update(dt);waveFx.update(dt);chat.update(now);world.update(dt);renderer.render(scene,camera.view)
+ fx.update(dt);waveFx.update(dt);fireworkFx.update(dt);chat.update(now);world.update(dt);renderer.render(scene,camera.view)
 })

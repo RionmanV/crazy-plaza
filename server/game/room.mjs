@@ -1,4 +1,4 @@
-import {carSpawns,canReachCar,exitCar,seatNear,driveCar,bumpVehicles,velocityOf,carOverlap,pushFromCars,specOf,carBlocked} from '../shared/cars.mjs'
+import {carSpawns,canReachCar,exitCar,seatNear,driveCar,bumpVehicles,velocityOf,carOverlap,pushFromCars,specOf,carBlocked,freeSeat} from '../shared/cars.mjs'
 import {knockProp,restoreProps,propsNear,propSnapshot} from '../shared/props.mjs'
 import {weaponNames,vehicleNames,skillAliases,resolveName,commandWords} from '../shared/names.mjs'
 import {randomBytes} from 'node:crypto'
@@ -27,8 +27,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant} = 
  // Chat: recent messages with increasing ids. `to` makes one private (replies to commands).
  const chat = []
  let chatId = 0
- const say = (text, {from = '', to = null, system = false} = {}) => {
-  chat.push({id: ++chatId, from, text, to, system})
+ const say = (text, {from = '', by = '', to = null, system = false} = {}) => {
+  chat.push({id: ++chatId, from, by, text, to, system})
   if (chat.length > 80) chat.shift()
  }
  const reply = (player, text) => say(text, {to: player.id, system: true})
@@ -113,7 +113,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant} = 
     player.punchWeapon=player.weapon
    }
   }
-  const news=chat.filter(m=>m.id>player.chatSeen&&(!m.to||m.to===player.id)).slice(-12).map(({id,from,text,system})=>({id,from,text,system}))
+  const news=chat.filter(m=>m.id>player.chatSeen&&(!m.to||m.to===player.id)).slice(-12).map(({id,from,by,text,system})=>({id,from,by,text,system}))
   return {cars,doors:open,props:propSnapshot(knocked,time),chat:news,players:[...players.values()].map(p=>({
    car:p.car,seat:p.seat,id:p.id,name:p.name,appearance:p.appearance,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
@@ -128,7 +128,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant} = 
   if(!clean||time<player.chatReady)return
   player.chatReady=time+600
   if(clean.startsWith('/'))command(player,clean)
-  else say(clean,{from:player.name})
+  else say(clean,{from:player.name,by:player.id})
  }
  // A player by name: exact, or ignoring spaces and case ("게스트3"); 나/me is yourself.
  function findPlayer(name,self){
@@ -162,7 +162,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant} = 
   }
   if(name==='summon'){
    const kind=resolveName(vehicleNames,args[0])
-   if(!kind)return reply(player,'소환할 수 있는 것: 차(car), 오토바이(bike)')
+   if(!kind)return reply(player,'소환할 수 있는 것: 차(car), 오토바이(bike), 레토나(retona)')
    return summon(player,kind)
   }
   if(!['give','skill','money'].includes(name))return reply(player,'모르는 명령어예요. '+help)
@@ -211,13 +211,15 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant} = 
    if(!free)return reply(player,'소환한 탈것이 모두 사용 중이에요.')
    Object.assign(free,fresh)
   }else cars.push({...fresh,id:cars.length,crashes:0,crash:0})
-  reply(player,`${kind==='bike'?'오토바이':'차'}를 소환했어요.`)
+  reply(player,`${{bike:'오토바이',retona:'레토나'}[kind]??'차'}를 소환했어요.`)
  }
  // Toggle the door in reach. A door will not close on someone standing in the doorway.
  function interact(player,time) {
   if(player.car>=0){const exit=exitCar(cars[player.car],open,player.seat);if(exit){Object.assign(player,exit);player.car=-1;player.seat=-1;player.warped++}player.interactReady=time+500;return}
-  const car=cars.find(c=>canReachCar(player,c,open) && ![...players.values()].some(p=>p.car===c.id&&p.seat===seatNear(player,c)&&!p.respawnAt))
-  if(car&&player.y<.5){player.seat=seatNear(player,car);player.car=car.id;player.x=car.x;player.z=car.z;player.warped++;player.dodgeEnd=0;player.punchAt=0;player.interactReady=time+500;return}
+  // The closest free seat of a vehicle in reach (the driver's seat drives).
+  const taken=c=>new Set([...players.values()].filter(p=>p.car===c.id&&!p.respawnAt).map(p=>p.seat))
+  const car=cars.find(c=>canReachCar(player,c,open)&&freeSeat(player,c,taken(c))>=0)
+  if(car&&player.y<.5){player.seat=freeSeat(player,car,taken(car));player.car=car.id;player.x=car.x;player.z=car.z;player.warped++;player.dodgeEnd=0;player.punchAt=0;player.interactReady=time+500;return}
 
   const gate=player.y<.5?warpAt(player.x,player.z):-1
   if(gate>=0){
@@ -302,7 +304,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant} = 
   for(const caster of players.values()) {
    while(caster.strikes.length && caster.strikes[0].at<=time) {
     const strike=caster.strikes.shift(),rule=skills[strike.skill]
-    for(const target of players.values()) {
+    // Harmless skills (the firework) only look and sound.
+    if(rule.damage||rule.knock)for(const target of players.values()) {
      if(target===caster || target.respawnAt || target.dodgeEnd>time)continue
      const dx=target.x-strike.x,dz=target.z-strike.z,dist=Math.hypot(dx,dz)
      if(dist>rule.radius+playerRadius)continue

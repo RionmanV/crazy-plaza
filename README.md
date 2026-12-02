@@ -187,7 +187,7 @@ WASD 이동, Shift 달리기, Space 점프(벤치·화단·쿠션·침대 위로
 - `src/character/` 오리 캐릭터, `src/weapons/` 무기 정의·전투 동작·보유 무기, `src/world/` 맵·분수대·지도, `src/skills/` 스킬 효과·장착 칸, `src/ui/` 로비·가방·스킬 가방·단축칸
 - `server/index.mjs` HTTP API, `server/game/room.mjs` 광장 방(서버 판정), `server/db/postgres.mjs` DB 저장소, `server/tests/` 테스트
 - `server/shared/` 서버와 클라이언트가 함께 쓰는 규칙: `world.mjs`(맵·충돌·점프 물리), `weapons.mjs`(무기 수치·별·콤보), `skills.mjs`(스킬 수치), `cars.mjs`(탈것), `props.mjs`(쓰러지는 소품), `names.mjs`(명령어에 쓰는 이름·별칭)
-- `db/migrations/` DB 스키마 변경(001 계정, 002 게스트, 003 무기 별·보유 개수, 004 스킬 보유, 006 카타나, 007 파도 스킬·관리자 지급 함수 — 005는 캐릭터 작업용으로 비워 둠)
+- `db/migrations/` DB 스키마 변경(001 계정, 002 게스트, 003 무기 별·보유 개수, 004 스킬 보유, 006 카타나, 007 파도 스킬·관리자 지급 함수, 008 폭죽 스킬 — 005는 캐릭터 작업용으로 비워 둠)
 - `CATALOG.md` 무기·탈것·스킬·소품 목록과 관리자 명령어(/tp /give /summon /skill /money)
 
 광장에 입장한 게스트와 로그인 사용자는 하나의 공간을 공유합니다(동시 최대 32명). 서버가 이동·장애물·타격·넉백·체력·리스폰을 판정합니다. 광장 데이터를 가져오지 못하면 연결을 재시도하며 잠시 혼자 둘러볼 수 있습니다. 서버 재시작이나 로비 복귀 시 광장 위치는 초기화됩니다.

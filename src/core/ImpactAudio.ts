@@ -131,6 +131,23 @@ export class ImpactAudio {
   this.whoosh(600,150,1.4,.18*v,.5)
   this.tone('sine',110,42,1.1,.2*v,320,.35)
  }
+ // A rocket going up: a thin rising whistle with a hiss.
+ launch(near=1,length=.65){
+  const v=Math.max(.15,Math.min(1,near))
+  this.tone('sine',700,2300,length,.05*v,4000)
+  this.whoosh(2500,5200,length,.06*v)
+ }
+ // "팡!" then "타타닥": a sharp bang with a deep thump, and a shower of crackles fading out.
+ firework(near=1){
+  const v=Math.max(.15,Math.min(1,near))
+  this.burst('highpass',1400,.1,.5*v)
+  this.tone('sine',160,45,.35,.4*v,600)
+  this.burst('lowpass',500,.3,.3*v,.01)
+  for(let i=0;i<16;i++){
+   const at=.16+i*.045+Math.random()*.05
+   this.burst('highpass',3500+Math.random()*3000,.025+Math.random()*.02,(.18-i*.008)*v,at)
+  }
+ }
  roll(){this.whoosh(1400,350,.3,.16)}
  hop(){this.tone('sine',260,520,.12,.05,1400)}
  boing(){

@@ -24,7 +24,7 @@ export class Input {
   const select=(n:number)=>{this.selected=n;document.querySelectorAll('.slot.skill').forEach((e,i)=>e.classList.toggle('aiming',i===n))}
   for(let i=0;i<3;i++)document.querySelector('#slot-skill-'+(i+1))!.addEventListener('click',()=>select(this.selected===i?-1:i))
   const ui=document.createElement('div');ui.id='touch-controls';ui.hidden=true
-  ui.innerHTML='<div id="joystick"><i></i></div><div class="touch-actions"><button data-key="use">E 탑승·사용</button><button data-key="jump">점프</button><button data-key="dodge">구르기</button><button data-key="attack">공격</button></div><p>가로 화면으로 돌려 플레이하세요</p>'
+  ui.innerHTML='<div id="joystick"><i></i></div><div class="touch-actions"><button data-key="use">탑승·사용</button><button data-key="jump">점프</button><button data-key="dodge">구르기</button><button data-key="attack">공격</button></div><p>가로 화면으로 돌려 플레이하세요</p>'
   document.body.append(ui)
   ui.querySelectorAll('button').forEach(b=>b.onpointerdown=e=>{e.preventDefault();if(!this.active)return;if(b.dataset.key==='use')handlers.use();if(b.dataset.key==='jump')this.jumps=true;if(b.dataset.key==='dodge')this.dodges=true;if(b.dataset.key==='attack')this.attacks=true})
   const stick=ui.querySelector<HTMLElement>('#joystick')!

@@ -2,14 +2,20 @@ import {clearAt,houseAt,circleBlocked,playerRadius} from './world.mjs'
 // Vehicles face +z at yaw 0, so the driver's left is local +x. The driver sits on the left.
 // w/l: half width and half length of the body (players bump into this box).
 // The body is overlapping circles along its length for walls and other vehicles.
-// mass decides who flies further when two vehicles bump: a bike (1) bounces off a car (3).
+// mass decides who flies further when two vehicles bump: a bike (1) bounces off a car (3),
+// and the heavy Retona (7) shoves a car aside while barely moving itself.
+// seatsAt: [side, along] of each seat in the vehicle's own frame (side + = left); seat 0 drives.
 export const vehicles={
- car:{w:1.12,l:1.98,radius:1.1,offsets:[-.88,0,.88],seats:2,mass:3,top:22,reverse:8,accel:17,brake:30,coast:4.5,turn:2.4},
- bike:{w:.42,l:1.05,radius:.5,offsets:[-.55,.55],seats:1,mass:1,top:27,reverse:5,accel:24,brake:34,coast:5,turn:3.3}
+ car:{w:1.12,l:1.98,radius:1.1,offsets:[-.88,0,.88],seats:2,mass:3,top:22,reverse:8,accel:17,brake:30,coast:4.5,turn:2.4,
+  seatsAt:[[.53,-.05],[-.53,-.05]]},
+ bike:{w:.42,l:1.05,radius:.5,offsets:[-.55,.55],seats:1,mass:1,top:27,reverse:5,accel:24,brake:34,coast:5,turn:3.3,
+  seatsAt:[[0,-.42]]},
+ retona:{w:1.34,l:2.32,radius:1.3,offsets:[-1.05,0,1.05],seats:4,mass:7,top:21,reverse:7,accel:15,brake:27,coast:4,turn:2.1,
+  seatsAt:[[.6,.25],[-.6,.25],[.6,-.95],[-.6,-.95]]}
 }
 export const carSpawns=[
  {kind:'car',x:14,z:-3,yaw:Math.PI/2},{kind:'car',x:-14,z:-3,yaw:-Math.PI/2},{kind:'car',x:3,z:-16,yaw:Math.PI},
- {kind:'bike',x:-3,z:-16,yaw:Math.PI}
+ {kind:'bike',x:-3,z:-16,yaw:Math.PI},{kind:'retona',x:0,z:-23,yaw:Math.PI/2}
 ]
 export const specOf=car=>vehicles[car.kind]??vehicles.car
 // Crashes are heavy, not bouncy: little of the closing speed comes back (bounciness),
@@ -30,7 +36,7 @@ export function canReachCar(player,car,doors){
 }
 // Each seat gets out on its own side first.
 export function exitCar(car,doors,seat=0){
- const spec=specOf(car),side=seat===1?-Math.PI/2:Math.PI/2
+ const spec=specOf(car),side=(spec.seatsAt[seat]?.[0]??1)<0?-Math.PI/2:Math.PI/2
  for(const angle of [side,-side,Math.PI,0]){
   const yaw=car.yaw+angle,away=angle===0||angle===Math.PI?spec.l+.62:spec.w+.88
   const x=car.x+Math.sin(yaw)*away,z=car.z+Math.cos(yaw)*away
@@ -38,12 +44,16 @@ export function exitCar(car,doors,seat=0){
  }
  return null
 }
-// 0 = driver (left side), 1 = passenger (right side). A bike has only the driver's seat.
-export function seatNear(player,car){
- if(specOf(car).seats<2)return 0
- const side=(player.x-car.x)*Math.cos(car.yaw)-(player.z-car.z)*Math.sin(car.yaw)
- return side>=0?0:1
+// The seat closest to where the player stands: 0 = driver (front left), 1 = front passenger,
+// 2/3 = back seats (Retona). A bike has only the driver's seat.
+const seatOrder=(player,car)=>{
+ const spec=specOf(car),dx=player.x-car.x,dz=player.z-car.z,s=Math.sin(car.yaw),c=Math.cos(car.yaw)
+ const side=dx*c-dz*s,along=dx*s+dz*c
+ return spec.seatsAt.map(([x,z],seat)=>({seat,d:Math.hypot(side-x*2,along-z)})).sort((a,b)=>a.d-b.d||a.seat-b.seat).map(o=>o.seat)
 }
+export const seatNear=(player,car)=>seatOrder(player,car)[0]
+// The closest seat nobody sits in (taken: a Set of seat numbers), or -1 when full.
+export function freeSeat(player,car,taken){return seatOrder(player,car).find(seat=>!taken.has(seat))??-1}
 // Velocity on the ground: driven speed along the heading plus the sideways shove from bumps.
 export const velocityOf=car=>({x:Math.sin(car.yaw)*(car.speed||0)+(car.vx||0),z:Math.cos(car.yaw)*(car.speed||0)+(car.vz||0)})
 // One step of driving. gas: +1 W (accelerate / brake when reversing), -1 S (brake, then reverse).

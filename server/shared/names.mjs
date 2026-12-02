@@ -7,11 +7,13 @@ export const weaponNames = {
 }
 export const vehicleNames = {
  car: ['car', '자동차', '차'],
- bike: ['bike', '오토바이', '바이크', 'motorbike']
+ bike: ['bike', '오토바이', '바이크', 'motorbike'],
+ retona: ['retona', '레토나', '지프', 'jeep', '4인승']
 }
 export const skillAliases = {
  lightning: ['lightning', '라이트닝', '번개'],
- wave: ['wave', '파도']
+ wave: ['wave', '파도'],
+ firework: ['firework', '폭죽', '불꽃놀이', '불꽃']
 }
 // The id for a typed name (case and spaces ignored), or null.
 export function resolveName(table, word) {
