@@ -33,10 +33,13 @@ export const obstacles:Obstacle[]
 export function openGround(x:number,z:number,clearance?:number):boolean
 export function clearAt(x:number,z:number,open?:ArrayLike<unknown>,y?:number):boolean
 export function circleBlocked(x:number,z:number,radius:number,open?:ArrayLike<unknown>):boolean
-export function groundAt(x:number,z:number,y?:number):number
+export function groundAt(x:number,z:number,y?:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):number
 export function moveAcross(position:{x:number;z:number;y?:number},dx:number,dz:number,open?:ArrayLike<unknown>):void
 export function walkTerrain(position:{x:number;z:number;y?:number},dx:number,dz:number,dt:number,open?:ArrayLike<unknown>,dodging?:boolean):void
-export function fall(state:{x:number;z:number;y:number;vy:number;bounced?:boolean},dt:number):boolean
-export function grounded(state:{x:number;z:number;y:number;vy:number}):boolean
+export function fall(state:{x:number;z:number;y:number;vy:number;bounced?:boolean},dt:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):boolean
+export function grounded(state:{x:number;z:number;y:number;vy:number},open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):boolean
+export type PropKind='tree'|'bed'|'dresser'|'table'|'stool'
+export const furniture:readonly {kind:PropKind;x:number;z:number;r:number}[]
+export const props:readonly {kind:PropKind;x:number;z:number;r:number;power:number;house:number}[]
 export function doorNear(x:number,z:number,reach?:number):number
 export function houseAt(x:number,z:number):number

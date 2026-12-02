@@ -404,18 +404,31 @@ test('two seats: right passenger cannot drive, left driver speeds up, steers and
  assert.equal(state.cars[0].x,x);assert.equal(state.cars[0].z,z)
 })
 
-test('cars stop at walls and other cars, players cannot walk through a parked car',async()=>{
- const {driveCar,carBlocked,carSpawns,pushFromCars,carOverlap}=await import('../shared/cars.mjs')
- // Driving straight at another parked car stops short of it.
- const parked={x:0,z:20,yaw:0},car={x:0,z:10,yaw:0,speed:0}
- for(let i=0;i<120;i++)driveCar(car,1,0,.033,[],[parked])
- assert.ok(car.z<parked.z-3.5&&car.z>parked.z-5)
- assert.equal(carBlocked(car.x,car.z,car.yaw,[],[parked]),false)
- // The fountain blocks a car too.
- const toFountain={x:0,z:-12,yaw:0,speed:0}
+test('vehicles bounce off each other like bumper cars, by weight; walls stop them',async()=>{
+ const {driveCar,bumpVehicles,carBlocked,carSpawns,pushFromCars,carOverlap,velocityOf}=await import('../shared/cars.mjs')
+ // A car driving into a parked car shoves it forward and bounces back.
+ const parked={kind:'car',x:0,z:20,yaw:0},car={kind:'car',x:0,z:10,yaw:0,speed:0}
+ let bumped=0
+ for(let i=0;i<90;i++){driveCar(car,i<40?1:0,0,.033,[]);driveCar(parked,0,0,.033,[]);bumped+=bumpVehicles([car,parked],[]).length}
+ assert.ok(bumped>=1)
+ assert.ok(parked.z>21,'parked car is pushed')
+ assert.ok(car.z<parked.z-3.9,'cars end up apart')
+ // A light bike bounces off a heavy car harder than the car moves.
+ const bike={kind:'bike',x:0,z:-10,yaw:0,speed:10},truck={kind:'car',x:0,z:-8,yaw:Math.PI/2,speed:0}
+ bumpVehicles([bike,truck],[])
+ const vb=velocityOf(bike),vt=velocityOf(truck)
+ assert.ok(vb.z<0,'bike bounces back')
+ assert.ok(Math.hypot(vt.x,vt.z)<Math.abs(vb.z)+10)
+ assert.ok(Math.hypot(vt.x,vt.z)>0,'parked car gets shoved too')
+ // Even a gentle tap gives a little boing.
+ const tapper={kind:'car',x:0,z:0,yaw:0,speed:1},b={kind:'car',x:0,z:3.9,yaw:0,speed:0}
+ assert.equal(bumpVehicles([tapper,b],[]).length,1)
+ assert.ok(velocityOf(b).z>=1.5)
+ // The fountain blocks a car.
+ const toFountain={kind:'car',x:0,z:-12,yaw:0,speed:0}
  for(let i=0;i<120;i++)driveCar(toFountain,1,0,.033,[])
  assert.ok(toFountain.z<-2.1-1.98+.3)
- for(const spawn of carSpawns)assert.equal(carBlocked(spawn.x,spawn.z,spawn.yaw,[],carSpawns.filter(s=>s!==spawn)),false)
+ for(const spawn of carSpawns)assert.equal(carBlocked(spawn,undefined,undefined,undefined,[]),false)
  const duck={x:parked.x+.3,z:parked.z+1,y:0}
  pushFromCars(duck,[parked],[])
  assert.equal(carOverlap(duck.x,duck.z,parked),null)
@@ -426,4 +439,54 @@ test('cars stop at walls and other cars, players cannot walk through a parked ca
  const me=player(a.send(),a.id)
  assert.equal(carOverlap(me.x,me.z,spawn),null)
  assert.ok(Math.hypot(me.x-spawn.x,me.z-spawn.z)<2.6)
+})
+
+test('hammer shoves furniture, fists do not; it stops blocking and comes back after 30s',async()=>{
+ const {props,houses,clearAt:clear}=await import('../shared/world.mjs')
+ const {propLife}=await import('../shared/props.mjs')
+ const {room,advance,connect}=scenario()
+ const [hx,hz]=houses[0],bed=props.findIndex(p=>p.kind==='bed'&&p.house===0)
+ const a=connect(undefined,{uid:'a',weapon:'hammer',owned:['fist','hammer']})
+ // Stand in the house, below the bed, facing it (-z).
+ room._place(a.token,props[bed].x,props[bed].z+1.9)
+ advance(50)
+ let state=a.send({yaw:Math.PI,weapon:'fist',attack:true});advance(400)
+ state=a.send({yaw:Math.PI,weapon:'fist'})
+ assert.equal(state.props.length,0,'a fist does not move furniture')
+ advance(800);a.send({yaw:Math.PI,weapon:'hammer'});advance(100)
+ a.send({yaw:Math.PI,weapon:'hammer',attack:true});advance(weapons.hammer.windup+50)
+ state=a.send({yaw:Math.PI,weapon:'hammer'})
+ const moved=state.props.find(p=>p[0]===bed)
+ assert.ok(moved,'the bed was hit')
+ assert.ok(moved[2]<0,'it slid away from the hammer (towards -z)')
+ assert.ok(Math.hypot(moved[1],moved[2])>.5,'and skidded along the back wall')
+ assert.ok(player(state,a.id).landed>0)
+ // Where the bed stood is now walkable.
+ assert.equal(clear(props[bed].x,props[bed].z,Object.assign([],{knocked:new Set([bed])}),0),true)
+ assert.equal(clear(props[bed].x,props[bed].z,[],0),false)
+ // Trees need more than a hammer.
+ assert.ok(state.props.every(p=>props[p[0]].kind!=='tree'))
+ // 30 seconds later it is back (the duck walked away from the spot first).
+ room._place(a.token,hx-2.2,hz+1.6)
+ for(let t=0;t<propLife+500;t+=1000){advance(1000);a.send({yaw:Math.PI})}
+ advance(50)
+ const after=a.send({yaw:Math.PI});assert.equal(after.props.length,0,JSON.stringify([after.props,player(after,a.id).x,player(after,a.id).z,hx,hz]))
+})
+
+test('lightning fells a tree; a fallen tree stops blocking until it stands up',()=>{
+ return import('../shared/world.mjs').then(({props,trees})=>{
+  const {room,advance,connect}=scenario()
+  const tree=props.findIndex(p=>p.kind==='tree'&&Math.hypot(p.x,p.z)<40)
+  const {x,z}=props[tree]
+  const a=connect(undefined,{uid:'a',skills:['lightning']})
+  room._place(a.token,x+3,z)
+  advance(50)
+  a.send({cast:'lightning',tx:x+.5,tz:z})
+  advance(skills.lightning.delay+50)
+  const state=a.send()
+  const fallen=state.props.find(p=>p[0]===tree)
+  assert.ok(fallen,'the tree fell')
+  assert.equal(fallen[4],1)
+  assert.ok(trees.length>0)
+ })
 })

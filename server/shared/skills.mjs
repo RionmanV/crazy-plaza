@@ -5,7 +5,7 @@ export const skillSlots = 3
 export const skills = {
  // A bolt strikes the ground at the cursor after a short warning flash.
  lightning: {name:'라이트닝', detail:'마우스가 가리키는 땅에 번개를 내리쳐요', damage:50, radius:1.9,
-  range:13, delay:380, cooldown:6000, knock:12}
+  range:13, delay:380, cooldown:6000, knock:12, smash:2}
 }
 export const skillNames = Object.keys(skills)
 

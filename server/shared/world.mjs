@@ -99,11 +99,28 @@ function houseWalls() {
   {x:w - t, z:0, w:t, d},
   {x:(-w + left) / 2, z:d - t, w:(left + w) / 2, d:t},
   {x:(right + w) / 2, z:d - t, w:(w - right) / 2, d:t},
-  {x:1.75, z:-1.3, w:.72, d:.95, top:.6},  // bed
-  {x:-1.45, z:-1.75, w:.8, d:.38, top:.9}  // dresser
+  {x:1.75, z:-1.3, w:.72, d:.95, top:.6, furniture:0},  // bed
+  {x:-1.45, z:-1.75, w:.8, d:.38, top:.9, furniture:1}  // dresser
  ]
 }
 export const doors = houses.map(([x,z]) => ({x:x + house.doorX, z:z + house.d - .1}))
+// Things a hit can knock over, in a fixed order shared by server and client (the id is the index).
+// power: how strong the hit must be (1: hammer/katana, 2: lightning or a fast vehicle).
+// Furniture belongs to a house; the five pieces of each house follow the trees.
+export const furniture = [
+ {kind:'bed', x:1.75, z:-1.3, r:.9},
+ {kind:'dresser', x:-1.45, z:-1.75, r:.8},
+ {kind:'table', x:.1, z:.35, r:.6},
+ {kind:'stool', x:-.85, z:.35, r:.28},
+ {kind:'stool', x:1.05, z:.35, r:.28}
+]
+export const props = [
+ ...trees.map(([x,z])=>({kind:'tree', x, z, r:.6, power:2, house:-1})),
+ ...houses.flatMap(([hx,hz],index)=>furniture.map(f=>({...f, x:hx+f.x, z:hz+f.z, power:1, house:index})))
+]
+const propOf = (index, piece) => trees.length + index*furniture.length + piece
+// A knocked-over prop stops blocking: open.knocked (a Set of prop ids) lists them.
+const ignored = (o, open) => (o.door!==undefined && open && open[o.door]) || (o.prop!==undefined && open?.knocked?.has(o.prop))
 export const obstacles = [
  {x:0,z:0,r:2.1}, // fountain at the road crossing
  pond,
@@ -113,9 +130,9 @@ export const obstacles = [
  windmill,
  ...taxis.map(([x,z])=>({x,z,w:.78,d:1.22,top:1.02})),
  ...boulders.map(([x,z,r])=>({x,z,r:r*.74})),
- ...trees.map(([x,z])=>({x,z,r:.5})),
+ ...trees.map(([x,z],i)=>({x,z,r:.5,prop:i})),
  ...houses.flatMap(([hx,hz],index)=>[
-  ...houseWalls().map(o=>({...o,x:hx+o.x,z:hz+o.z,house:index})),
+  ...houseWalls().map(o=>({...o,x:hx+o.x,z:hz+o.z,house:index,...(o.furniture!==undefined?{prop:propOf(index,o.furniture)}:{})})),
   {x:doors[index].x,z:doors[index].z,w:house.doorHalf,d:.1,house:index,door:index}
  ]),
  ...benches.map(([x,z])=>({x,z,w:1.11,d:.44,top:.7})),
@@ -143,11 +160,12 @@ const overlaps=(o,x,z,radius)=>'r' in o
  ? Math.hypot(x-o.x,z-o.z)<o.r+radius
  : Math.hypot(Math.max(0,Math.abs(x-o.x)-o.w),Math.max(0,Math.abs(z-o.z)-o.d))<radius
 // open: door states indexed like `doors` (truthy = open). Omitted means every door is closed.
+// open.knocked: ids of props knocked over (they do not block).
 // y: the feet height; an obstacle whose top is at or below the feet does not block.
 export function clearAt(x,z,open,y=0) {
  if (Math.max(Math.abs(x),Math.abs(z))>halfSize-playerRadius) return false
  return !nearObstacles(x,z).some(o=>{
-  if(o.door!==undefined && open && open[o.door])return false
+  if(ignored(o,open))return false
   if(o.top!==undefined && y>=o.top-.001)return false
   return overlaps(o,x,z,playerRadius)
  })
@@ -158,16 +176,16 @@ export function circleBlocked(x,z,radius,open) {
  for(let ix=cellIndex(x-radius);ix<=cellIndex(x+radius);ix++)
   for(let iz=cellIndex(z-radius);iz<=cellIndex(z+radius);iz++)
    for(const o of cells.get(cellKey(ix,iz))??noObstacles){
-    if(o.door!==undefined && open && open[o.door])continue
+    if(ignored(o,open))continue
     if(overlaps(o,x,z,radius))return true
    }
  return false
 }
 // Height of whatever a duck centred at (x,z) stands on: 0 for the ground, or the top of a
 // bench/planter/... it is over (half the body must be over it, so ducks drop off edges).
-export function groundAt(x,z,y=Infinity) {
+export function groundAt(x,z,y=Infinity,open) {
  let ground=0
- for(const o of nearObstacles(x,z))if(o.top!==undefined && o.top<=y+.001 && o.top>ground && overlaps(o,x,z,playerRadius*.5))ground=o.top
+ for(const o of nearObstacles(x,z))if(o.top!==undefined && !ignored(o,open) && o.top<=y+.001 && o.top>ground && overlaps(o,x,z,playerRadius*.5))ground=o.top
  return ground
 }
 export function moveAcross(position,dx,dz,open) {
@@ -190,9 +208,9 @@ export function walkTerrain(position,dx,dz,dt,open,dodging=false) {
 }
 // Reflect a landing, including each return from a previous bounce. Walking onto a
 // pad does not launch the player; a jump or a fall is required.
-export function fall(state,dt) {
+export function fall(state,dt,open) {
  state.bounced=false
- const floor=groundAt(state.x,state.z,state.y)
+ const floor=groundAt(state.x,state.z,state.y,open)
  if(state.vy<=0 && state.y<=floor+.001){state.y=floor;state.vy=0;return false}
  const nextY=state.y+state.vy*dt-.5*gravity*dt*dt
  const nextVy=state.vy-gravity*dt
@@ -207,7 +225,7 @@ export function fall(state,dt) {
  return true
 }
 // Standing on something (or the ground), so a jump may start.
-export const grounded=state=>state.vy<=0 && state.y<=groundAt(state.x,state.z,state.y)+.02
+export const grounded=(state,open)=>state.vy<=0 && state.y<=groundAt(state.x,state.z,state.y,open)+.02
 // The nearest door within reach, or -1.
 export function doorNear(x,z,reach=2.1) {
  let best=-1,bestDistance=reach

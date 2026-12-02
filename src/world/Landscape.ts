@@ -183,12 +183,8 @@ export class Landscape {
   skyBuildings(staticParts)
   stoneSteps(staticParts)
   for(const [i,[x,z]] of trees.entries()){
-   if(inCircle(x,z,orchard)){
-    for(let j=0;j<5;j++){
-     const a=j*2.31+i
-     oval(staticParts,j%3===0?0xe99668:0xe1b567,x+Math.cos(a)*.89,2.24+(j%3)*.28,z+Math.sin(a)*.83,.16,.16,.16)
-    }
-   }else if(inCircle(x,z,forest)&&i%4===0){
+   // (Orchard fruit hangs on the knockable trees, see World.prop.)
+   if(!inCircle(x,z,orchard)&&inCircle(x,z,forest)&&i%4===0){
     for(let j=0;j<3;j++){
      const a=j*2.09,x1=x+Math.cos(a)*1.18,z1=z+Math.sin(a)*1.25,h=.18+.05*j
      cylinder(staticParts,0xe9d4af,x1,h/2,z1,.06,.07,h,8)

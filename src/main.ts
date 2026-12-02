@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {Cars} from './world/Cars'
-import {canReachCar,seatNear,driveCar,pushFromCars} from '../server/shared/cars.mjs'
+import {canReachCar,seatNear,driveCar,bumpVehicles,pushFromCars} from '../server/shared/cars.mjs'
 /// <reference types="vite/client" />
 import * as T from 'three'
 import './style.css'
@@ -20,7 +20,7 @@ import {LightningFx} from './skills/LightningFx'
 import {castTarget} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
 import {warpAt,warpDestination,warps,bounceAt,boostAt,mudAt,springAt,riverFlow,windField,inCircle} from '../server/shared/terrain.mjs'
-import {walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,clearAt,duckScale,doorNear,maxHealth,walkTerrain} from '../server/shared/world.mjs'
+import {walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,clearAt,duckScale,doorNear,maxHealth,walkTerrain,props} from '../server/shared/world.mjs'
 import {weapons,startAttack,comboHits,windupFor,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
@@ -39,8 +39,10 @@ sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.mapSize.set(1024,1024)
 sun.shadow.normalBias=.041
 scene.add(sun,sun.target)
-const cars=new Cars(scene)
+const cars=new Cars(scene,(x,z)=>{const p=player.root.position;if(Math.hypot(x-p.x,z-p.z)<26){audio.boing();if(Math.hypot(x-p.x,z-p.z)<4)shake=Math.max(shake,.2)}})
 const world=new World(scene),player=new Player(),camera=new Camera()
+// A knocked tree or piece of furniture nearby makes a thud.
+world.setupProps(id=>{const p=player.root.position,prop=props[id];if(Math.hypot(prop.x-p.x,prop.z-p.z)<24)audio.play(true)})
 canvas.addEventListener('wheel',e=>{e.preventDefault();camera.zoomBy(e.deltaY)},{passive:false})
 const map=new MapView(),network=new PlazaNetwork()
 const audio=new ImpactAudio()
@@ -93,12 +95,12 @@ function removeRemote(id:string,remote:Remote){
 // Client-side prediction: the duck moves the moment a key is pressed. Positions are
 // remembered per command, and each server reply corrects only the difference between
 // where the server put us and where we were when that command was sent.
-const history=new Map<number,{x:number;z:number;yaw:number;speed:number}>()
+const history=new Map<number,{x:number;z:number;yaw:number;speed:number;vx:number;vz:number}>()
 // The car we drive, predicted like our own position: where it is, its heading and speed.
-const drive={id:-1,x:0,z:0,yaw:0,speed:0}
+const drive={id:-1,kind:'car',x:0,z:0,yaw:0,speed:0,vx:0,vz:0}
 let vy=0 // our own vertical speed; height is player.root.position.y
 network.onSend=sequence=>{
- history.set(sequence,{x:player.root.position.x,z:player.root.position.z,yaw:drive.yaw,speed:drive.speed})
+ history.set(sequence,{x:player.root.position.x,z:player.root.position.z,yaw:drive.yaw,speed:drive.speed,vx:drive.vx,vz:drive.vz})
  history.delete(sequence-80)
 }
 let seenVersion=0
@@ -112,16 +114,17 @@ function reconcile(self:PlayerSnapshot){
  pos.x+=cx;pos.z+=cz
  // Driving: heading and speed are corrected the same way as the position.
  const car=drive.id>=0?network.cars.find(c=>c.id===drive.id):undefined
- let cy=0,cs=0
+ let cy=0,cs=0,cvx=0,cvz=0
  if(car){
   cy=Math.atan2(Math.sin(car.yaw-sent.yaw),Math.cos(car.yaw-sent.yaw))*k;cs=((car.speed??0)-sent.speed)*k
-  drive.yaw+=cy;drive.speed+=cs;drive.x=pos.x;drive.z=pos.z
+  cvx=((car.vx??0)-sent.vx)*k;cvz=((car.vz??0)-sent.vz)*k
+  drive.yaw+=cy;drive.speed+=cs;drive.vx+=cvx;drive.vz+=cvz;drive.x=pos.x;drive.z=pos.z
  }
  // A correction can put us where the server stood on a bench while we were on the ground.
  if(!clearAt(pos.x,pos.z,network.doors,pos.y)){pos.y=self.y;vy=0}
  for(const [sequence,entry] of history){
   if(sequence<=self.ack)history.delete(sequence)
-  else{entry.x+=cx;entry.z+=cz;entry.yaw+=cy;entry.speed+=cs}
+  else{entry.x+=cx;entry.z+=cz;entry.yaw+=cy;entry.speed+=cs;entry.vx+=cvx;entry.vz+=cvz}
  }
 }
 
@@ -219,7 +222,7 @@ renderer.setAnimationLoop((now:number)=>{
   if(dodgeDirection.lengthSq()<.01)dodgeDirection.set(Math.sin(player.root.rotation.y),0,Math.cos(player.root.rotation.y))
   player.roll(Math.atan2(dodgeDirection.x,dodgeDirection.z));audio.roll()
  }
- const jumping=canAct&&alive&&(self?.car??-1)<0&&actions.jump&&grounded({x:pos.x,z:pos.z,y:pos.y,vy})
+ const jumping=canAct&&alive&&(self?.car??-1)<0&&actions.jump&&grounded({x:pos.x,z:pos.z,y:pos.y,vy},network.doors)
  if(jumping){vy=jumpSpeed;player.jump();audio.hop()}
  // A click slightly before the next swing is ready is buffered, so mashing still chains the one-two.
  if(canAct&&(self?.car??-1)<0&&actions.attack)queuedAttack=now+180
@@ -250,8 +253,10 @@ renderer.setAnimationLoop((now:number)=>{
    const speed=dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
    const seat=self?.seat??-1,inCar=(self?.car??-1)>=0
    if(inCar&&seat===0){
-    if(drive.id!==self!.car){const car=network.cars.find(c=>c.id===self!.car);drive.id=self!.car!;Object.assign(drive,{x:car?.x??pos.x,z:car?.z??pos.z,yaw:car?.yaw??0,speed:car?.speed??0})}
-    driveCar(drive,gas,steer,dt,network.doors,network.cars.filter(c=>c.id!==drive.id))
+    if(drive.id!==self!.car){const car=network.cars.find(c=>c.id===self!.car);drive.id=self!.car!;Object.assign(drive,{kind:car?.kind??'car',x:car?.x??pos.x,z:car?.z??pos.z,yaw:car?.yaw??0,speed:car?.speed??0,vx:car?.vx??0,vz:car?.vz??0})}
+    driveCar(drive,gas,steer,dt,network.doors)
+    // Bounce off the others where we last saw them; the server moves them.
+    bumpVehicles([drive,...network.cars.filter(c=>c.id!==drive.id).map(c=>({...c}))],network.doors)
     pos.x=drive.x;pos.z=drive.z
    }else if(inCar){
     drive.id=-1
@@ -262,7 +267,7 @@ renderer.setAnimationLoop((now:number)=>{
     pushFromCars(pos,network.cars,network.doors)
    }
    const body={x:pos.x,z:pos.z,y:pos.y,vy,bounced:false}
-   fall(body,dt);pos.y=body.y;vy=body.vy
+   fall(body,dt,network.doors);pos.y=body.y;vy=body.vy
    if(body.bounced){player.jump();audio.boing();shake=Math.max(shake,.12);world.bounceAt(pos.x,pos.z)}
    if(interacting&&network.state==='retry'&&pos.y<.5){
     const gate=warpAt(pos.x,pos.z)
@@ -318,6 +323,7 @@ renderer.setAnimationLoop((now:number)=>{
  player.root.visible=(self?.car??-1)<0
  for(const snapshot of others){const remote=remotes.get(snapshot.id);if(remote)remote.avatar.root.visible=(snapshot.car??-1)<0}
  world.setDoors(network.doors,dt)
+ world.setProps(network.props,dt,now)
  world.setViewer(pos.x,pos.z)
  if(playing){
   map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:player.root.rotation.y},others,network.state,self?.hp??maxHealth,self?.respawn??0)
@@ -328,10 +334,13 @@ renderer.setAnimationLoop((now:number)=>{
   const gate=pos.y<.5?warpAt(pos.x,pos.z):-1
   const door=network.state==='online'?doorNear(pos.x,pos.z):-1
   const terrain=bounceAt(pos.x,pos.z)?'점프하면 계속 튀어요':springAt(pos.x,pos.z)?'회복 온천':boostAt(pos.x,pos.z)?'가속 발판':mudAt(pos.x,pos.z)?'진흙탕 · 이동이 느려져요':riverFlow(pos.x,pos.z)?'물살 · 움직이지 않아도 흘러가요':inCircle(pos.x,pos.z,windField)?'바람길 · 점프하면 옆으로 밀려요':''
-  const carNear=(self?.car??-1)>=0||network.cars.some(c=>canReachCar(pos,c,network.doors)&&!network.players.some(p=>p.car===c.id&&p.seat===seatNear(pos,c)))
+  const reachable=network.cars.find(c=>canReachCar(pos,c,network.doors)&&!network.players.some(p=>p.car===c.id&&p.seat===seatNear(pos,c)))
+  const riding=network.cars.find(c=>c.id===self?.car)
+  const carNear=!!riding||!!reachable
   prompt.hidden=!alive||!(carNear||gate>=0||door>=0||terrain)
   prompt.querySelector('kbd')?.toggleAttribute('hidden',!carNear&&gate<0&&door<0)
-  if(carNear)promptText.textContent=(self?.car??-1)>=0?(self?.seat===0?'운전석 · E 내리기':'조수석 · E 내리기'):'가까운 쪽 좌석 타기 · 왼쪽 운전석'
+  if(carNear)promptText.textContent=riding?(riding.kind==='bike'?'오토바이 · E 내리기':self?.seat===0?'운전석 · E 내리기':'조수석 · E 내리기')
+   :reachable?.kind==='bike'?'오토바이 타기':'가까운 쪽 좌석 타기 · 왼쪽 운전석'
   else if(gate>=0)promptText.textContent=warps[gate].label+' 이동'
   else if(door>=0)promptText.textContent=network.doors[door]?'문 닫기':'문 열기'
   else promptText.textContent=terrain

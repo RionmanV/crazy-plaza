@@ -1,5 +1,7 @@
 export type WeaponName='fist'|'hammer'|'katana'
-export interface WeaponRule {name:string;damage:number[];knock:number[];windup:number;chain:number;recover:number;window:number;range:number;arc:number;maxStars:number;windups?:number[];ranges?:number[];arcs?:number[]}
+export interface WeaponRule {name:string;damage:number[];knock:number[];windup:number;chain:number;recover:number;window:number;range:number;arc:number;maxStars:number;windups?:number[];ranges?:number[];arcs?:number[]
+ // How hard it hits scenery: 0 nothing, 1 shoves furniture, 2 also fells trees.
+ smash:number}
 export const weapons:Record<WeaponName,WeaponRule>
 export const weaponNames:WeaponName[]
 export const starterWeapons:WeaponName[]

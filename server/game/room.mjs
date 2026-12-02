@@ -1,7 +1,8 @@
-import {carSpawns,canReachCar,exitCar,seatNear,driveCar,carOverlap,pushFromCars} from '../shared/cars.mjs'
+import {carSpawns,canReachCar,exitCar,seatNear,driveCar,bumpVehicles,velocityOf,carOverlap,pushFromCars,specOf} from '../shared/cars.mjs'
+import {knockProp,restoreProps,propsNear,propSnapshot} from '../shared/props.mjs'
 import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
-import {spawnPoints,walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,moveAcross,walkTerrain,maxHealth,healingPerSecond,doors,doorNear,house,playerRadius} from '../shared/world.mjs'
+import {spawnPoints,walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,moveAcross,walkTerrain,maxHealth,healingPerSecond,doors,doorNear,house,playerRadius,props,houseAt} from '../shared/world.mjs'
 import {weapons,startAttack,starterWeapons,windupFor,rangeFor,arcFor} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,warpAt,warpDestination} from '../shared/terrain.mjs'
@@ -11,10 +12,13 @@ import {normalizeAppearance} from '../shared/characters.mjs'
 // so the choice can be saved to their account.
 export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
  const players = new Map()
- const cars=carSpawns.map((p,id)=>({...p,id,speed:0}))
+ const cars=carSpawns.map((p,id)=>({...p,id,speed:0,vx:0,vz:0,bumps:0}))
  const capacity = 32
  let nextId = 0, lastTick = now()
  const open = doors.map(()=>0)
+ // Knocked-over furniture and trees (id -> state); open.knocked stops them blocking.
+ const knocked = new Map()
+ open.knocked = new Set()
  function spawn(player) {
   const index=(player.number-1)%spawnPoints.length
   const [x,z]=spawnPoints[index]
@@ -58,7 +62,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   // Weapon swaps are ignored mid-swing so a queued hit keeps the weapon it started with.
   if(player.owned.has(command.weapon) && !player.punchAt)player.weapon=command.weapon
   if(!player.respawnAt) {
-   if(player.car<0 && command.jump===true && grounded(player)){player.jumps++;player.vy=jumpSpeed}
+   if(player.car<0 && command.jump===true && grounded(player,open)){player.jumps++;player.vy=jumpSpeed}
    if(command.interact===true && player.interactReady<=time){player.interactReady=time+250;interact(player,time)}
    // Skill cast: only owned skills, off cooldown, aimed within range (clamped).
    const skill=command.cast
@@ -84,7 +88,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     player.punchWeapon=player.weapon
    }
   }
-  return {cars,doors:open,players:[...players.values()].map(p=>({
+  return {cars,doors:open,props:propSnapshot(knocked,time),players:[...players.values()].map(p=>({
    car:p.car,seat:p.seat,id:p.id,name:p.name,appearance:p.appearance,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
    weapon:p.weapon,combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
@@ -120,20 +124,31 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   const time=now(),dt=Math.min(.055,Math.max(0,(time-lastTick)/1000))
   lastTick=time;removeStale(time)
   for(const player of players.values())if(time-player.savedAt>1500){player.savedAt=time;save(player)}
+  restoreProps(knocked,open,time,[
+   ...[...players.values()].filter(p=>!p.respawnAt&&p.car<0),
+   ...cars.map(c=>({x:c.x,z:c.z,radius:specOf(c).l}))])
   for(const car of cars){
    const driver=[...players.values()].find(p=>p.car===car.id&&p.seat===0&&!p.respawnAt)
    const live=driver&&time-driver.seen<300
-   driveCar(car,live?driver.gas:0,live?driver.steer:0,dt,open,cars.filter(c=>c!==car))
-   // A car rolling at speed runs players over; slower it just nudges them aside.
-   if(Math.abs(car.speed)<6)continue
-   const sign=Math.sign(car.speed)
+   // Fast enough, a vehicle knocks over the trees it runs into instead of stopping.
+   const v=velocityOf(car),speed=Math.hypot(v.x,v.z)
+   if(speed>12)for(const [id,,dx,dz] of propsNear(knocked,car.x+v.x*dt,car.z+v.z*dt,specOf(car).l+.4))
+    if(dx*v.x+dz*v.z>0)knockProp(knocked,open,id,v.x,v.z,2,time)
+   driveCar(car,live?driver.gas:0,live?driver.steer:0,dt,open)
+  }
+  // Bumper cars: touching vehicles bounce apart; the counter lets clients play the boing.
+  for(const [i,j] of bumpVehicles(cars,open)){cars[i].bumps++;cars[j].bumps++}
+  for(const car of cars){
+   // A vehicle rolling at speed runs players over; slower it just nudges them aside.
+   const v=velocityOf(car),speed=Math.hypot(v.x,v.z)
+   if(speed<6)continue
    for(const target of players.values()){
     if(target.respawnAt||target.car>=0||target.dodgeEnd>time||target.carHitAt>time||target.y>1.6)continue
     if(!carOverlap(target.x,target.z,car,.25))continue
-    const damage=Math.abs(car.speed)>14?25:20
+    const damage=speed>14?25:20
     target.carHitAt=time+1000;target.hp=Math.max(0,target.hp-damage);target.hit++;target.hitWeapon='car'
-    const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+Math.abs(car.speed)
-    target.knockX=Math.sin(car.yaw)*sign*power+Math.sin(away)*8;target.knockZ=Math.cos(car.yaw)*sign*power+Math.cos(away)*8;target.vy=9
+    const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+speed
+    target.knockX=v.x/speed*power+Math.sin(away)*8;target.knockZ=v.z/speed*power+Math.cos(away)*8;target.vy=9
     if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
    }
   }
@@ -143,7 +158,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     if(time>=player.respawnAt)spawn(player)
     continue
    }
-   if(player.car>=0){const car=cars[player.car];Object.assign(player,{x:car.x,z:car.z,y:0,vy:0,yaw:car.yaw,moving:Math.abs(car.speed)>.2});continue}
+   if(player.car>=0){const car=cars[player.car];Object.assign(player,{x:car.x,z:car.z,y:0,vy:0,yaw:car.yaw,moving:Math.hypot(velocityOf(car).x,velocityOf(car).z)>.2});continue}
    const oldX=player.x,oldZ=player.z
    if(player.dodgeEnd>time) walkTerrain(player,player.dodgeX*dodgeSpeed*dt,player.dodgeZ*dodgeSpeed*dt,dt,open,true)
    else if(time-player.seen<300) {
@@ -152,7 +167,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
    } else walkTerrain(player,0,0,dt,open)
    moveAcross(player,player.knockX*dt,player.knockZ*dt,open)
    pushFromCars(player,cars,open)
-   fall(player,dt)
+   fall(player,dt,open)
    if(player.bounced)player.bounces++
    if(player.y<.4&&springAt(player.x,player.z)&&player.hp<maxHealth){
     player.healCredit+=dt*healingPerSecond
@@ -178,6 +193,9 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
      target.vy=Math.max(target.vy,5)
      if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
     }
+    // Strong enough skills throw furniture away from the blast and fell trees.
+    for(const [id,distance,dx,dz] of propsNear(knocked,strike.x,strike.z,rule.radius))
+     knockProp(knocked,open,id,distance>.01?dx:1,distance>.01?dz:0,rule.smash??0,time)
    }
   }
   for(const attacker of players.values()) {
@@ -196,6 +214,16 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     target.knockX=dist>.01?dx/dist*knock:Math.sin(attacker.yaw)*knock
     target.knockZ=dist>.01?dz/dist*knock:Math.cos(attacker.yaw)*knock
     if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
+   }
+   // Scenery in the swing (same room of the same house) is shoved the way it was hit.
+   if(w.smash>0){
+    const fx=Math.sin(attacker.yaw),fz=Math.cos(attacker.yaw),home=houseAt(attacker.x,attacker.z)
+    for(const [id,distance,dx,dz] of propsNear(knocked,attacker.x,attacker.z,rangeFor(attacker.punchWeapon,side))){
+     if(props[id].house!==home)continue
+     if(distance>.01&&(fx*dx+fz*dz)/distance<arcFor(attacker.punchWeapon,side))continue
+     const ax=distance>.01?dx/distance:fx,az=distance>.01?dz/distance:fz
+     if(knockProp(knocked,open,id,ax+fx,az+fz,w.smash,time))attacker.landed++
+    }
    }
   }
  }

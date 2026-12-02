@@ -1,6 +1,7 @@
 import type {WeaponName,Stars} from '../../server/shared/weapons.mjs'
 import type {Appearance} from '../../server/shared/characters.mjs'
-export type CarSnapshot={id:number;x:number;z:number;yaw:number;speed?:number}
+import type {PropSnapshot} from '../../server/shared/props.mjs'
+export type CarSnapshot={id:number;kind?:string;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;bumps?:number}
 export interface PlayerCommand {
  x:number; z:number; yaw:number; run:boolean; dodge:boolean; attack:boolean; jump:boolean; interact:boolean
  weapon:WeaponName; sequence:number
@@ -38,7 +39,9 @@ export class PlazaNetwork {
  id=''
  players:PlayerSnapshot[]=[]
  cars:CarSnapshot[]=[]
- doors:number[]=[]
+ // Door states; doors.knocked lists knocked-over props, which stop blocking.
+ doors:number[]&{knocked?:Set<number>}=[]
+ props:PropSnapshot[]=[]
  // Bumped on every fresh snapshot so the game can reconcile exactly once per response.
  version=0
  state:'joining'|'online'|'retry'='joining'
@@ -98,9 +101,9 @@ export class PlazaNetwork {
    if(res.status===429){this.requeue(generation,command);return}
    if(res.status===401){this.token='';throw Error('Session expired')}
    if(!res.ok)throw Error('Connection unavailable')
-   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:CarSnapshot[]}
+   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:CarSnapshot[];props?:PropSnapshot[]}
    if(generation!==this.generation)return
-   this.cars=snapshot.cars??[];this.players=snapshot.players;this.doors=snapshot.doors??[];this.version++;this.state='online'
+   this.cars=snapshot.cars??[];this.players=snapshot.players;this.props=snapshot.props??[];this.doors=Object.assign(snapshot.doors??[],{knocked:new Set(this.props.map(p=>p[0]))});this.version++;this.state='online'
   } catch {
    if(generation!==this.generation)return
    this.players=[];this.state='retry';this.nextPoll=performance.now()+1250

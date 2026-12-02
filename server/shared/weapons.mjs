@@ -10,11 +10,11 @@
 //  windups (ms before the hit lands), ranges, arcs (min cos of the angle off the facing direction).
 export const weapons = {
  fist: {name:'주먹', damage:[15,15,22], knock:[8,16,26], windup:110, chain:280, recover:520, window:650,
-  range:2.35, arc:.43, maxStars:2},
+  range:2.35, arc:.43, maxStars:2, smash:0},
  hammer: {name:'뿅망치', damage:[25,25], knock:[34,34], windup:300, chain:720, recover:1080, window:1700,
-  range:3.3, arc:-.2, maxStars:1},
+  range:3.3, arc:-.2, maxStars:1, smash:1},
  katana: {name:'카타나', damage:[15,15,20], knock:[10,12,18], windup:80, windups:[80,80,300], chain:250, recover:470, window:650,
-  range:2.9, arc:.15, ranges:[2.9,2.9,3.5], arcs:[.15,.15,.62], maxStars:2}
+  range:2.9, arc:.15, ranges:[2.9,2.9,3.5], arcs:[.15,.15,.62], maxStars:2, smash:1}
 }
 export const weaponNames = Object.keys(weapons)
 // Every account starts with these; others (the katana) are owned per account.

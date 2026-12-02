@@ -3,21 +3,27 @@ import {carSpawns} from '../../server/shared/cars.mjs'
 import {buildAvatar} from '../character/AvatarModel'
 import {normalizeAppearance} from '../../server/shared/characters.mjs'
 import type {PlayerSnapshot} from '../net/Network'
-type Model={root:T.Group;wheels:T.Group[];front:T.Group[];riders:T.Group[];looks:string[];steering:T.Mesh;turn:number}
+type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
+ turn:number;bumps:number;wobble:number;lean:number}
+type CarState={id:number;x:number;z:number;yaw:number;bumps?:number}
 export class Cars{
  private models:Model[]=[]
- constructor(scene:T.Scene){
+ // onBump: a vehicle bounced off another (for the boing sound).
+ constructor(scene:T.Scene,private onBump:(x:number,z:number)=>void=()=>{}){
   for(const [i,p] of carSpawns.entries()){
+   if(p.kind==='bike'){this.models.push(this.bike(scene,p));continue}
    const root=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[]
    const paint=new T.MeshStandardMaterial({color:[0xdc6650,0x438eaa,0xeeb94e][i],metalness:.35,roughness:.3})
    const trim=new T.MeshStandardMaterial({color:0x28333c,roughness:.65})
    const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
    const leather=new T.MeshStandardMaterial({color:0x724b35,roughness:.9})
    const glass=new T.MeshStandardMaterial({color:0xb8e1e9,transparent:true,opacity:.15,depthWrite:false,roughness:.1,side:T.DoubleSide})
-   const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,parent:T.Object3D=root)=>{
+   // body: everything that squashes on a bump; the root only moves and turns.
+   const body=new T.Group();root.add(body)
+   const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,parent:T.Object3D=body)=>{
     const mesh=new T.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=material!==glass;mesh.receiveShadow=true;parent.add(mesh);return mesh
    }
-   const box=(w:number,h:number,d:number,x:number,y:number,z:number,m:T.Material=paint,parent:T.Object3D=root)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,parent)
+   const box=(w:number,h:number,d:number,x:number,y:number,z:number,m:T.Material=paint,parent:T.Object3D=body)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,parent)
    box(2.24,.25,3.7,0,.45,0,trim)
    box(2.2,.45,1.18,0,.77,1.23);box(2.2,.42,.72,0,.75,-1.47)
    box(2.16,.08,1.15,0,1.03,1.23);box(2.16,.08,.7,0,1,-1.47)
@@ -38,9 +44,9 @@ export class Cars{
     const back=box(.8,.72,.16,side*.53,1.08,-.64,leather);back.rotation.x=-.12
     box(.42,.24,.16,side*.53,1.52,-.71,leather)
     for(const x of [-.22,0,.22])box(.018,.5,.012,side*.53+x,1.1,-.54,trim)
-    const rider=new T.Group();rider.position.set(side*.53,.67,-.05);rider.scale.setScalar(.61);root.add(rider);riders[seat]=rider
+    const rider=new T.Group();rider.position.set(side*.53,.67,-.05);rider.scale.setScalar(.61);body.add(rider);riders[seat]=rider
     for(const z of [-1.13,1.13]){
-     const pivot=new T.Group();pivot.position.set(side*1.12,.43,z);root.add(pivot)
+     const pivot=new T.Group();pivot.position.set(side*1.12,.43,z);body.add(pivot)
      const roll=new T.Group();pivot.add(roll);wheels.push(roll);if(z>0)front.push(pivot)
      const tire=add(new T.CylinderGeometry(.43,.43,.28,24),trim,0,0,0,roll);tire.rotation.z=Math.PI/2
      const hub=add(new T.CylinderGeometry(.27,.27,.3,24),chrome,0,0,0,roll);hub.rotation.z=Math.PI/2
@@ -67,10 +73,49 @@ export class Cars{
    }
    for(let j=-3;j<=3;j++)box(.04,.18,.025,j*.1,.7,1.85,trim)
    box(.5,.13,.025,0,.62,-1.995,chrome)
-   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);this.models.push({root,wheels,front,riders,looks:['',''],steering,turn:0})
+   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);this.models.push({kind:'car',root,body,wheels,wheelRadius:.43,front,riders,looks:['',''],steering,turn:0,bumps:-1,wobble:0,lean:0})
   }
  }
- update(cars:readonly {id:number;x:number;z:number;yaw:number}[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[]){
+ // A one-seat motorbike: two wheels, a fuel tank, a saddle and handlebars on the turning fork.
+ private bike(scene:T.Scene,p:{x:number;z:number;yaw:number}):Model{
+  const root=new T.Group(),body=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[];root.add(body)
+  const paint=new T.MeshStandardMaterial({color:0x7a5fd0,metalness:.35,roughness:.3})
+  const trim=new T.MeshStandardMaterial({color:0x28333c,roughness:.65})
+  const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
+  const leather=new T.MeshStandardMaterial({color:0x3b2a22,roughness:.9})
+  const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,parent:T.Object3D=body)=>{
+   const mesh=new T.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh
+  }
+  const box=(w:number,h:number,d:number,x:number,y:number,z:number,m:T.Material=paint,parent:T.Object3D=body)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,parent)
+  const wheel=(parent:T.Object3D,z:number)=>{
+   const holder=new T.Group();holder.position.set(0,.37,z);parent.add(holder)
+   const roll=new T.Group();holder.add(roll);wheels.push(roll)
+   const tire=add(new T.TorusGeometry(.3,.085,10,24),trim,0,0,0,roll);tire.rotation.y=Math.PI/2
+   const hub=add(new T.CylinderGeometry(.1,.1,.16,12),chrome,0,0,0,roll);hub.rotation.z=Math.PI/2
+   for(let j=0;j<3;j++){const spoke=box(.03,.5,.03,0,0,0,chrome,roll);spoke.rotation.x=j*Math.PI/3}
+  }
+  wheel(body,-.62)
+  // Front fork: turns with the steering.
+  const fork=new T.Group();fork.position.set(0,0,.62);fork.rotation.x=0;body.add(fork);front.push(fork)
+  wheel(fork,0)
+  for(const side of [-1,1]){const leg=box(.05,.62,.05,side*.12,.66,-.06,chrome,fork);leg.rotation.x=-.25}
+  box(.7,.05,.05,0,1.0,-.18,trim,fork)
+  for(const side of [-1,1])box(.12,.07,.07,side*.36,1.0,-.18,leather,fork)
+  box(.16,.14,.08,0,.86,.02,new T.MeshStandardMaterial({color:0xffefc4,emissive:0x655631}),fork)
+  // Frame, engine, tank, saddle, exhaust, tail light.
+  const frame=box(.12,.1,1.1,0,.6,0,trim);frame.rotation.x=-.12
+  box(.3,.3,.42,0,.48,.04,chrome)
+  const tank=box(.38,.24,.52,0,.86,.22);tank.rotation.x=-.18
+  box(.34,.1,.62,0,.82,-.36,leather)
+  box(.32,.16,.3,0,.74,-.66)
+  box(.12,.06,.03,0,.76,-.82,new T.MeshStandardMaterial({color:0xc93532,emissive:0x50100d}))
+  const pipe=add(new T.CylinderGeometry(.05,.06,.75,10),chrome,-.2,.38,-.42);pipe.rotation.x=Math.PI/2
+  // Rider sits on the saddle, leaning towards the bars.
+  const rider=new T.Group();rider.position.set(0,.74,-.32);rider.rotation.x=.18;rider.scale.setScalar(.61);body.add(rider)
+  root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
+  return {kind:'bike',root,body,wheels,wheelRadius:.38,front,riders:[rider],looks:[''],steering:new T.Object3D(),turn:0,bumps:-1,wobble:0,lean:0}
+ }
+ update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[]){
   for(const c of cars){
    const model=this.models[c.id];if(!model)continue
    const {root}=model,own=c.id===local,target=own?position:new T.Vector3(c.x,0,c.z)
@@ -82,13 +127,28 @@ export class Cars{
    const turned=angle*(own?1:1-Math.exp(-14*dt))
    // Signed distance: negative while backing up, so the wheels roll the right way.
    const distance=(root.position.x-old.x)*Math.sin(root.rotation.y)+(root.position.z-old.z)*Math.cos(root.rotation.y)
-   for(const wheel of model.wheels)wheel.rotation.x+=distance/.43
+   for(const wheel of model.wheels)wheel.rotation.x+=distance/model.wheelRadius
    // Front wheels follow the curve the car drives along (heading change per distance).
    if(Math.abs(distance)>.002)model.turn=T.MathUtils.clamp(turned/distance*2.3,-.45,.45)
    else model.turn=T.MathUtils.damp(model.turn,0,3,dt)
    for(const pivot of model.front)pivot.rotation.y=T.MathUtils.damp(pivot.rotation.y,model.turn,12,dt)
    model.steering.rotation.z=-model.front[0].rotation.y*2
-   for(let seat=0;seat<2;seat++){
+   // Bumper-car boing: the body squashes and wobbles back for a moment.
+   if(c.bumps!==undefined&&c.bumps!==model.bumps){
+    // The first count we see is only remembered, so joining late does not boing.
+    if(model.bumps>=0){model.wobble=1;this.onBump(c.x,c.z)}
+    model.bumps=c.bumps
+   }
+   model.wobble=Math.max(0,model.wobble-dt*2.2)
+   const squash=Math.sin(model.wobble*Math.PI*5)*model.wobble*.16
+   model.body.scale.set(1+squash,1-squash,1+squash*.5)
+   // A bike leans into its turns.
+   if(model.kind==='bike'){
+    const speed=Math.abs(distance)/Math.max(dt,.001)
+    model.lean=T.MathUtils.damp(model.lean,T.MathUtils.clamp(-model.turn*speed*.09,-.5,.5),8,dt)
+    model.body.rotation.z=model.lean
+   }
+   for(let seat=0;seat<model.riders.length;seat++){
     const occupant=players.find(p=>p.car===c.id&&p.seat===seat&&p.hp>0),rider=model.riders[seat]
     rider.visible=!!occupant
     if(!occupant)continue

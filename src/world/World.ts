@@ -3,8 +3,10 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {box,oval,cylinder,mesh} from '../core/shapes'
 import {Fountain} from './Fountain'
 import {Landscape} from './Landscape'
+import {Props} from './Props'
+import type {PropSnapshot} from '../../server/shared/props.mjs'
 import {forest,orchard,isNearRoad,inCircle} from '../../server/shared/terrain.mjs'
-import {halfSize,trees,house,houses,benches,pond,arena,market,garden,planters,stalls,bumpers,openGround,moveAcross,houseAt} from '../../server/shared/world.mjs'
+import {halfSize,trees,props,house,houses,benches,pond,arena,market,garden,planters,stalls,bumpers,openGround,moveAcross,houseAt} from '../../server/shared/world.mjs'
 
 const H=halfSize
 const roofColors=[0xb96550,0x6f8fa8,0x8f9e5b,0xc98a4b]
@@ -20,6 +22,7 @@ export class World {
  // Fade of each house's cut-away (1 solid, .2 see-through) and its own materials to fade.
  private fades:{opacity:number;target:number;materials:T.MeshStandardMaterial[];meshes:T.Mesh[]}[]=[]
  private readonly landscape:Landscape
+ private props!:Props
  private viewerX=0
  private viewerZ=0
  // Per house: the cut-away part (upper walls, roof) and the hinged door.
@@ -36,7 +39,6 @@ export class World {
   for(let i=0;i<16;i++){const a=i/16*Math.PI*2;box(s,0xe2c79a,Math.cos(a)*4.6,.1,Math.sin(a)*4.6,.5,.03,.5).rotation.y=-a}
   this.fountain=new Fountain(s,this.fountainWater,0,0)
   scene.add(this.fountainWater)
-  trees.forEach(([x,z],i)=>!inCircle(x,z,orchard)&&(inCircle(x,z,forest)||i>=26&&i%2===0)?this.pine(s,x,z):this.tree(s,x,z))
   houses.forEach(([x,z],i)=>this.house(s,i,x,z))
   for(const [x,z] of benches)this.bench(s,x,z)
   this.districts(s)
@@ -44,6 +46,38 @@ export class World {
   this.fence(s)
   this.lamps(s)
   scene.add(merge(s))
+ }
+ // Knockable trees and furniture: built separately so each one can move.
+ setupProps(onKnock:(id:number)=>void){this.props=new Props(this.scene,(id,parent)=>this.prop(id,parent),onKnock)}
+ setProps(states:readonly PropSnapshot[],dt:number,now:number){this.props?.update(states,dt,now)}
+ // One knockable prop standing in place (world coordinates).
+ private prop(id:number,p:T.Object3D){
+  const prop=props[id]
+  if(prop.kind==='tree'){
+   const [x,z]=trees[id]
+   if(!inCircle(x,z,orchard)&&(inCircle(x,z,forest)||id>=26&&id%2===0))this.pine(p,x,z);else this.tree(p,x,z)
+   // Fruit hangs in the orchard trees (and falls with them).
+   if(inCircle(x,z,orchard))for(let j=0;j<5;j++){
+    const a=j*2.31+id
+    oval(p,j%3===0?0xe99668:0xe1b567,x+Math.cos(a)*.89,2.24+(j%3)*.28,z+Math.sin(a)*.83,.16,.16,.16)
+   }
+   return
+  }
+  const [hx,hz]=houses[prop.house],g=new T.Group();g.position.set(hx,0,hz);p.add(g)
+  if(prop.kind==='bed'){
+   box(g,0xa87051,1.75,.22,-1.3,1.44,.44,1.9)
+   box(g,0xfff3dd,1.75,.5,-1.3,1.3,.16,1.76)
+   box(g,[0x88bcbb,0xe0a34e,0xb98ec4,0x8fbf7a][prop.house%4],1.75,.56,-.95,1.34,.1,1.1)
+   oval(g,0xffffff,1.75,.66,-1.95,.42,.12,.24)
+  }else if(prop.kind==='dresser'){
+   box(g,0xb67f50,-1.45,.45,-1.75,1.6,.9,.76)
+   for(const y of [.3,.62])box(g,0x8d5b3e,-1.45,y,-1.36,1.4,.05,.03)
+   cylinder(g,0x6e5a48,-1.05,1.05,-1.8,.05,.09,.3,8)
+   oval(g,0xffe2a3,-1.05,1.27,-1.8,.2,.16,.2)
+  }else if(prop.kind==='table'){
+   cylinder(g,0xb67f50,.1,.72,.35,.6,.6,.08,14)
+   cylinder(g,0x8d5b3e,.1,.36,.35,.08,.12,.7,8)
+  }else cylinder(g,0xc58e5e,prop.x-hx,.24,prop.z-hz,.24,.24,.48,10)
  }
  private tree(p:T.Object3D,x:number,z:number){
   cylinder(p,0x966b4a,x,1,z,.27,.42,2,8)
@@ -69,18 +103,7 @@ export class World {
    [(-w+left)/2,d-.1,left+w,.2],[(right+w)/2,d-.1,w-right,.2]]
   for(const [sx,sz,sw,sd] of segments)box(g,wallColor,sx,.5,sz,sw,1,sd)
   box(g,0xc99a6b,0,.06,d-.1,w*2+.04,.12,.24)
-  // Furniture: bed, dresser with a lamp, a round table with stools.
-  box(g,0xa87051,1.75,.22,-1.3,1.44,.44,1.9)
-  box(g,0xfff3dd,1.75,.5,-1.3,1.3,.16,1.76)
-  box(g,[0x88bcbb,0xe0a34e,0xb98ec4,0x8fbf7a][index%4],1.75,.56,-.95,1.34,.1,1.1)
-  oval(g,0xffffff,1.75,.66,-1.95,.42,.12,.24)
-  box(g,0xb67f50,-1.45,.45,-1.75,1.6,.9,.76)
-  for(const y of [.3,.62])box(g,0x8d5b3e,-1.45,y,-1.36,1.4,.05,.03)
-  cylinder(g,0x6e5a48,-1.05,1.05,-1.8,.05,.09,.3,8)
-  oval(g,0xffe2a3,-1.05,1.27,-1.8,.2,.16,.2)
-  cylinder(g,0xb67f50,.1,.72,.35,.6,.6,.08,14)
-  cylinder(g,0x8d5b3e,.1,.36,.35,.08,.12,.7,8)
-  for(const side of [-1,1])cylinder(g,0xc58e5e,.1+side*.95,.24,.35,.24,.24,.48,10)
+  // Furniture (bed, dresser, table, stools) is drawn by prop(), so it can be knocked about.
   // Outside: stepping stones to the door, a mailbox, a flower box.
   for(let k=0;k<3;k++)cylinder(g,0xd9cbb2,doorX+(k%2?.15:-.1),.03,d+.8+k*.8,.38,.42,.06,9)
   cylinder(g,0x6e5a48,w-.3,.45,d+1.1,.06,.06,.9,6)
