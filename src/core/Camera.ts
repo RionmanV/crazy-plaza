@@ -1,6 +1,8 @@
 import * as T from 'three'
 export class Camera {
  readonly view=new T.OrthographicCamera(-1,1,1,-1,.1,120)
+ private zoom=1
+ zoomBy(delta:number){this.zoom=T.MathUtils.clamp(this.zoom*Math.exp(-delta*.001),.5,1);this.view.zoom=this.zoom;this.view.updateProjectionMatrix()}
  private target=new T.Vector3()
  private offset=new T.Vector3(10,16,14)
  resize(w:number,h:number){const half=Math.max(7,8*h/w);this.view.left=-half*w/h;this.view.right=-this.view.left;this.view.top=half;this.view.bottom=-half;this.view.updateProjectionMatrix()}

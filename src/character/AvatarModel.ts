@@ -32,12 +32,12 @@ export function buildAvatar(body:T.Group, face:T.Group, arms:readonly [T.Group,T
  plush(body,fur,0,.665,-.04,width,.54,.47)
  plush(body,light,0,.65,.297,width*.73,.37,.201)
  face.position.set(0,1.21,.09)
- plush(face,fur,0,.138,0,headWidth,.402,headDepth)
+ plush(face,fur,0,.138,0,headWidth*(duck?1.06:1),.402,headDepth)
 
  if(duck){
   plush(face,light,0,.048,.143,.402,.282,.277)
   plush(face,0xe99545,0,-.052,.462,.203,.045,.174)
-  plush(face,0xf9ad57,0,-.019,.462,.223,.073,.19)
+  plush(face,0xf9ad57,0,-.019,.435,.205,.055,.16)
   plush(face,fur,-.066,.515,-.067,.092,.128,.088).rotation.z=.47
   plush(face,fur,.066,.535,-.065,.07,.084,.072).rotation.z=-.3
   plush(body,fur,0,.69,-.447,.18,.122,.234).rotation.x=-.24
@@ -79,7 +79,7 @@ export function buildAvatar(body:T.Group, face:T.Group, arms:readonly [T.Group,T
   }
  }
  for(const side of [-1,1]){
-  const eyeX=side*(bear?.247:.228)
+  const eyeX=side*(bear?.247:duck?.19:.228)
   const eyeZ=duck?.352:.331
   plush(face,darkEye,eyeX,.159,eyeZ,.065,.088,.055)
   plush(face,0xfffdf3,eyeX-.014,.188,eyeZ+.044,.019,.023,.017)

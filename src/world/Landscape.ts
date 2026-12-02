@@ -11,7 +11,7 @@ function ribbon(parent:T.Object3D,route:Ribbon,height:number,extraWidth=0){
  for(const [i,[x,z]] of route.points.entries()){
   const a=route.points[Math.max(0,i-1)],b=route.points[Math.min(route.points.length-1,i+1)]
   const length=Math.hypot(b[0]-a[0],b[1]-a[1])||1
-  const variation=Math.sin(i*.071)*.13+Math.sin(i*.22)*.06
+  const variation=0
   const radius=route.width/2+extraWidth+variation
   const sideX=(b[1]-a[1])/length*radius,sideZ=(a[0]-b[0])/length*radius
   positions.push(x+sideX,height,z+sideZ,x-sideX,height,z-sideZ)
@@ -42,7 +42,7 @@ function skyBuildings(group:T.Group){
   box(group,color,x,h/2,z,w*2,h,d*2)
   box(group,0xd7d9cf,x,h-.14,z,w*2+.32,.3,d*2+.32)
   box(group,0x52676e,x,h+.075,z,w*2-.56,.18,d*2-.56)
-  box(group,0xa7b5ad,x-w*.36,h+.47,z+d*.32,1.28,.84,1.5)
+  // Keep roof silhouettes clean; no house-shaped rooftop block.
   if(index%3===0){
    cylinder(group,0x647f7a,x+w*.55,h+.85,z-d*.6,.065,.1,1.65,8)
    oval(group,0xf5b772,x+w*.55,h+1.69,z-d*.6,.13,.13,.13)
@@ -289,9 +289,9 @@ export class Landscape {
   for(const [i,pad] of this.pads.entries()){
    const beat=Math.sin(this.time*4+i)
    const recoil=.09*Math.exp(-10*(this.time-pad.pressedAt))
-   pad.disc.position.y=.213+beat*.022-recoil
+   pad.disc.position.y=.245+beat*.008-recoil*.2
    pad.rims.forEach((ring,j)=>{
-    ring.position.y=.257+Math.sin(this.time*4-j*.68+i)*.018-recoil
+    ring.position.y=pad.disc.position.y+.031
     ring.scale.setScalar(1+recoil*(j+1)*.14)
    })
   }

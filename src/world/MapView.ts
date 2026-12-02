@@ -13,8 +13,10 @@ export class MapView {
  private readonly hp=document.querySelector<HTMLElement>('#hp-bar')!
  private readonly hpLabel=document.querySelector<HTMLElement>('#hp-label')!
  private readonly respawn=document.querySelector<HTMLElement>('#respawn-status')!
+ private zoom=1
  private updated=0
  constructor(){
+  this.full.addEventListener('wheel',e=>{e.preventDefault();this.zoom=Math.max(1,Math.min(8,this.zoom*Math.exp(-e.deltaY*.0015)));this.updated=0},{passive:false})
   this.terrain.width=this.terrain.height=halfSize*10
   const ctx=this.terrain.getContext('2d')!
   ctx.scale(5,5);ctx.translate(halfSize,halfSize)
@@ -82,8 +84,8 @@ export class MapView {
  }
  private draw(canvas:HTMLCanvasElement,player:Point,others:readonly Point[],full:boolean){
   const ctx=canvas.getContext('2d')!,size=canvas.width
-  const range=full?halfSize:23
-  const cx=full?0:player.x,cz=full?0:player.z
+  const range=full?halfSize/this.zoom:23
+  const cx=full&&this.zoom===1?0:player.x,cz=full&&this.zoom===1?0:player.z
   const scale=size/(range*2)
   const x=(v:number)=>size/2+(v-cx)*scale,z=(v:number)=>size/2+(v-cz)*scale
   ctx.clearRect(0,0,size,size)

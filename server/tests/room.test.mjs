@@ -331,3 +331,58 @@ test('katana: slash, X slash, then a flurry of stabs; only owners can hold it',(
  later.advance(50)
  assert.equal(player(c.send({weapon:'hammer'}),c.id).weapon,'hammer')
 })
+
+test('car boarding is exclusive, collision deals 20 damage and launches, E exits',()=>{
+ const {room,advance,connect}=scenario(),a=connect(),b=connect()
+ room._place(a.token,5,5);room._place(b.token,5,5)
+ assert.equal(player(a.send({interact:true}),a.id).car,0)
+ assert.equal(player(b.send({interact:true}),b.id).car,-1)
+ room._place(b.token,5,7)
+ advance(50);a.send({x:0,z:1});advance(80)
+ let state=b.send()
+ assert.equal(player(state,b.id).hp,maxHealth-20)
+ assert.ok(player(state,b.id).vy>0)
+ advance(50);state=b.send()
+ assert.equal(player(state,b.id).hp,maxHealth-20)
+ advance(400)
+ assert.equal(player(a.send({interact:true}),a.id).car,-1)
+})
+
+test('car access rejects walls, closed doors, airborne players and unsafe exits',async()=>{
+ const {canReachCar,exitCar}=await import('../shared/cars.mjs')
+ const {houses,house}=await import('../shared/world.mjs')
+ const [hx,hz]=houses[0]
+ assert.equal(canReachCar({x:hx+2,z:hz,y:0},{x:hx+4,z:hz},[]),false)
+ const door=doors[0],car={x:door.x,z:door.z+1.1,yaw:0}
+ assert.equal(canReachCar({x:door.x,z:door.z-1.1,y:0},car,[]),false)
+ assert.equal(canReachCar({x:5,z:5,y:2},{x:5,z:6},[]),false)
+ const exit=exitCar({x:5,z:5,yaw:0},[])
+ assert.ok(exit&&clearAt(exit.x,exit.z,[]))
+ assert.ok(Math.hypot(exit.x-5,exit.z-5)>1.5)
+ assert.equal(exitCar({x:hx+house.w-.1,z:hz,yaw:0},[]),null)
+})
+
+test('two seats: right passenger cannot drive, left driver steers continuously and holds heading',()=>{
+ const {room,advance,connect}=scenario(),driver=connect(),passenger=connect()
+ room._place(driver.token,4,5);room._place(passenger.token,6,5)
+ let state=driver.send({interact:true})
+ assert.equal(player(state,driver.id).seat,0)
+ state=passenger.send({interact:true})
+ assert.equal(player(state,passenger.id).seat,1)
+ advance(60);passenger.send({x:1});advance(100)
+ state=driver.send()
+ assert.equal(state.cars[0].x,5);assert.equal(state.cars[0].z,5)
+ advance(60);driver.send({x:1,z:0});advance(100)
+ state=passenger.send()
+ const heading=state.cars[0].yaw
+ assert.ok(heading>0&&heading<Math.PI/2)
+ assert.equal(player(state,passenger.id).x,state.cars[0].x)
+ driver.send({x:0,z:0});advance(100)
+ state=passenger.send()
+ assert.equal(state.cars[0].yaw,heading)
+ advance(400);driver.send({interact:true});advance(60)
+ state=passenger.send({x:1,z:1})
+ const x=state.cars[0].x,z=state.cars[0].z
+ advance(100);state=passenger.send()
+ assert.equal(state.cars[0].x,x);assert.equal(state.cars[0].z,z)
+})

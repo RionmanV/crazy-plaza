@@ -1,3 +1,4 @@
+import {carSpawns,carSpeed,canReachCar,exitCar,seatNear,steerCar} from '../shared/cars.mjs'
 import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
 import {spawnPoints,walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,moveAcross,walkTerrain,maxHealth,healingPerSecond,doors,doorNear,house,playerRadius} from '../shared/world.mjs'
@@ -10,13 +11,14 @@ import {normalizeAppearance} from '../shared/characters.mjs'
 // so the choice can be saved to their account.
 export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
  const players = new Map()
+ const cars=carSpawns.map((p,id)=>({...p,id,yaw:0}))
  const capacity = 32
  let nextId = 0, lastTick = now()
  const open = doors.map(()=>0)
  function spawn(player) {
   const index=(player.number-1)%spawnPoints.length
   const [x,z]=spawnPoints[index]
-  Object.assign(player,{x,z,y:0,vy:0,hp:maxHealth,healCredit:0,knockX:0,knockZ:0,hitAt:0,respawnAt:0,dodgeEnd:0,punchAt:0,
+  Object.assign(player,{car:-1,seat:-1,x,z,y:0,vy:0,hp:maxHealth,healCredit:0,knockX:0,knockZ:0,hitAt:0,respawnAt:0,dodgeEnd:0,punchAt:0,
    attackReady:0,lastAttackAt:-Infinity,combo:0})
  }
  const removeStale = time => {
@@ -54,18 +56,18 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   // Weapon swaps are ignored mid-swing so a queued hit keeps the weapon it started with.
   if(player.owned.has(command.weapon) && !player.punchAt)player.weapon=command.weapon
   if(!player.respawnAt) {
-   if(command.jump===true && grounded(player)){player.jumps++;player.vy=jumpSpeed}
+   if(player.car<0 && command.jump===true && grounded(player)){player.jumps++;player.vy=jumpSpeed}
    if(command.interact===true && player.interactReady<=time){player.interactReady=time+250;interact(player,time)}
    // Skill cast: only owned skills, off cooldown, aimed within range (clamped).
    const skill=command.cast
-   if(typeof skill==='string' && player.skills.has(skill) && Object.hasOwn(skills,skill) &&
+   if(player.car<0 && typeof skill==='string' && player.skills.has(skill) && Object.hasOwn(skills,skill) &&
      Number.isFinite(command.tx) && Number.isFinite(command.tz) && (player.skillReady[skill]??0)<=time+60) {
     const rule=skills[skill],at=castTarget(skill,player.x,player.z,command.tx,command.tz)
     player.skillReady[skill]=time+rule.cooldown
     player.casts++;player.castSkill=skill;player.castX=at.x;player.castZ=at.z
     player.strikes.push({skill,x:at.x,z:at.z,at:time+rule.delay})
    }
-   if(command.dodge===true && player.dodgeReady<=time) {
+   if(player.car<0 && command.dodge===true && player.dodgeReady<=time) {
     const moving=Math.hypot(x,z)>.01
     player.dodgeX=moving?x/length:Math.sin(player.yaw)
     player.dodgeZ=moving?z/length:Math.cos(player.yaw)
@@ -74,14 +76,14 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     player.dodgeEnd=time+dodgeTime*1000
     player.dodges++
     player.punchAt=0
-   } else if(command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
+   } else if(player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
     player.attack++
     player.punchAt=time+windupFor(player.weapon,player.combo)
     player.punchWeapon=player.weapon
    }
   }
-  return {doors:open,players:[...players.values()].map(p=>({
-   id:p.id,name:p.name,appearance:p.appearance,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
+  return {cars,doors:open,players:[...players.values()].map(p=>({
+   car:p.car,seat:p.seat,id:p.id,name:p.name,appearance:p.appearance,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
    weapon:p.weapon,combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
    casts:p.casts,castSkill:p.castSkill,castX:p.castX,castZ:p.castZ,
@@ -90,6 +92,10 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
  }
  // Toggle the door in reach. A door will not close on someone standing in the doorway.
  function interact(player,time) {
+  if(player.car>=0){const exit=exitCar(cars[player.car],open);if(exit){Object.assign(player,exit);player.car=-1;player.seat=-1;player.warped++}player.interactReady=time+500;return}
+  const car=cars.find(c=>canReachCar(player,c,open) && ![...players.values()].some(p=>p.car===c.id&&p.seat===seatNear(player,c)&&!p.respawnAt))
+  if(car&&player.y<.5){player.seat=seatNear(player,car);player.car=car.id;player.x=car.x;player.z=car.z;player.warped++;player.dodgeEnd=0;player.punchAt=0;player.interactReady=time+500;return}
+
   const gate=player.y<.5?warpAt(player.x,player.z):-1
   if(gate>=0){
    const destination=warpDestination(gate)
@@ -118,11 +124,16 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     if(time>=player.respawnAt)spawn(player)
     continue
    }
+   if(player.car>=0&&player.seat===1){const car=cars[player.car];player.x=car.x;player.z=car.z;player.y=0;player.vy=0;continue}
    const oldX=player.x,oldZ=player.z
    if(player.dodgeEnd>time) walkTerrain(player,player.dodgeX*dodgeSpeed*dt,player.dodgeZ*dodgeSpeed*dt,dt,open,true)
    else if(time-player.seen<300) {
-    const speed=player.running?runSpeed:walkSpeed
-    walkTerrain(player,player.moveX*speed*dt,player.moveZ*speed*dt,dt,open)
+    const speed=player.car>=0?carSpeed:player.running?runSpeed:walkSpeed
+    if(player.car>=0){
+     const car=cars[player.car];car.yaw=steerCar(car.yaw,player.moveX,player.moveZ,dt)
+     const throttle=Math.min(1,Math.hypot(player.moveX,player.moveZ))
+     walkTerrain(player,Math.sin(car.yaw)*speed*dt*throttle,Math.cos(car.yaw)*speed*dt*throttle,dt,open)
+    }else walkTerrain(player,player.moveX*speed*dt,player.moveZ*speed*dt,dt,open)
    } else walkTerrain(player,0,0,dt,open)
    moveAcross(player,player.knockX*dt,player.knockZ*dt,open)
    fall(player,dt)
@@ -134,7 +145,18 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
    }else player.healCredit=0
    player.knockX*=Math.exp(-8*dt);player.knockZ*=Math.exp(-8*dt)
    player.moving=Math.hypot(player.x-oldX,player.z-oldZ)>.001
+   if(player.car>=0){
+    const car=cars[player.car];Object.assign(car,{x:player.x,z:player.z,yaw:car.yaw})
+    if(player.moving)for(const target of players.values()){
+     if(target===player||target.respawnAt||target.car>=0||target.dodgeEnd>time||target.carHitAt>time||target.y>2)continue
+     if(Math.hypot(target.x-player.x,target.z-player.z)>1.8)continue
+     target.carHitAt=time+1000;target.hp=Math.max(0,target.hp-20);target.hit++;target.hitWeapon='car'
+     target.knockX=Math.sin(car.yaw)*32;target.knockZ=Math.cos(car.yaw)*32;target.vy=9
+     if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
+    }
+   }
   }
+  for(const player of players.values())if(player.car>=0){const car=cars[player.car];player.x=car.x;player.z=car.z;player.yaw=car.yaw}
   // Skills land after their warning delay: everyone in the radius (not the caster, not mid-roll).
   for(const caster of players.values()) {
    while(caster.strikes.length && caster.strikes[0].at<=time) {

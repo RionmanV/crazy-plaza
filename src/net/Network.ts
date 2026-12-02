@@ -7,6 +7,8 @@ export interface PlayerCommand {
  cast?:string; tx?:number; tz?:number
 }
 export interface PlayerSnapshot {
+ seat?:number
+ car?:number
  appearance?:Appearance
  id:string; name:string; x:number; z:number; y:number; yaw:number; hp:number; moving:boolean; running:boolean
  dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; bounces?:number; warped?:number; vy?:number; ack:number; weapon:WeaponName; combo:number
@@ -32,6 +34,7 @@ export class PlazaNetwork {
  active=false
  id=''
  players:PlayerSnapshot[]=[]
+ cars:{id:number;x:number;z:number;yaw:number}[]=[]
  doors:number[]=[]
  // Bumped on every fresh snapshot so the game can reconcile exactly once per response.
  version=0
@@ -44,7 +47,7 @@ export class PlazaNetwork {
  start(appearance?:Appearance) {this.close();if(appearance)this.appearance=appearance;this.active=true;this.nextPoll=0;this.state='joining'}
  close() {
   if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
-  this.active=false;this.generation++;this.token='';this.id='';this.players=[];this.busy=false
+  this.active=false;this.generation++;this.token='';this.id='';this.players=[];this.cars=[];this.busy=false
   this.lastCommand=idle();this.pendingCast=undefined
  }
  cast(skill:string,tx:number,tz:number){if(this.active)this.pendingCast={cast:skill,tx:+tx.toFixed(2),tz:+tz.toFixed(2)}}
@@ -92,9 +95,9 @@ export class PlazaNetwork {
    if(res.status===429){this.requeue(generation,command);return}
    if(res.status===401){this.token='';throw Error('Session expired')}
    if(!res.ok)throw Error('Connection unavailable')
-   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[]}
+   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:{id:number;x:number;z:number;yaw:number}[]}
    if(generation!==this.generation)return
-   this.players=snapshot.players;this.doors=snapshot.doors??[];this.version++;this.state='online'
+   this.cars=snapshot.cars??[];this.players=snapshot.players;this.doors=snapshot.doors??[];this.version++;this.state='online'
   } catch {
    if(generation!==this.generation)return
    this.players=[];this.state='retry';this.nextPoll=performance.now()+1250

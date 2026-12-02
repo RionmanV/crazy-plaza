@@ -1,4 +1,7 @@
 /// <reference types="vite/client" />
+import {Cars} from './world/Cars'
+import {carSpeed,canReachCar,seatNear,steerCar} from '../server/shared/cars.mjs'
+/// <reference types="vite/client" />
 import * as T from 'three'
 import './style.css'
 import {mountLobby} from './ui/Lobby'
@@ -36,7 +39,9 @@ sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.mapSize.set(1024,1024)
 sun.shadow.normalBias=.041
 scene.add(sun,sun.target)
+const cars=new Cars(scene)
 const world=new World(scene),player=new Player(),camera=new Camera()
+canvas.addEventListener('wheel',e=>{e.preventDefault();camera.zoomBy(e.deltaY)},{passive:false})
 const map=new MapView(),network=new PlazaNetwork()
 const audio=new ImpactAudio()
 canvas.addEventListener('pointerdown',()=>audio.unlock())
@@ -89,6 +94,7 @@ function removeRemote(id:string,remote:Remote){
 // remembered per command, and each server reply corrects only the difference between
 // where the server put us and where we were when that command was sent.
 const history=new Map<number,{x:number;z:number}>()
+let driveYaw=0,driveCar=-1
 let vy=0 // our own vertical speed; height is player.root.position.y
 network.onSend=sequence=>{
  history.set(sequence,{x:player.root.position.x,z:player.root.position.z})
@@ -197,17 +203,17 @@ renderer.setAnimationLoop((now:number)=>{
  }
  const self=network.players.find(p=>p.id===network.id)
  const running=canAct&&input.run, alive=(!self||self.hp>0)
- const dodging=canAct&&alive&&actions.dodge&&cooldown<=0
+ const dodging=canAct&&alive&&(self?.car??-1)<0&&actions.dodge&&cooldown<=0
  if(dodging){
   cooldown=dodgeCooldown;dodgeLeft=dodgeTime
   dodgeDirection.copy(motion)
   if(dodgeDirection.lengthSq()<.01)dodgeDirection.set(Math.sin(player.root.rotation.y),0,Math.cos(player.root.rotation.y))
   player.roll(Math.atan2(dodgeDirection.x,dodgeDirection.z));audio.roll()
  }
- const jumping=canAct&&alive&&actions.jump&&grounded({x:pos.x,z:pos.z,y:pos.y,vy})
+ const jumping=canAct&&alive&&(self?.car??-1)<0&&actions.jump&&grounded({x:pos.x,z:pos.z,y:pos.y,vy})
  if(jumping){vy=jumpSpeed;player.jump();audio.hop()}
  // A click slightly before the next swing is ready is buffered, so mashing still chains the one-two.
- if(canAct&&actions.attack)queuedAttack=now+180
+ if(canAct&&(self?.car??-1)<0&&actions.attack)queuedAttack=now+180
  let attacking=false
  if(canAct&&alive&&dodgeLeft<=0&&now<=queuedAttack){
   const side=startAttack(attackState,weapon,now,0,arsenal.stars(weapon))
@@ -221,7 +227,7 @@ renderer.setAnimationLoop((now:number)=>{
  const interacting=canAct&&alive&&interact;interact=false
  const slot=castSlot;castSlot=-1
  const skill=slot>=0?loadout.slots[slot]:null
- if(skill&&canAct&&alive&&network.state==='online'&&input.hasPointer&&loadout.left(skill,now)<=0){
+ if(skill&&canAct&&alive&&(self?.car??-1)<0&&network.state==='online'&&input.hasPointer&&loadout.left(skill,now)<=0){
   ray.setFromCamera(input.pointer,camera.view)
   if(ray.ray.intersectPlane(ground,aim)&&loadout.use(skill,now)){
    const at=castTarget(skill,pos.x,pos.z,aim.x,aim.z)
@@ -232,8 +238,12 @@ renderer.setAnimationLoop((now:number)=>{
   // Predict our own movement with the same collision rules the server uses.
   if(alive){
    const direction=dodgeLeft>0?dodgeDirection:motion
-   const speed=dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
-   walkTerrain(pos,direction.x*speed*dt,direction.z*speed*dt,dt,network.doors,dodgeLeft>0)
+   const speed=(self?.car??-1)>=0?carSpeed:dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
+   if((self?.car??-1)>=0){
+    if(driveCar!==self!.car){driveCar=self!.car!;driveYaw=network.cars.find(c=>c.id===driveCar)?.yaw??0}
+    if(self!.seat===0){driveYaw=steerCar(driveYaw,motion.x,motion.z,dt);const throttle=Math.min(1,motion.length());walkTerrain(pos,Math.sin(driveYaw)*speed*dt*throttle,Math.cos(driveYaw)*speed*dt*throttle,dt,network.doors)}
+    else {const car=network.cars.find(c=>c.id===self!.car);if(car){pos.x=car.x;pos.z=car.z;driveYaw=car.yaw}}
+   }else {driveCar=-1;walkTerrain(pos,direction.x*speed*dt,direction.z*speed*dt,dt,network.doors,dodgeLeft>0)}
    const body={x:pos.x,z:pos.z,y:pos.y,vy,bounced:false}
    fall(body,dt);pos.y=body.y;vy=body.vy
    if(body.bounced){player.jump();audio.boing();shake=Math.max(shake,.12);world.bounceAt(pos.x,pos.z)}
@@ -287,6 +297,9 @@ renderer.setAnimationLoop((now:number)=>{
   remote.label.style.top=((1-projected.y)*innerHeight/2)+'px'
  }
  player.animate(dt,Math.hypot(pos.x-oldX,pos.z-oldZ)>.004,running,self?.hp===0)
+ cars.update(network.cars,dt,self?.seat===0?(self.car??-1):-1,pos,driveYaw,network.players)
+ player.root.visible=(self?.car??-1)<0
+ for(const snapshot of others){const remote=remotes.get(snapshot.id);if(remote)remote.avatar.root.visible=(snapshot.car??-1)<0}
  world.setDoors(network.doors,dt)
  world.setViewer(pos.x,pos.z)
  if(playing){
@@ -298,9 +311,11 @@ renderer.setAnimationLoop((now:number)=>{
   const gate=pos.y<.5?warpAt(pos.x,pos.z):-1
   const door=network.state==='online'?doorNear(pos.x,pos.z):-1
   const terrain=bounceAt(pos.x,pos.z)?'점프하면 계속 튀어요':springAt(pos.x,pos.z)?'회복 온천':boostAt(pos.x,pos.z)?'가속 발판':mudAt(pos.x,pos.z)?'진흙탕 · 이동이 느려져요':riverFlow(pos.x,pos.z)?'물살 · 움직이지 않아도 흘러가요':inCircle(pos.x,pos.z,windField)?'바람길 · 점프하면 옆으로 밀려요':''
-  prompt.hidden=!alive||!(gate>=0||door>=0||terrain)
-  prompt.querySelector('kbd')?.toggleAttribute('hidden',gate<0&&door<0)
-  if(gate>=0)promptText.textContent=warps[gate].label+' 이동'
+  const carNear=(self?.car??-1)>=0||network.cars.some(c=>canReachCar(pos,c,network.doors)&&!network.players.some(p=>p.car===c.id&&p.seat===seatNear(pos,c)))
+  prompt.hidden=!alive||!(carNear||gate>=0||door>=0||terrain)
+  prompt.querySelector('kbd')?.toggleAttribute('hidden',!carNear&&gate<0&&door<0)
+  if(carNear)promptText.textContent=(self?.car??-1)>=0?(self?.seat===0?'운전석 · E 내리기':'조수석 · E 내리기'):'가까운 쪽 좌석 타기 · 왼쪽 운전석'
+  else if(gate>=0)promptText.textContent=warps[gate].label+' 이동'
   else if(door>=0)promptText.textContent=network.doors[door]?'문 닫기':'문 열기'
   else promptText.textContent=terrain
  }

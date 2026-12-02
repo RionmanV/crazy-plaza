@@ -239,7 +239,7 @@ export class World {
   const inside=houseAt(x,z)
   houses.forEach(([hx,hz],i)=>{
    const behind=x>hx-house.w-2.5&&x<hx+house.w+.5&&z>hz-house.d-4.5&&z<hz-house.d+.4
-   this.fades[i].target=i===inside||behind?.2:1
+   this.fades[i].target=i===inside?0:behind?.15:1
   })
  }
  update(dt:number){
@@ -255,7 +255,7 @@ export class World {
     if(m.transparent===solid){m.transparent=!solid;m.depthWrite=solid;m.needsUpdate=true}
     m.opacity=fade.opacity
    }
-   for(const m of fade.meshes)m.castShadow=solid
+   for(const m of fade.meshes){m.castShadow=solid;m.visible=fade.opacity>.01}
   }
  }
  bounceAt(x:number,z:number){this.landscape.bounceAt(x,z)}

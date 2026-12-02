@@ -152,3 +152,18 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
  footer{gap:6px;padding:6px;flex-wrap:wrap;justify-content:center}
  footer span,footer button{font-size:11px}
 }
+
+#touch-controls{display:none}.slot.aiming{outline:3px solid #77e5ff}
+@media(pointer:coarse){
+ #touch-controls:not([hidden]){display:block;position:fixed;inset:0;pointer-events:none;z-index:3}
+ #joystick{position:absolute;left:25px;bottom:65px;width:120px;height:120px;border:2px solid #fff6;border-radius:50%;background:#293c3277;pointer-events:auto;touch-action:none;display:grid;place-items:center}
+ #joystick i{width:50px;height:50px;border-radius:50%;background:#ffe2a8aa}
+ .touch-actions{position:absolute;right:18px;bottom:65px;display:grid;grid-template-columns:repeat(2,66px);gap:8px;pointer-events:auto;touch-action:none}
+ .touch-actions button{min-height:44px;padding:4px;font-size:12px}#game{touch-action:none}
+ #hotbar{left:50%;top:auto;bottom:12px;transform:translateX(-50%);flex-direction:row;gap:5px;pointer-events:auto}
+ .slot,#slot-roll,#slot-weapon{width:44px;height:46px;transform:none;margin:0}#prompt{bottom:70px;font-size:11px}
+ #mini-map-button canvas{width:85px}#side-buttons{right:12px;top:112px;bottom:auto;transform:none;gap:6px}#side-buttons button{width:44px;height:44px}
+ footer{bottom:auto;top:65px;left:12px;width:auto;right:auto}footer span{display:none}
+ #touch-controls p{display:none}
+}
+@media(pointer:coarse) and (orientation:portrait){#touch-controls p{display:block;position:absolute;top:40%;width:100%;text-align:center;background:#293c32cc;padding:10px;font-size:12px}}
