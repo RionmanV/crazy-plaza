@@ -18,7 +18,7 @@ import {castTarget} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
 import {warpAt,warpDestination,warps,bounceAt,boostAt,mudAt,springAt,riverFlow,windField,inCircle} from '../server/shared/terrain.mjs'
 import {walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,clearAt,duckScale,doorNear,maxHealth,walkTerrain} from '../server/shared/world.mjs'
-import {weapons,startAttack,comboHits,type WeaponName} from '../server/shared/weapons.mjs'
+import {weapons,startAttack,comboHits,windupFor,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
 const renderer=new T.WebGLRenderer({canvas,antialias:true})
@@ -213,7 +213,8 @@ renderer.setAnimationLoop((now:number)=>{
   const side=startAttack(attackState,weapon,now,0,arsenal.stars(weapon))
   if(side>=0){
    attacking=true;queuedAttack=0
-   player.strike(side);audio.swing(weapon==='hammer')
+   player.strike(side)
+   if(weapon==='katana')audio.slash(side,windupFor('katana',2)/4000);else audio.swing(weapon==='hammer')
    shake=Math.max(shake,weapon==='hammer'?.08:.12)
   }
  }

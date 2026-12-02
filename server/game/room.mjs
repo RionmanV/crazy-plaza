@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
 import {spawnPoints,walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,moveAcross,walkTerrain,maxHealth,healingPerSecond,doors,doorNear,house,playerRadius} from '../shared/world.mjs'
-import {weapons,startAttack} from '../shared/weapons.mjs'
+import {weapons,startAttack,starterWeapons,windupFor,rangeFor,arcFor} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,warpAt,warpDestination} from '../shared/terrain.mjs'
 import {normalizeAppearance} from '../shared/characters.mjs'
@@ -31,9 +31,11 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   if(players.size>=capacity)return null
   const token=randomBytes(24).toString('base64url')
   const number=++nextId
+  // Weapons this duck may hold: the account's bag, or the starter set without an account.
+  const owned=new Set((account?.owned?.length?account.owned:starterWeapons).filter(w=>Object.hasOwn(weapons,w)))
   const player={id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,
-   weapon:account?.weapon==='hammer'?'hammer':'fist',stars:{fist:0,hammer:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
+   weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
   player.savedWeapon=player.weapon
   player.appearance=normalizeAppearance(appearance)
   spawn(player);players.set(token,player)
@@ -50,7 +52,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   Object.assign(player,{seen:time,lastInput:time,sequence:command.sequence,moveX:x/length,moveZ:z/length,
    running:command.run===true,yaw:Math.atan2(Math.sin(command.yaw),Math.cos(command.yaw))})
   // Weapon swaps are ignored mid-swing so a queued hit keeps the weapon it started with.
-  if(Object.hasOwn(weapons,command.weapon) && !player.punchAt)player.weapon=command.weapon
+  if(player.owned.has(command.weapon) && !player.punchAt)player.weapon=command.weapon
   if(!player.respawnAt) {
    if(command.jump===true && grounded(player)){player.jumps++;player.vy=jumpSpeed}
    if(command.interact===true && player.interactReady<=time){player.interactReady=time+250;interact(player,time)}
@@ -74,7 +76,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     player.punchAt=0
    } else if(command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
     player.attack++
-    player.punchAt=time+weapons[player.weapon].windup
+    player.punchAt=time+windupFor(player.weapon,player.combo)
     player.punchWeapon=player.weapon
    }
   }
@@ -158,7 +160,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
    for(const target of players.values()) {
     if(target===attacker || target.respawnAt || target.dodgeEnd>time)continue
     const dx=target.x-attacker.x,dz=target.z-attacker.z,dist=Math.hypot(dx,dz)
-    if(dist>w.range || (dist>.01 && (Math.sin(attacker.yaw)*dx+Math.cos(attacker.yaw)*dz)/dist<w.arc))continue
+    if(dist>rangeFor(attacker.punchWeapon,side) || (dist>.01 && (Math.sin(attacker.yaw)*dx+Math.cos(attacker.yaw)*dz)/dist<arcFor(attacker.punchWeapon,side)))continue
     target.hit++
     attacker.landed++
     target.hitWeapon=attacker.punchWeapon

@@ -4,7 +4,7 @@ import {createPlaza} from '../game/room.mjs'
 import {clearAt,moveAcross,halfSize,maxHealth,pond,playerRadius,dodgeTime,dodgeSpeed,doors,jumpTime,benches,groundAt,walkTerrain} from '../shared/world.mjs'
 import {bouncePads,springs,boostPads,mudPatches,river,riverFlow,bridges,windField,warps,warpDestination} from '../shared/terrain.mjs'
 import {skills} from '../shared/skills.mjs'
-import {weapons} from '../shared/weapons.mjs'
+import {weapons,windupFor,rangeFor,arcFor} from '../shared/weapons.mjs'
 
 function scenario() {
  let now=0
@@ -73,7 +73,7 @@ test('sprint is faster and dodge is bounded by four-second cooldown',()=>{
 
 function duel(weapon,stars=0){
  const {advance,connect}=scenario()
- const a=connect(undefined,{uid:'a',weapon,stars:{[weapon]:stars}}),b=connect()
+ const a=connect(undefined,{uid:'a',weapon,stars:{[weapon]:stars},owned:['fist','hammer',weapon]}),b=connect()
  // a starts at (0,5) and walks toward b at (-3,5) until within reach.
  const send=(command={})=>a.send({yaw:-Math.PI/2,weapon,...command})
  send({x:-1});advance(220)
@@ -297,4 +297,37 @@ test('boost, mud, river current, bridges and airborne wind change shared movemen
  assert.equal(traveled(bridges[0],0,0),0)
  assert.equal(traveled(windField,0,0),0)
  assert.ok(traveled(windField,1,0)>.2)
+})
+
+test('katana: slash, X slash, then a flurry of stabs; only owners can hold it',()=>{
+ function mash(stars){
+  const {a,b,advance}=duel('katana',stars)
+  const combos=[]
+  for(let i=0;i<3;i++){
+   const me=player(a.send({attack:true}),a.id);combos.push(me.combo)
+   advance(weapons.katana.chain+10)
+  }
+  return {combos,b:player(b.send(),b.id)}
+ }
+ const zero=mash(0),one=mash(1),two=mash(2)
+ assert.deepEqual(zero.combos,[0,0,0])
+ assert.deepEqual(one.combos.slice(0,2),[0,1])
+ assert.deepEqual(two.combos,[0,1,2])
+ assert.deepEqual(weapons.katana.damage,[15,15,20])
+ assert.ok(weapons.katana.recover<weapons.fist.recover,'faster than fists')
+ // The first slash lands after its short windup for 15.
+ const {a,b,advance}=duel('katana')
+ a.send({attack:true});advance(windupFor('katana',0)+20)
+ const target=player(b.send(),b.id)
+ assert.equal(target.hp,200-15);assert.equal(target.hitWeapon,'katana')
+ // The stab flurry takes longer to land but reaches farther in a narrower cone.
+ assert.ok(windupFor('katana',2)>windupFor('katana',0)*3)
+ assert.ok(rangeFor('katana',2)>rangeFor('katana',0) && arcFor('katana',2)>arcFor('katana',0))
+ // Without a katana in the bag the duck keeps its fists.
+ const later=scenario()
+ const c=later.connect(undefined,{uid:'c',weapon:'katana'})
+ assert.equal(c.weapon,'fist')
+ assert.equal(player(c.send({weapon:'katana'}),c.id).weapon,'fist')
+ later.advance(50)
+ assert.equal(player(c.send({weapon:'hammer'}),c.id).weapon,'hammer')
 })

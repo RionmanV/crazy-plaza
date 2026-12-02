@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {cylinder,oval} from '../core/shapes'
+import {cylinder,oval,material} from '../core/shapes'
 import {characters, normalizeAppearance, type Appearance} from '../../server/shared/characters.mjs'
 import {buildAvatar, coatMaterial} from './AvatarModel'
 import {Combat} from '../weapons/Combat'
@@ -13,6 +13,9 @@ const sweepArc=new T.RingGeometry(1.4,2.6,32,1,-3.25,3.85)
 sweepArc.rotateX(-Math.PI/2)
 const sparks=new T.OctahedronGeometry(.12)
 const puff=new T.IcosahedronGeometry(.16,0)
+// Katana cut trail: a thin arc in the cut's own (diagonal) plane, built in the XY plane.
+const cutArc=new T.RingGeometry(1.05,1.7,28,1,.26,2.7)
+const stabLine=new T.BoxGeometry(.035,.035,1.3)
 const centre=.62 // roll pivot height: the middle of the round duck body
 
 // Giant hammer pose as yaw (sweep) and tilt of the hammer wing; tilt 0 holds the handle level
@@ -21,6 +24,17 @@ const centre=.62 // roll pivot height: the middle of the round duck body
 const carryWide=.34,carryTwist=-.3,carrySlant=.6
 const carryYaw=-.4,carryTilt=-2.15,windYaw=2.35,endYaw=-1.75,windTilt=-.4,sweepTilt=-.08
 const lerp=T.MathUtils.lerp
+// Katana directions (body space; the duck faces +z and the sword hand is the +x wing).
+const down=new T.Vector3(0,-1,0),ahead=new T.Vector3(0,0,1)
+// The two cut planes: first from high on the sword side down across the body, then mirrored: an X.
+const cutAxes=[new T.Vector3(1,1,0).normalize(),new T.Vector3(-1,1,0).normalize()]
+const cutStart=1.3,cutEnd=-1.15 // angle from straight ahead toward the axis (rad)
+const katanaCarry=new T.Vector3(.32,.74,.58).normalize() // held up, forward and a little out: ready
+const katanaQ=(d:T.Vector3,out:T.Quaternion)=>out.setFromUnitVectors(down,d)
+// Biased forward so the blade stays in front of the body all the way through the cut.
+const cutDir=(axis:T.Vector3,angle:number,out:T.Vector3)=>out.copy(ahead).multiplyScalar(Math.cos(angle)+.35).addScaledVector(axis,Math.sin(angle)).normalize()
+const scratchV=new T.Vector3(),scratchQ=new T.Quaternion(),poseQ=new T.Quaternion(),basis=new T.Matrix4()
+const carryQ=katanaQ(katanaCarry,new T.Quaternion())
 
 export class Player {
  readonly root=new T.Group()
@@ -34,6 +48,8 @@ export class Player {
  private feet:T.Mesh[]=[]
  private hammer=new T.Group()
  private hammerHead=new T.Group()
+ private katana=new T.Group()
+ private katanaGrip!:T.Mesh
  private weapon:WeaponName='fist'
  private hitTimer=0
  private rollTimer=0
@@ -47,6 +63,8 @@ export class Player {
  private readonly trailPivot=new T.Group()
  private readonly trail=new T.Mesh(swoosh,this.trailMaterial)
  private readonly sweepTrail=new T.Mesh(sweepArc,this.trailMaterial)
+ private readonly cutTrail=new T.Mesh(cutArc,this.trailMaterial)
+ private readonly stabs=new T.Group()
  private readonly impact=new T.Group()
  private readonly dust=new T.Group()
  constructor(appearance?:Appearance) {
@@ -56,12 +74,18 @@ export class Player {
   this.roller.position.y=centre
   this.roller.add(this.body)
   this.hammerGrip=this.buildHammer(0xf4c66d)
+  this.katanaGrip=this.buildKatana(0xf4c66d)
   this.setAppearance(appearance)
   this.trailPivot.add(this.trail,this.sweepTrail)
   this.trail.position.set(.08,.91,.43)
   this.trail.visible=false
   this.sweepTrail.position.y=.85
   this.sweepTrail.visible=false
+  // Katana trails live on the root (body space, never mirrored): the cut arc and the stab streaks.
+  this.root.add(this.cutTrail,this.stabs)
+  this.cutTrail.position.set(.1,.95,.2);this.cutTrail.visible=false
+  for(let i=0;i<5;i++)this.stabs.add(new T.Mesh(stabLine,this.trailMaterial))
+  this.stabs.visible=false
   for(let i=0;i<9;i++)this.impact.add(new T.Mesh(sparks,this.sparkMaterial))
   this.impact.visible=false
   for(let i=0;i<7;i++)this.dust.add(new T.Mesh(puff,this.dustMaterial))
@@ -91,6 +115,27 @@ export class Player {
   h.visible=false
   return fist
  }
+ // A slim katana: wrapped grip through the wing-tip hand, a round guard, and a long pale blade
+ // running on down the wing (-y), bent a touch for the curve, with a bright edge.
+ private buildKatana(base:number){
+  const k=this.katana
+  this.arm.add(k)
+  k.position.set(.08,-.31,.09)
+  cylinder(k,0x2f2633,0,.16,0,.055,.055,.42,8)                          // grip, poking out above the hand
+  for(let i=0;i<3;i++)cylinder(k,0xd9c08a,0,.04+i*.11,0,.06,.06,.025,8)  // grip wraps
+  cylinder(k,0xd6a646,0,-.13,0,.15,.15,.04,16)                          // guard (tsuba)
+  const blade=new T.Group();blade.position.y=-.15;k.add(blade)
+  const steel=material(0xdfe7ee),edge=material(0xffffff)
+  for(const [y,len,tilt] of [[-.38,.76,0],[-1.07,.64,.07]] as const){
+   const piece=new T.Mesh(new T.BoxGeometry(.075,len,.022),steel);piece.position.set(tilt*1.5,y,0);piece.rotation.z=tilt
+   const shine=new T.Mesh(new T.BoxGeometry(.02,len,.026),edge);shine.position.set(tilt*1.5-.03,y,0);shine.rotation.z=tilt
+   piece.castShadow=true;blade.add(piece,shine)
+  }
+  const tip=new T.Mesh(new T.ConeGeometry(.045,.16,4),steel);tip.position.set(.16,-1.47,0);tip.rotation.z=.07;blade.add(tip)
+  const fist=oval(k,base,0,0,0,.16,.15,.16)
+  k.visible=false
+  return fist
+ }
  setAppearance(value:unknown){
   const next=normalizeAppearance(value)
   if(this.appearance?.animal===next.animal&&this.appearance.color===next.color)return
@@ -99,8 +144,10 @@ export class Player {
   this.feet=buildAvatar(this.body,this.face,[this.arm,this.otherArm],next)
   this.arm.add(this.hammer)
   this.hammerGrip.material=coatMaterial(characters[next.animal].colors[next.color].fur)
+  this.arm.add(this.katana)
+  this.katanaGrip.material=this.hammerGrip.material
  }
- setWeapon(weapon:WeaponName){this.weapon=weapon;this.hammer.visible=weapon==='hammer'}
+ setWeapon(weapon:WeaponName){this.weapon=weapon;this.hammer.visible=weapon==='hammer';this.katana.visible=weapon==='katana'}
  strike(side:number){this.combat.strike(this.weapon,side)}
  hit(){this.hitTimer=.28}
  jump(){this.jumpTimer=jumpTime}
@@ -125,6 +172,10 @@ export class Player {
   const pace=run?1.3:1
   const s=this.combat.update(dt)
   const hammer=s.weapon==='hammer'&&this.weapon==='hammer'
+  const katana=s.weapon==='katana'&&this.weapon==='katana'
+  // Katana: stab is the current stab of the flurry (0..1..0); cut is how far into a cut we are.
+  const thrust=katana&&s.hit===2,stab=thrust&&s.lead<1?Math.sin((s.lead*4%1)*Math.PI):0
+  const cut=katana?Math.max(s.charge,s.swing*(1-s.back)):0
 
   // Roll: the whole body tumbles once around its middle, facing the roll direction.
   if(rolling)this.roller.rotation.y=this.rollYaw
@@ -138,7 +189,14 @@ export class Player {
   this.roller.position.y=centre+tuck*.22
 
   let twist:number,lean:number,lift:number,reach:number,squash:number
-  if(hammer){
+  if(katana){
+   const dir=s.side?-1:1
+   twist=thrust?.1*stab:dir*(.35*s.charge-.55*s.swing)*(1-s.back)
+   lean=thrust?.08*stab+.16*s.swing*(1-s.back):.15*cut
+   lift=thrust?0:.05*s.charge
+   reach=thrust?.18*stab+.42*s.swing*(1-s.back):.14*s.swing*(1-s.back)
+   squash=0
+  } else if(hammer){
    const dir=s.side?-1:1
    twist=dir*(.55*s.charge-.75*s.swing)
    lean=-.12*s.charge+.2*s.swing
@@ -160,7 +218,7 @@ export class Player {
   this.body.scale.set(
    (1+.09*recoil+.1*squash)*(1-.12*tuck),
    (1-.15*recoil-squash-.18*squish+.08*stretch)*(1-.2*tuck),
-   (1+.16*(hammer?0:s.swing))*(1-.12*tuck))
+   (1+.16*(hammer||katana?0:s.swing))*(1-.12*tuck))
   this.face.rotation.z=-.068*step+.12*s.charge
   this.feet.forEach((foot,i)=>{
    foot.position.z=.14+(air?-.08:step*(i?-.19:.19)*pace)
@@ -169,15 +227,32 @@ export class Player {
 
   if(hammer)this.poseHammer(s.side,s.charge,s.swing,step)
   else if(this.weapon==='hammer')this.poseHammer(0,0,0,step)
+  else if(this.weapon==='katana')this.poseKatana(katana?s:undefined,stab,step)
   else this.poseFists(s.side,s.charge,s.swing,step,tuck)
   const squeak=hammer?s.impact:0
   this.hammerHead.scale.set(1-.4*squeak,1+.3*squeak,1+.3*squeak)
 
   // Swooshes: a small sweep for jabs and a wide one for the hammer, mirrored for the left side.
   this.trailPivot.scale.x=s.side?-1:1
-  this.trail.visible=!hammer&&s.trail<1&&!down
+  this.trail.visible=!hammer&&!katana&&s.trail<1&&!down
   this.sweepTrail.visible=hammer&&s.trail<1&&!down
-  if(hammer){
+  // Katana: a diagonal arc for cuts (the second crosses the first into an X), streaks for stabs.
+  this.cutTrail.visible=katana&&!thrust&&s.trail<1&&s.charge===0&&!down
+  this.stabs.visible=thrust&&!down&&(stab>.15||(s.lead>=1&&s.trail<1))
+  if(this.cutTrail.visible){
+   const axis=cutAxes[s.hit%2]
+   this.cutTrail.quaternion.setFromRotationMatrix(basis.makeBasis(axis,ahead,scratchV.crossVectors(axis,ahead)))
+   this.cutTrail.scale.setScalar(.92+s.trail*.2)
+  }
+  if(this.stabs.visible){
+   const n=Math.min(3,Math.floor(s.lead*4)),last=s.lead>=1,spread=last?.05:.22
+   this.stabs.children.forEach((line,i)=>{
+    line.position.set(((n+i)*.37%1-.5)*spread*2,.92+((n*3+i)*.29%1-.5)*spread*1.4,(last?1.9:1.45)+i*.06)
+    line.scale.z=last?1.6:1
+   })
+  }
+  if(katana)this.trailMaterial.opacity=thrust?(s.lead<1?stab*.75:(1-s.trail)*.9):(1-s.trail)*.85
+  else if(hammer){
    this.sweepTrail.scale.setScalar(.9+s.trail*.25)
    this.trailMaterial.opacity=(1-s.trail)*.75
   } else {
@@ -238,8 +313,37 @@ export class Player {
   this.otherArm.rotation.set(lerp(-.42*step,x*.92,k),lerp(0,yaw-.22,k),lerp(-.24,0,k))
   this.otherArm.position.set(lerp(-.51,-.38,k),lerp(.77,.74,k),lerp(-.01,.06,k))
  }
+ // Katana: the sword wing points along the blade. s is undefined when not attacking.
+ private poseKatana(s:{hit:number;charge:number;swing:number;back:number;lead:number}|undefined,stab:number,step:number){
+  this.arm.rotation.order=this.otherArm.rotation.order='XYZ'
+  const q=scratchQ
+  let toward=0,push=0 // toward: 0 at the side, 1 brought to the middle front; push: stab forward
+  if(!s){
+   q.copy(carryQ)
+  } else if(s.hit===2){
+   // Four quick stabs during the wind-up (slightly different aim each), then one long lunge.
+   const n=Math.min(3,Math.floor(s.lead*4))
+   const aim=s.lead<1?scratchV.set(n%2?.1:-.12,.05+(n-1.5)*.05,1):scratchV.set(-.05,.02,1)
+   katanaQ(aim.normalize(),poseQ)
+   const ready=s.lead<1?Math.min(1,s.lead*6):1
+   toward=ready*(1-s.back)
+   q.copy(carryQ).slerp(poseQ,toward)
+   push=(s.lead<1?.16*stab:.26*s.swing)*(1-s.back) // the body lunge does the rest
+  } else {
+   const axis=cutAxes[s.hit%2]
+   if(s.swing===0){katanaQ(cutDir(axis,cutStart,scratchV),poseQ);q.copy(carryQ).slerp(poseQ,s.charge)} // raise high on the cut side
+   else{katanaQ(cutDir(axis,lerp(cutStart,cutEnd,s.swing),scratchV),q);q.slerp(carryQ,s.back)}         // sweep down through the front
+   toward=Math.max(s.charge,s.swing)*(1-s.back)
+  }
+  this.arm.quaternion.copy(q)
+  this.arm.position.set(lerp(.51,.3,toward),lerp(.77,.9,toward)+.03*step*(1-toward),lerp(-.01,.32,toward)+push)
+  // The free wing swings with the walk, and tucks in near the grip while striking.
+  this.otherArm.rotation.set(lerp(-.42*step,-1.1,toward),0,lerp(-.24,.5,toward))
+  this.otherArm.position.set(lerp(-.51,-.3,toward),.77,lerp(-.01,.2,toward))
+ }
  dispose(){
   this.trailMaterial.dispose();this.sparkMaterial.dispose();this.dustMaterial.dispose()
   this.hammer.traverse(o=>{if(o instanceof T.Mesh&&o.geometry instanceof T.CylinderGeometry)o.geometry.dispose()})
+  this.katana.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose()})
  }
 }

@@ -5,6 +5,7 @@ import { realpathSync } from 'node:fs'
 import {createPostgresStore} from './db/postgres.mjs'
 import {createPlaza} from './game/room.mjs'
 import {skills} from './shared/skills.mjs'
+import {weapons} from './shared/weapons.mjs'
 const hash = value => value ? createHash('sha256').update(value).digest('hex') : null
 
 const token = () => randomBytes(32).toString('base64url')
@@ -22,9 +23,11 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
  const callback = origin + '/api/auth/google/callback'
  const flows = new Map()
  // DB weapon ids differ from the game's ('fists' vs 'fist').
- const gameWeapon = id => id==='hammer'?'hammer':'fist'
- const dbWeapon = name => name==='hammer'?'hammer':'fists'
- const gameStars = stars => ({fist:Number(stars?.fists)||0, hammer:Number(stars?.hammer)||0})
+ const gameWeapon = id => id==='fists'?'fist':Object.hasOwn(weapons,id)?id:'fist'
+ const dbWeapon = name => name==='fist'?'fists':name
+ // Stars per owned weapon, keyed by game name; its keys are also the weapons the account owns.
+ const gameStars = stars => Object.fromEntries(Object.entries(stars&&typeof stars==='object'?stars:{})
+  .filter(([id]) => id==='fists' || Object.hasOwn(weapons,id)).map(([id,n]) => [gameWeapon(id), Number(n)||0]))
  // The bag as the game sees it: game weapon names, stars and copies.
  const bag = async uid => {
   const {weapons} = await store.inventory(uid)
@@ -33,7 +36,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
  }
  const ownedSkills = list => (Array.isArray(list)?list:[]).filter(id => Object.hasOwn(skills,id))
  const plaza = createPlaza(undefined,{onEquip:(uid,weapon)=>{
-  void store.equip(uid,weapon==='hammer'?'hammer':'fists').catch(()=>console.error('Weapon save failed'))
+  void store.equip(uid,dbWeapon(weapon)).catch(()=>console.error('Weapon save failed'))
  }})
  // Guest accounts are cheap to make; a global budget keeps a script from flooding the table.
  let guestBudget = 30, guestRefill = Date.now()
@@ -90,7 +93,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
      try{appearance=body?JSON.parse(body)?.appearance:undefined}catch{return json(400,{error:'Invalid join request'})}
      const user=await player()
      const entry=plaza.join(user?(user.nickname||(user.guest?user.name:undefined)):undefined,
-      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),skills:ownedSkills(user.skills)}:undefined,appearance)
+      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),owned:Object.keys(gameStars(user.stars)),skills:ownedSkills(user.skills)}:undefined,appearance)
      return entry?json(201,entry):json(503,{error:'Plaza is full'})
     }
     const match=/^Bearer ([A-Za-z0-9_-]{32})$/.exec(req.headers.authorization||'')
@@ -121,7 +124,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
     for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>256)return json(413,{error:'Too large'})}
     let weapon
     try{weapon=JSON.parse(body).weapon}catch{return json(400,{error:'Invalid weapon'})}
-    if(!['fist','hammer'].includes(weapon))return json(400,{error:'Invalid weapon'})
+    if(typeof weapon!=='string'||!Object.hasOwn(weapons,weapon))return json(400,{error:'Invalid weapon'})
     let stars
     try{stars=await store.upgrade(user.id,dbWeapon(weapon))}catch(e){if(e.code==='22023')return json(409,{error:'Not enough copies or already at max stars'});throw e}
     plaza.setStars(user.id,weapon,Number(stars))

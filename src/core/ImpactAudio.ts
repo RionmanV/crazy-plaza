@@ -35,9 +35,9 @@ export class ImpactAudio {
   return this.noise
  }
  // Filtered noise sweeping down: the "whoosh" of a swing or a roll.
- private whoosh(from:number,to:number,length:number,peak:number){
+ private whoosh(from:number,to:number,length:number,peak:number,delay=0){
   const ctx=this.ctx;if(!ctx)return
-  const start=ctx.currentTime
+  const start=ctx.currentTime+delay
   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),volume=ctx.createGain()
   source.buffer=this.noiseFor(ctx)
   filter.type='bandpass';filter.Q.value=1.4
@@ -49,6 +49,15 @@ export class ImpactAudio {
   source.connect(filter).connect(volume).connect(ctx.destination)
   source.onended=()=>{source.disconnect();filter.disconnect();volume.disconnect()}
   source.start(start);source.stop(start+length+.02)
+ }
+ // Katana: a thin high whoosh with a ring of steel; hit 2 is the stab flurry, four quick hisses and a long one.
+ slash(hit:number,stabGap=.075){
+  if(hit===2){
+   for(let i=0;i<4;i++)this.whoosh(3800,1800,.07,.13,i*stabGap)
+   this.whoosh(4200,900,.2,.24,4*stabGap);this.tone('sine',2600,2100,.18,.035,6000,4*stabGap)
+   return
+  }
+  this.whoosh(5200,1100,.17,.26);this.tone('sine',2900,2300,.22,.04,7000,.02)
  }
  play(hit:boolean){
   if(hit)this.tone('triangle',158,49,.15,.22,1200)
