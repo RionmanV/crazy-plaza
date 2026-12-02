@@ -1,16 +1,22 @@
-import {authConfig, currentUser, login, logout, type User, chooseNickname, inventory, guestAccount} from '../net/auth'
-export function mountLobby(setPlaying: (active: boolean) => void) {
+import {authConfig, currentUser, login, logout, type User, chooseNickname, guestAccount} from '../net/auth'
+import {characters,type Appearance} from '../../server/shared/characters.mjs'
+import {mountCharacterPicker,savedAppearance,saveAppearance} from './CharacterPicker'
+export function mountLobby(setPlaying: (active: boolean, appearance: Appearance) => void) {
  const panel = document.querySelector<HTMLElement>('#panel')!
  const status = document.querySelector<HTMLElement>('#status')!
  const overlay = document.querySelector<HTMLElement>('#overlay')!
  let user: User | null = null
+ let appearance=savedAppearance()
+ let closePicker:(()=>void)|undefined
  function play(active: boolean) {
-  setPlaying(active); overlay.hidden = active
+  setPlaying(active,appearance); overlay.hidden = active
+  const portrait=document.querySelector<HTMLElement>('.portrait')
+  if(portrait)portrait.textContent=characters[appearance.animal].icon
   document.querySelector('aside')!.hidden = !active
   document.querySelector('footer')!.hidden = !active
   document.querySelector<HTMLElement>('#side-buttons')!.hidden = !active
  }
- function reset() {panel.replaceChildren(); status.textContent = ''; play(false)}
+ function reset() {closePicker?.();closePicker=undefined;panel.replaceChildren(); status.textContent = ''; play(false)}
  function note(text: string) {const p = document.createElement('p'); p.textContent = text; panel.append(p)}
  function button(label: string, action: () => void | Promise<void>, primary = false) {
   const b = document.createElement('button')
@@ -29,13 +35,15 @@ export function mountLobby(setPlaying: (active: boolean) => void) {
  function menu(name: string, gold: string, enterPlaza: () => void | Promise<void>) {
   note(name + '님 · ' + Number(gold).toLocaleString() + ' 골드')
   button('광장 입장', enterPlaza, true)
-  button('캐릭터', async () => {
-   const items = await inventory(); reset(); note('캐릭터')
-   for (const item of items.characters) note(item.name + (item.equipped ? ' (선택 중)' : ''))
-   button('로비로 돌아가기', lobby)
-  })
+  button('캐릭터 · '+characters[appearance.animal].name,chooseCharacter)
   button('상점', () => soon('상점'))
   button('뽑기', () => soon('뽑기'))
+ }
+ function chooseCharacter(){
+  reset()
+  closePicker=mountCharacterPicker(panel,appearance,selected=>{
+   appearance=selected;saveAppearance(appearance);lobby()
+  },lobby)
  }
  function lobby() {
   reset()
@@ -59,6 +67,7 @@ export function mountLobby(setPlaying: (active: boolean) => void) {
    menu(name, guest.gold, () => enter(name))
    button('처음 화면으로', () => {guest = null; lobby()})
   } else {
+   button('캐릭터 · '+characters[appearance.animal].name,chooseCharacter)
    button('Google로 로그인', login, true)
    button('게스트로 입장', async () => {
     guest = await guestAccount()
@@ -70,7 +79,7 @@ export function mountLobby(setPlaying: (active: boolean) => void) {
  async function load() {
   try {
    user = (await currentUser()).user; lobby()
-   if (!user && !(await authConfig()).configured) note('Google 로그인 준비 중 · 게스트로 먼저 놀아보세요!')
+   if (!user && !(await authConfig()).configured && !closePicker) note('Google 로그인 준비 중 · 게스트로 먼저 놀아보세요!')
   } catch {user = null; lobby(); note('로그인 서버 준비 중 · 게스트 플레이를 이용할 수 있어요.')}
  }
  document.querySelector<HTMLButtonElement>('#back')!.onclick = () => {void load()}

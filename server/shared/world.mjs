@@ -1,4 +1,7 @@
-export const halfSize = 66
+import {halfSize,roads,isNearRoad,terrainRegions,buildings,ledges,boulders,forest,orchard,bounceAt,boostAt,mudAt,riverFlow,warps,inCircle,taxis,windField,tents,windmill} from './terrain.mjs'
+export {halfSize,roads}
+export const maxHealth=200
+export const healingPerSecond=18
 export const walkSpeed = 5
 export const runSpeed = 8.5
 export const dodgeTime = 0.36
@@ -25,9 +28,9 @@ export const house = {w:3, d:2.4, doorX:-1.1, doorHalf:.78}
 export const houses = [[-12,-12],[13,-13],[-17,-22],[-48,-12],[-50,-44],[12,-52],[22,-54],[46,-52],[56,-50],
  [-14,52],[-24,54],[48,10],[57,-10]]
 export const benches = [[-6,-3],[6,-3],[-7,6],[7,6],[23,-12],[30,-12],[-36,21],[20,36],[20,26],[-6,48],[40,-44],[-52,-30]]
-// Each area sits exactly on a road crossing (roads run along -32, 0 and 32).
+// Original districts sit where two or more winding routes meet.
 export const pond = {x:32,z:-32,r:8.1}
-export const arena = {x:32,z:32,r:9.5}
+export const arena = {x:45,z:31,r:10.6}
 export const market = {x:-32,z:-32}
 export const garden = {x:-32,z:32}
 export const village = {x:34,z:-53}
@@ -37,19 +40,21 @@ export const regions = [
  {x:pond.x,z:pond.z,label:'물결 연못',color:'#93d4ce'},
  {x:garden.x,z:garden.z,label:'토끼풀 정원',color:'#bfce8c'},
  {x:arena.x,z:arena.z,label:'쿠션 링',color:'#e1b2ac'},
- {x:village.x,z:village.z,label:'솔방울 마을',color:'#d9c49a'}
+ {x:village.x,z:village.z,label:'솔방울 마을',color:'#d9c49a'},
+ ...terrainRegions
 ]
-// Placed symmetrically in the four corners between the crossing roads.
-export const planters = [[-37,27],[-27,27],[-37,37],[-27,37]]
+// Planters, market stalls and padded obstacles leave irregular paths between them.
+export const planters = [[-37,27],[-27,28],[-36,38],[-26,36]]
 export const stalls = [[-37.5,-27],[-26.5,-27],[-37.5,-37],[-26.5,-37]]
-export const bumpers = [[26,26],[38,26],[26,38],[38,38]]
-export const roads = [-32,0,32]
+export const bumpers = [[38,26],[52,25],[40,40],[53,36]]
 const placeRings = [{x:0,z:0,r:6.6},{...pond,r:9},{...arena,r:10.5},{...market,r:9.5},{...garden,r:9.5}]
 
 // True when a decoration at (x,z) with the given clearance stays off roads, plazas and houses.
 export function openGround(x, z, clearance = 1) {
  if (Math.max(Math.abs(x), Math.abs(z)) > halfSize - 2) return false
- if (roads.some(o => Math.abs(x - o) < 2.05 + clearance || Math.abs(z - o) < 2.05 + clearance)) return false
+ if (isNearRoad(x,z,clearance)||riverFlow(x,z)) return false
+ if (buildings.some(b=>Math.abs(x-b.x)<b.w+clearance&&Math.abs(z-b.z)<b.d+clearance))return false
+ if (warps.some(w=>Math.hypot(x-w.x,z-w.z)<4+clearance))return false
  if (placeRings.some(p => Math.hypot(x - p.x, z - p.z) < p.r + clearance - 1)) return false
  return !houses.some(([hx,hz]) => Math.abs(x - hx) < house.w + clearance + .5 && Math.abs(z - hz) < house.d + clearance + 2)
 }
@@ -65,7 +70,23 @@ function outerTrees() {
  }
  return list
 }
-export const trees = [...baseTrees, ...outerTrees()]
+// Irregular stands of trees, with clearings for paths, springs and rock climbing.
+function grove(region,count,seed) {
+ const list=[]
+ for(let i=0;i<count*5 && list.length<count;i++){
+  const a=i*2.399+seed,r=region.r*(.13+.81*((i*37)%101)/101)
+  const x=Math.round((region.x+Math.cos(a)*r)*10)/10,z=Math.round((region.z+Math.sin(a)*r)*10)/10
+  if(!openGround(x,z,1.2)||Math.hypot(x+92,z+100)<6||Math.hypot(x-70,z-48)<7)continue
+  if(list.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<3.35))continue
+  list.push([x,z])
+ }
+ return list
+}
+const woodland = grove(forest,42,1)
+const fruitTrees = grove(orchard,18,3)
+const outerTreesList = outerTrees().filter(([x,z])=>!inCircle(x,z,arena))
+export const trees = [...baseTrees,...outerTreesList,...woodland,...fruitTrees]
+
 
 // Obstacles with a `top` can be jumped onto and stood on; the rest are walls.
 // Wall segments of a house (local centre and half extents), plus solid furniture.
@@ -86,6 +107,12 @@ export const doors = houses.map(([x,z]) => ({x:x + house.doorX, z:z + house.d - 
 export const obstacles = [
  {x:0,z:0,r:2.1}, // fountain at the road crossing
  pond,
+ ...buildings.map(({x,z,w,d,h})=>({x,z,w,d,top:h})),
+ ...ledges,
+ ...tents.map(([x,z])=>({x,z,w:2.35,d:1.8})),
+ windmill,
+ ...taxis.map(([x,z])=>({x,z,w:.78,d:1.22,top:1.02})),
+ ...boulders.map(([x,z,r])=>({x,z,r:r*.74})),
  ...trees.map(([x,z])=>({x,z,r:.5})),
  ...houses.flatMap(([hx,hz],index)=>[
   ...houseWalls().map(o=>({...o,x:hx+o.x,z:hz+o.z,house:index})),
@@ -96,6 +123,22 @@ export const obstacles = [
  ...stalls.map(([x,z])=>({x,z,w:1.8,d:.95})),
  ...bumpers.map(([x,z])=>({x,z,r:.75,top:1}))
 ]
+// Put obstacles in every cell their footprint can touch, including player clearance.
+const cellSize=12, cells=new Map()
+const cellKey=(ix,iz)=>ix+1000*iz
+const cellIndex=v=>Math.floor(v/cellSize)
+for(const obstacle of obstacles){
+ const w=('r' in obstacle?obstacle.r:obstacle.w)+playerRadius
+ const d=('r' in obstacle?obstacle.r:obstacle.d)+playerRadius
+ for(let x=cellIndex(obstacle.x-w);x<=cellIndex(obstacle.x+w);x++)
+  for(let z=cellIndex(obstacle.z-d);z<=cellIndex(obstacle.z+d);z++){
+   const key=cellKey(x,z)
+   if(!cells.has(key))cells.set(key,[])
+   cells.get(key).push(obstacle)
+  }
+}
+const noObstacles=[]
+const nearObstacles=(x,z)=>cells.get(cellKey(cellIndex(x),cellIndex(z)))??noObstacles
 const overlaps=(o,x,z,radius)=>'r' in o
  ? Math.hypot(x-o.x,z-o.z)<o.r+radius
  : Math.hypot(Math.max(0,Math.abs(x-o.x)-o.w),Math.max(0,Math.abs(z-o.z)-o.d))<radius
@@ -103,7 +146,7 @@ const overlaps=(o,x,z,radius)=>'r' in o
 // y: the feet height; an obstacle whose top is at or below the feet does not block.
 export function clearAt(x,z,open,y=0) {
  if (Math.max(Math.abs(x),Math.abs(z))>halfSize-playerRadius) return false
- return !obstacles.some(o=>{
+ return !nearObstacles(x,z).some(o=>{
   if(o.door!==undefined && open && open[o.door])return false
   if(o.top!==undefined && y>=o.top-.001)return false
   return overlaps(o,x,z,playerRadius)
@@ -113,25 +156,43 @@ export function clearAt(x,z,open,y=0) {
 // bench/planter/... it is over (half the body must be over it, so ducks drop off edges).
 export function groundAt(x,z,y=Infinity) {
  let ground=0
- for(const o of obstacles)if(o.top!==undefined && o.top<=y+.001 && o.top>ground && overlaps(o,x,z,playerRadius*.5))ground=o.top
+ for(const o of nearObstacles(x,z))if(o.top!==undefined && o.top<=y+.001 && o.top>ground && overlaps(o,x,z,playerRadius*.5))ground=o.top
  return ground
 }
 export function moveAcross(position,dx,dz,open) {
+ if(!dx&&!dz)return
  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.22))
  const y=position.y||0
  for(let step=0;step<steps;step++) {
-  if(clearAt(position.x+dx/steps,position.z,open,y))position.x+=dx/steps
-  if(clearAt(position.x,position.z+dz/steps,open,y))position.z+=dz/steps
+  if(dx&&clearAt(position.x+dx/steps,position.z,open,y))position.x+=dx/steps
+  if(dz&&clearAt(position.x,position.z+dz/steps,open,y))position.z+=dz/steps
  }
 }
-// Vertical motion for one step: gravity, then land on the ground or on top of something.
-// state: {x,z,y,vy}. Returns true while airborne.
+// Full movement on terrain. The river only nudges a player while close to the ground.
+export function walkTerrain(position,dx,dz,dt,open,dodging=false) {
+ const low=(position.y||0)<.4
+ const current=low?riverFlow(position.x,position.z):null
+ const scale=low&&!dodging?(mudAt(position.x,position.z)?.59:current?.67:boostAt(position.x,position.z)?1.52:1):1
+ const wind=!low&&inCircle(position.x,position.z,windField)?windField:null
+ moveAcross(position,dx*scale+((current?.x??0)*2.15+(wind?.dx??0))*dt,
+  dz*scale+((current?.z??0)*2.15+(wind?.dz??0))*dt,open)
+}
+// Reflect a landing, including each return from a previous bounce. Walking onto a
+// pad does not launch the player; a jump or a fall is required.
 export function fall(state,dt) {
+ state.bounced=false
  const floor=groundAt(state.x,state.z,state.y)
  if(state.vy<=0 && state.y<=floor+.001){state.y=floor;state.vy=0;return false}
- state.vy-=gravity*dt
- state.y+=state.vy*dt
- if(state.y<=floor){state.y=floor;state.vy=0;return false}
+ const nextY=state.y+state.vy*dt-.5*gravity*dt*dt
+ const nextVy=state.vy-gravity*dt
+ if(nextY<=floor&&nextVy<=0){
+  const pad=floor===0?bounceAt(state.x,state.z):undefined
+  state.y=floor
+  state.vy=pad&&nextVy< -2?pad.velocity:0
+  state.bounced=state.vy>0
+  return state.bounced
+ }
+ state.y=nextY;state.vy=nextVy
  return true
 }
 // Standing on something (or the ground), so a jump may start.

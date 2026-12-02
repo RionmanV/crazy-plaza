@@ -1,8 +1,10 @@
 import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
-import {spawnPoints,walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,moveAcross,doors,doorNear,house,playerRadius} from '../shared/world.mjs'
+import {spawnPoints,walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,moveAcross,walkTerrain,maxHealth,healingPerSecond,doors,doorNear,house,playerRadius} from '../shared/world.mjs'
 import {weapons,startAttack} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
+import {springAt,warpAt,warpDestination} from '../shared/terrain.mjs'
+import {normalizeAppearance} from '../shared/characters.mjs'
 
 // onEquip(uid, weapon) is called (throttled) when a signed-in or guest player changes weapon,
 // so the choice can be saved to their account.
@@ -14,7 +16,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
  function spawn(player) {
   const index=(player.number-1)%spawnPoints.length
   const [x,z]=spawnPoints[index]
-  Object.assign(player,{x,z,y:0,vy:0,hp:100,knockX:0,knockZ:0,hitAt:0,respawnAt:0,dodgeEnd:0,punchAt:0,
+  Object.assign(player,{x,z,y:0,vy:0,hp:maxHealth,healCredit:0,knockX:0,knockZ:0,hitAt:0,respawnAt:0,dodgeEnd:0,punchAt:0,
    attackReady:0,lastAttackAt:-Infinity,combo:0})
  }
  const removeStale = time => {
@@ -24,15 +26,16 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   if(!player.uid || player.weapon===player.savedWeapon)return
   player.savedWeapon=player.weapon;onEquip?.(player.uid,player.weapon)
  }
- function join(nickname, account) {
+ function join(nickname, account, appearance) {
   removeStale(now())
   if(players.size>=capacity)return null
   const token=randomBytes(24).toString('base64url')
   const number=++nextId
   const player={id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
-   moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,interactReady:0,
+   moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,
    weapon:account?.weapon==='hammer'?'hammer':'fist',stars:{fist:0,hammer:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
   player.savedWeapon=player.weapon
+  player.appearance=normalizeAppearance(appearance)
   spawn(player);players.set(token,player)
   return {token,id:player.id,weapon:player.weapon,stars:player.stars,skills:[...player.skills]}
  }
@@ -50,7 +53,7 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
   if(Object.hasOwn(weapons,command.weapon) && !player.punchAt)player.weapon=command.weapon
   if(!player.respawnAt) {
    if(command.jump===true && grounded(player)){player.jumps++;player.vy=jumpSpeed}
-   if(command.interact===true && player.interactReady<=time){player.interactReady=time+250;toggleDoor(player)}
+   if(command.interact===true && player.interactReady<=time){player.interactReady=time+250;interact(player,time)}
    // Skill cast: only owned skills, off cooldown, aimed within range (clamped).
    const skill=command.cast
    if(typeof skill==='string' && player.skills.has(skill) && Object.hasOwn(skills,skill) &&
@@ -76,14 +79,25 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
    }
   }
   return {doors:open,players:[...players.values()].map(p=>({
-   id:p.id,name:p.name,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
-   dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
+   id:p.id,name:p.name,appearance:p.appearance,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
+   dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
    weapon:p.weapon,combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
    casts:p.casts,castSkill:p.castSkill,castX:p.castX,castZ:p.castZ,
    cooldown:Math.max(0,(p.dodgeReady-time)/1000),respawn:Math.max(0,(p.respawnAt-time)/1000)
   }))}
  }
  // Toggle the door in reach. A door will not close on someone standing in the doorway.
+ function interact(player,time) {
+  const gate=player.y<.5?warpAt(player.x,player.z):-1
+  if(gate>=0){
+   const destination=warpDestination(gate)
+   Object.assign(player,{...destination,y:0,vy:0,knockX:0,knockZ:0,dodgeEnd:0,punchAt:0})
+   player.warped++
+   player.interactReady=time+700
+   return
+  }
+  toggleDoor(player)
+ }
  function toggleDoor(player) {
   const index=doorNear(player.x,player.z)
   if(index<0)return
@@ -103,13 +117,19 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
     continue
    }
    const oldX=player.x,oldZ=player.z
-   if(player.dodgeEnd>time) moveAcross(player,player.dodgeX*dodgeSpeed*dt,player.dodgeZ*dodgeSpeed*dt,open)
+   if(player.dodgeEnd>time) walkTerrain(player,player.dodgeX*dodgeSpeed*dt,player.dodgeZ*dodgeSpeed*dt,dt,open,true)
    else if(time-player.seen<300) {
     const speed=player.running?runSpeed:walkSpeed
-    moveAcross(player,player.moveX*speed*dt,player.moveZ*speed*dt,open)
-   }
+    walkTerrain(player,player.moveX*speed*dt,player.moveZ*speed*dt,dt,open)
+   } else walkTerrain(player,0,0,dt,open)
    moveAcross(player,player.knockX*dt,player.knockZ*dt,open)
    fall(player,dt)
+   if(player.bounced)player.bounces++
+   if(player.y<.4&&springAt(player.x,player.z)&&player.hp<maxHealth){
+    player.healCredit+=dt*healingPerSecond
+    const healing=Math.floor(player.healCredit)
+    player.hp=Math.min(maxHealth,player.hp+healing);player.healCredit-=healing
+   }else player.healCredit=0
    player.knockX*=Math.exp(-8*dt);player.knockZ*=Math.exp(-8*dt)
    player.moving=Math.hypot(player.x-oldX,player.z-oldZ)>.001
   }

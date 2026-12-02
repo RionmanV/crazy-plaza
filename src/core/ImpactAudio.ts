@@ -91,4 +91,8 @@ export class ImpactAudio {
  }
  roll(){this.whoosh(1400,350,.3,.16)}
  hop(){this.tone('sine',260,520,.12,.05,1400)}
+ boing(){
+  this.tone('triangle',180,540,.16,.115,1600)
+  this.tone('sine',540,245,.24,.09,1300,.12)
+ }
 }

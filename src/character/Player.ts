@@ -1,15 +1,11 @@
 import * as T from 'three'
-import {oval,cylinder,material} from '../core/shapes'
+import {cylinder,oval} from '../core/shapes'
+import {characters, normalizeAppearance, type Appearance} from '../../server/shared/characters.mjs'
+import {buildAvatar, coatMaterial} from './AvatarModel'
 import {Combat} from '../weapons/Combat'
 import {dodgeTime,jumpTime,duckScale} from '../../server/shared/world.mjs'
 import {type WeaponName} from '../../server/shared/weapons.mjs'
 
-const palettes=[
- [0xffcb75,0xffdf8e,0xf4ae5e,0x4b9787],
- [0xf1b5a1,0xffd9b9,0xd88f82,0xa56aa0],
- [0xc7d7ac,0xe5e9c5,0xa6be90,0xc57b60],
- [0xd0bfe4,0xe8d8ed,0xb3a2d1,0x659caa],
-]
 const swoosh=new T.RingGeometry(.9,1.09,22,1,-.5,2.45)
 swoosh.rotateX(-Math.PI/2)
 // Wide flat arc for the giant hammer's side sweep (theta = sweep yaw - 90deg).
@@ -18,9 +14,6 @@ sweepArc.rotateX(-Math.PI/2)
 const sparks=new T.OctahedronGeometry(.12)
 const puff=new T.IcosahedronGeometry(.16,0)
 const centre=.62 // roll pivot height: the middle of the round duck body
-
-// Every client derives a player's colours from their id, so a duck looks the same to everyone.
-export const variantFor=(id:string)=>Math.max(0,(Number(id)||1)-1)%palettes.length
 
 // Giant hammer pose as yaw (sweep) and tilt of the hammer wing; tilt 0 holds the handle level
 // and pointing forward. It rests over the shoulder, winds back to one side, then sweeps flat.
@@ -46,7 +39,8 @@ export class Player {
  private rollTimer=0
  private rollYaw=0
  private jumpTimer=0
- private readonly tinted:T.Mesh[][]=[[],[],[],[]]
+ private appearance?:Appearance
+ private hammerGrip:T.Mesh
  private readonly trailMaterial=new T.MeshBasicMaterial({color:0xfff3bd,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide})
  private readonly sparkMaterial=new T.MeshBasicMaterial({color:0xffca68,transparent:true})
  private readonly dustMaterial=new T.MeshBasicMaterial({color:0xf8f0dc,transparent:true,opacity:0,depthWrite:false})
@@ -55,41 +49,14 @@ export class Player {
  private readonly sweepTrail=new T.Mesh(sweepArc,this.trailMaterial)
  private readonly impact=new T.Group()
  private readonly dust=new T.Group()
- constructor(variant=0) {
-  // Role indexes into a palette: 0 body, 1 cream, 2 wing, 3 scarf. setVariant recolours them.
-  const [base,cream,wing,scarf]=palettes[variant%palettes.length]
-  const tint=(role:number,m:T.Mesh)=>{this.tinted[role].push(m);return m}
-  const p=this.body
+ constructor(appearance?:Appearance) {
   this.root.scale.setScalar(duckScale)
   this.root.add(this.roller,this.trailPivot,this.impact,this.dust)
   this.roller.rotation.order='YXZ'
   this.roller.position.y=centre
-  this.roller.add(p)
-  tint(0,oval(p,base,0,.66,-.04,.65,.54,.59))
-  tint(1,oval(p,cream,0,.65,.35,.48,.39,.28))
-  p.add(this.face,this.arm,this.otherArm)
-  this.face.position.set(0,1.2,.13)
-  tint(1,oval(this.face,cream,0,.12,0,.54,.475,.47))
-  oval(this.face,0xffa44f,0,-.016,.445,.245,.088,.18)
-  oval(this.face,0xf78a44,0,-.065,.442,.215,.039,.16)
-  for(const side of [-1,1]){
-   oval(this.face,0x3a303a,side*.265,.168,.399,.083,.108,.047)
-   oval(this.face,0xfffaf0,side*.265-.018,.207,.438,.026,.031,.017)
-   oval(this.face,0xf19d88,side*.365,.012,.368,.109,.061,.037)
-   this.feet.push(oval(p,0xee9b51,side*.26,.13,.14,.218,.12,.26))
-  }
-  tint(0,oval(this.face,base,-.12,.552,-.08,.11,.16,.115)).rotation.z=.44
-  tint(0,oval(this.face,base,.047,.553,-.075,.091,.112,.105)).rotation.z=-.22
-  for(const [side,arm] of [[1,this.arm],[-1,this.otherArm]] as const){
-   arm.position.set(side*.51,.77,-.01)
-   tint(2,oval(arm,wing,side*.08,-.14,.025,.21,.305,.225))
-   tint(0,oval(arm,base,side*.069,-.29,.065,.18,.157,.17))
-  }
-  tint(0,oval(p,base,0,.69,-.54,.26,.18,.26))
-  tint(3,oval(p,scarf,0,1.006,.02,.465,.11,.39))
-  tint(3,oval(p,scarf,-.2,.914,.386,.13,.12,.082))
-  tint(3,oval(p,scarf,-.21,.811,.378,.092,.156,.058)).rotation.z=-.34
-  tint(0,this.buildHammer(base))
+  this.roller.add(this.body)
+  this.hammerGrip=this.buildHammer(0xf4c66d)
+  this.setAppearance(appearance)
   this.trailPivot.add(this.trail,this.sweepTrail)
   this.trail.position.set(.08,.91,.43)
   this.trail.visible=false
@@ -124,9 +91,14 @@ export class Player {
   h.visible=false
   return fist
  }
- setVariant(variant:number){
-  const colors=palettes[variant%palettes.length]
-  this.tinted.forEach((list,role)=>{for(const m of list)m.material=material(colors[role])})
+ setAppearance(value:unknown){
+  const next=normalizeAppearance(value)
+  if(this.appearance?.animal===next.animal&&this.appearance.color===next.color)return
+  this.appearance=next
+  this.body.clear();this.face.clear();this.arm.clear();this.otherArm.clear()
+  this.feet=buildAvatar(this.body,this.face,[this.arm,this.otherArm],next)
+  this.arm.add(this.hammer)
+  this.hammerGrip.material=coatMaterial(characters[next.animal].colors[next.color].fur)
  }
  setWeapon(weapon:WeaponName){this.weapon=weapon;this.hammer.visible=weapon==='hammer'}
  strike(side:number){this.combat.strike(this.weapon,side)}
@@ -268,6 +240,6 @@ export class Player {
  }
  dispose(){
   this.trailMaterial.dispose();this.sparkMaterial.dispose();this.dustMaterial.dispose()
-  this.hammer.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose()})
+  this.hammer.traverse(o=>{if(o instanceof T.Mesh&&o.geometry instanceof T.CylinderGeometry)o.geometry.dispose()})
  }
 }

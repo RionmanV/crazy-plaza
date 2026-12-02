@@ -5,7 +5,7 @@ import {mountLobby} from './ui/Lobby'
 import {World} from './world/World'
 import {Camera} from './core/Camera'
 import {Input} from './core/Input'
-import {Player,variantFor} from './character/Player'
+import {Player} from './character/Player'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
 import {ImpactAudio} from './core/ImpactAudio'
@@ -16,7 +16,8 @@ import {SkillLoadout} from './skills/loadout'
 import {LightningFx} from './skills/LightningFx'
 import {castTarget} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
-import {walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,clearAt,duckScale,doorNear} from '../server/shared/world.mjs'
+import {warpAt,warpDestination,warps,bounceAt,boostAt,mudAt,springAt,riverFlow,windField,inCircle} from '../server/shared/terrain.mjs'
+import {walkSpeed,runSpeed,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,fall,grounded,clearAt,duckScale,doorNear,maxHealth,walkTerrain} from '../server/shared/world.mjs'
 import {weapons,startAttack,comboHits,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
@@ -78,7 +79,7 @@ const fx=new LightningFx(scene,(x,z)=>{
 const labels=document.querySelector<HTMLElement>('#plaza-names')!
 scene.add(player.root);player.root.position.set(0,0,5)
 
-type Remote={avatar:Player;label:HTMLElement;attack:number;hit:number;dodges:number;jumps:number;casts:number}
+type Remote={avatar:Player;label:HTMLElement;attack:number;hit:number;dodges:number;jumps:number;bounces:number;casts:number}
 const remotes=new Map<string,Remote>()
 function removeRemote(id:string,remote:Remote){
  scene.remove(remote.avatar.root);remote.avatar.dispose();remote.label.remove();remotes.delete(id)
@@ -110,16 +111,17 @@ function reconcile(self:PlayerSnapshot){
  }
 }
 
-let playing=false,onlineId='',lastHit=0,lastLanded=0,lastHp=100
+let playing=false,onlineId='',lastHit=0,lastLanded=0,lastHp=maxHealth,lastWarp=0
 let cooldown=0,dodgeLeft=0,shake=0,queuedAttack=0
 const dodgeDirection=new T.Vector3()
 const sunOffset=new T.Vector3(-12,24,9)
-mountLobby(active=>{
+mountLobby((active,appearance)=>{
+ player.setAppearance(appearance)
  if(active===playing)return
  playing=active;input.setActive(active);map.setPlaying(active)
  if(active){
-  network.start();player.root.position.set(0,0,5);vy=0;player.root.rotation.y=.6;player.setVariant(0)
-  cooldown=dodgeLeft=shake=queuedAttack=0;castSlot=-1;loadout.reset();onlineId='';lastHp=100;history.clear()
+  network.start(appearance);player.root.position.set(0,0,5);vy=0;player.root.rotation.y=.6
+  cooldown=dodgeLeft=shake=queuedAttack=0;castSlot=-1;loadout.reset();onlineId='';lastHp=maxHealth;lastWarp=0;history.clear()
   attackState.attackReady=0;attackState.lastAttackAt=-Infinity;attackState.combo=0
  }else{
   network.close();inventory.close();skills.close()
@@ -142,10 +144,10 @@ let previous=performance.now()
 function updateRemote(snapshot:PlayerSnapshot,dt:number){
  let remote=remotes.get(snapshot.id)
  if(!remote){
-  const avatar=new Player(variantFor(snapshot.id))
+  const avatar=new Player(snapshot.appearance)
   avatar.root.position.set(snapshot.x,snapshot.y??0,snapshot.z);scene.add(avatar.root)
   const label=document.createElement('span');label.textContent=snapshot.name;labels.append(label)
-  remote={avatar,label,attack:snapshot.attack,hit:snapshot.hit,dodges:snapshot.dodges,jumps:snapshot.jumps,casts:snapshot.casts??0}
+  remote={avatar,label,attack:snapshot.attack,hit:snapshot.hit,dodges:snapshot.dodges,jumps:snapshot.jumps,bounces:snapshot.bounces??0,casts:snapshot.casts??0}
   remotes.set(snapshot.id,remote)
  }
  const pos=remote.avatar.root.position
@@ -158,6 +160,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number){
  if(snapshot.attack!==remote.attack){remote.attack=snapshot.attack;remote.avatar.strike(snapshot.combo)}
  if(snapshot.dodges!==remote.dodges){remote.dodges=snapshot.dodges;remote.avatar.roll(snapshot.dodgeYaw)}
  if(snapshot.jumps!==remote.jumps){remote.jumps=snapshot.jumps;remote.avatar.jump()}
+ if((snapshot.bounces??0)!==remote.bounces){remote.bounces=snapshot.bounces??0;remote.avatar.jump();world.bounceAt(snapshot.x,snapshot.z)}
  if((snapshot.casts??0)!==remote.casts){remote.casts=snapshot.casts;remote.avatar.strike(0);fx.cast(snapshot.castX,snapshot.castZ)}
  if(snapshot.hit!==remote.hit){remote.hit=snapshot.hit;remote.avatar.hit()}
  remote.avatar.animate(dt,snapshot.moving,snapshot.running,snapshot.hp===0)
@@ -229,8 +232,14 @@ renderer.setAnimationLoop((now:number)=>{
   if(alive){
    const direction=dodgeLeft>0?dodgeDirection:motion
    const speed=dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
-   world.move(pos,direction.x*speed*dt,direction.z*speed*dt,network.doors)
-   const body={x:pos.x,z:pos.z,y:pos.y,vy};fall(body,dt);pos.y=body.y;vy=body.vy
+   walkTerrain(pos,direction.x*speed*dt,direction.z*speed*dt,dt,network.doors,dodgeLeft>0)
+   const body={x:pos.x,z:pos.z,y:pos.y,vy,bounced:false}
+   fall(body,dt);pos.y=body.y;vy=body.vy
+   if(body.bounced){player.jump();audio.boing();shake=Math.max(shake,.12);world.bounceAt(pos.x,pos.z)}
+   if(interacting&&network.state==='retry'&&pos.y<.5){
+    const gate=warpAt(pos.x,pos.z)
+    if(gate>=0){const dest=warpDestination(gate);pos.set(dest.x,0,dest.z);vy=0;camera.update(pos,10)}
+   }
   }
   network.update(now,{x:motion.x,z:motion.z,yaw:player.root.rotation.y,run:running,dodge:dodging,attack:attacking,
    jump:jumping,interact:interacting,weapon})
@@ -238,9 +247,13 @@ renderer.setAnimationLoop((now:number)=>{
    seenVersion=network.version
    const fresh=onlineId!==self.id
    if(fresh){
-    onlineId=self.id;lastHit=self.hit;lastLanded=self.landed;lastHp=self.hp;cooldown=self.cooldown;dodgeLeft=0
-    player.setVariant(variantFor(self.id));pos.x=self.x;pos.z=self.z;pos.y=self.y??0;vy=0;history.clear()
-   } else reconcile(self)
+    onlineId=self.id;lastWarp=self.warped??0;lastHit=self.hit;lastLanded=self.landed;lastHp=self.hp;cooldown=self.cooldown;dodgeLeft=0
+    if(self.appearance)player.setAppearance(self.appearance);pos.x=self.x;pos.z=self.z;pos.y=self.y??0;vy=self.vy??0;history.clear()
+    camera.update(pos,10)
+   }else if((self.warped??0)!==lastWarp || (lastHp===0&&self.hp>0)){
+    lastWarp=self.warped??0;pos.set(self.x,self.y??0,self.z);vy=self.vy??0;dodgeLeft=0
+    history.clear();camera.update(pos,10)
+   }else reconcile(self)
    if(self.hit!==lastHit){
     lastHit=self.hit;player.hit()
     const hammer=self.hitWeapon==='hammer',zap=(self.hitWeapon as string)==='lightning'
@@ -276,14 +289,19 @@ renderer.setAnimationLoop((now:number)=>{
  world.setDoors(network.doors,dt)
  world.setViewer(pos.x,pos.z)
  if(playing){
-  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:player.root.rotation.y},others,network.state,self?.hp??100,self?.respawn??0)
+  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:player.root.rotation.y},others,network.state,self?.hp??maxHealth,self?.respawn??0)
   const rule=weapons[weapon],last=attackState.combo+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
   hotbar.skills(loadout.slots,s=>loadout.left(s,now))
   hotbar.update(cooldown,dodgeCooldown,weapon,arsenal.stars(weapon),Math.max(0,(attackState.attackReady-now)/1000),recover)
+  const gate=pos.y<.5?warpAt(pos.x,pos.z):-1
   const door=network.state==='online'?doorNear(pos.x,pos.z):-1
-  prompt.hidden=door<0||!alive
-  if(door>=0)promptText.textContent=network.doors[door]?'문 닫기':'문 열기'
+  const terrain=bounceAt(pos.x,pos.z)?'점프하면 계속 튀어요':springAt(pos.x,pos.z)?'회복 온천':boostAt(pos.x,pos.z)?'가속 발판':mudAt(pos.x,pos.z)?'진흙탕 · 이동이 느려져요':riverFlow(pos.x,pos.z)?'물살 · 움직이지 않아도 흘러가요':inCircle(pos.x,pos.z,windField)?'바람길 · 점프하면 옆으로 밀려요':''
+  prompt.hidden=!alive||!(gate>=0||door>=0||terrain)
+  prompt.querySelector('kbd')?.toggleAttribute('hidden',gate<0&&door<0)
+  if(gate>=0)promptText.textContent=warps[gate].label+' 이동'
+  else if(door>=0)promptText.textContent=network.doors[door]?'문 닫기':'문 열기'
+  else promptText.textContent=terrain
  }
  sun.target.position.set(pos.x*.98,0,pos.z*.98)
  sun.position.copy(sun.target.position).add(sunOffset)

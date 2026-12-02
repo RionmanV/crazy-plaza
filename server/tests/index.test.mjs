@@ -109,19 +109,23 @@ test('two guests join the same plaza over the public API and can leave', async (
  }
  try {
   assert.equal((await post('join',null,null,'https://other.example')).status,403)
-  const first = await post('join')
-  const second = await post('join')
+  const first = await post('join',null,{appearance:{animal:'wolf',color:2}})
+  const second = await post('join',null,{appearance:{animal:'constructor',color:99}})
   assert.equal(first.status,201);assert.equal(second.status,201)
   const a=await first.json(),b=await second.json()
   const command={x:0,z:0,yaw:0,run:false,dodge:false,attack:false,sequence:0}
   assert.equal((await post('input',null,command)).status,401)
   const online=await (await post('input',a.token,command)).json()
   assert.deepEqual(online.players.map(player=>player.id),[a.id,b.id])
+  assert.deepEqual(online.players.map(player=>player.appearance),[
+   {animal:'wolf',color:2},{animal:'duck',color:0}
+  ])
   assert.ok(online.players.every(player=>!Object.hasOwn(player,'token')))
   assert.equal((await post('leave',b.token)).status,200)
   const c=await (await post('join')).json()
   const remaining=await (await post('input',c.token,command)).json()
   assert.deepEqual(remaining.players.map(player=>player.id),[a.id,c.id])
+  assert.deepEqual(remaining.players[1].appearance,{animal:'duck',color:0})
  } finally {server.emit('close')}
 })
 

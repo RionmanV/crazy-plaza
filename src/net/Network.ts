@@ -1,4 +1,5 @@
 import type {WeaponName,Stars} from '../../server/shared/weapons.mjs'
+import type {Appearance} from '../../server/shared/characters.mjs'
 export interface PlayerCommand {
  x:number; z:number; yaw:number; run:boolean; dodge:boolean; attack:boolean; jump:boolean; interact:boolean
  weapon:WeaponName; sequence:number
@@ -6,8 +7,9 @@ export interface PlayerCommand {
  cast?:string; tx?:number; tz?:number
 }
 export interface PlayerSnapshot {
+ appearance?:Appearance
  id:string; name:string; x:number; z:number; y:number; yaw:number; hp:number; moving:boolean; running:boolean
- dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; ack:number; weapon:WeaponName; combo:number
+ dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; bounces?:number; warped?:number; vy?:number; ack:number; weapon:WeaponName; combo:number
  attack:number; hit:number; hitWeapon:WeaponName; landed:number; cooldown:number; respawn:number
  casts:number; castSkill:string; castX:number; castZ:number
 }
@@ -19,6 +21,7 @@ const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:f
 
 export class PlazaNetwork {
  private token=''
+ private appearance?:Appearance
  private sequence=0
  private nextPoll=0
  private busy=false
@@ -38,7 +41,7 @@ export class PlazaNetwork {
  // Called once per join with the weapon saved on the account, before the first input goes out.
  onJoin?:(weapon:WeaponName,stars?:Stars)=>void
 
- start() {this.close();this.active=true;this.nextPoll=0;this.state='joining'}
+ start(appearance?:Appearance) {this.close();if(appearance)this.appearance=appearance;this.active=true;this.nextPoll=0;this.state='joining'}
  close() {
   if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
   this.active=false;this.generation++;this.token='';this.id='';this.players=[];this.busy=false
@@ -55,7 +58,7 @@ export class PlazaNetwork {
   this.nextPoll=now+50
   void this.exchange(this.generation)
  }
- private post(route:string,token:string,body?:PlayerCommand,keepalive=false) {
+ private post(route:string,token:string,body?:PlayerCommand|{appearance:Appearance},keepalive=false) {
   return fetch('/api/plaza/'+route,{method:'POST',credentials:'same-origin',keepalive,
    signal:keepalive?undefined:AbortSignal.timeout(2500),
    headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},
@@ -69,7 +72,7 @@ export class PlazaNetwork {
  private async exchange(generation:number) {
   try {
    if(!this.token) {
-    const res=await this.post('join','')
+    const res=await this.post('join','',this.appearance?{appearance:this.appearance}:undefined)
     if(!res.ok)throw Error('Join unavailable')
     const entry=await res.json() as {token:string;id:string;weapon?:WeaponName;stars?:Stars}
     if(generation!==this.generation){void this.post('leave',entry.token,undefined,true).catch(()=>{});return}

@@ -1,4 +1,6 @@
 export const halfSize:number
+export const maxHealth:number
+export const healingPerSecond:number
 export const walkSpeed:number
 export const runSpeed:number
 export const dodgeTime:number
@@ -25,14 +27,15 @@ export const regions:{x:number;z:number;label:string;color:string}[]
 export const planters:number[][]
 export const stalls:number[][]
 export const bumpers:number[][]
-export const roads:number[]
+export {roads} from './terrain.mjs'
 export type Obstacle=({x:number;z:number;r:number}|{x:number;z:number;w:number;d:number})&{house?:number;door?:number;top?:number}
 export const obstacles:Obstacle[]
 export function openGround(x:number,z:number,clearance?:number):boolean
 export function clearAt(x:number,z:number,open?:ArrayLike<unknown>,y?:number):boolean
 export function groundAt(x:number,z:number,y?:number):number
 export function moveAcross(position:{x:number;z:number;y?:number},dx:number,dz:number,open?:ArrayLike<unknown>):void
-export function fall(state:{x:number;z:number;y:number;vy:number},dt:number):boolean
+export function walkTerrain(position:{x:number;z:number;y?:number},dx:number,dz:number,dt:number,open?:ArrayLike<unknown>,dodging?:boolean):void
+export function fall(state:{x:number;z:number;y:number;vy:number;bounced?:boolean},dt:number):boolean
 export function grounded(state:{x:number;z:number;y:number;vy:number}):boolean
 export function doorNear(x:number,z:number,reach?:number):number
 export function houseAt(x:number,z:number):number

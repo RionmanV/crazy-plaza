@@ -84,9 +84,13 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
      (secure && req.headers.origin==='https://15.164.9.105' && req.headers.host==='15.164.9.105')
     if(!allowedOrigin)return json(403,{error:'Forbidden origin'})
     if(path==='/api/plaza/join'){
+     let body=''
+     for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>512)return json(413,{error:'Too large'})}
+     let appearance
+     try{appearance=body?JSON.parse(body)?.appearance:undefined}catch{return json(400,{error:'Invalid join request'})}
      const user=await player()
      const entry=plaza.join(user?(user.nickname||(user.guest?user.name:undefined)):undefined,
-      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),skills:ownedSkills(user.skills)}:undefined)
+      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),skills:ownedSkills(user.skills)}:undefined,appearance)
      return entry?json(201,entry):json(503,{error:'Plaza is full'})
     }
     const match=/^Bearer ([A-Za-z0-9_-]{32})$/.exec(req.headers.authorization||'')

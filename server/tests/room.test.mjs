@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlaza} from '../game/room.mjs'
-import {clearAt,moveAcross,halfSize,pond,playerRadius,dodgeTime,dodgeSpeed,doors,jumpTime,benches,groundAt} from '../shared/world.mjs'
+import {clearAt,moveAcross,halfSize,maxHealth,pond,playerRadius,dodgeTime,dodgeSpeed,doors,jumpTime,benches,groundAt,walkTerrain} from '../shared/world.mjs'
+import {bouncePads,springs,boostPads,mudPatches,river,riverFlow,bridges,windField,warps,warpDestination} from '../shared/terrain.mjs'
 import {skills} from '../shared/skills.mjs'
 import {weapons} from '../shared/weapons.mjs'
 
@@ -34,10 +35,10 @@ test('players share movement, punches, and knockback in one plaza',()=>{
  const snapshot=a.send({yaw:-Math.PI/2,attack:true})
  assert.ok(player(snapshot,a.id).x<-.8)
  assert.equal(player(snapshot,a.id).name,'오리둘')
- assert.equal(player(snapshot,b.id).hp,100)
+ assert.equal(player(snapshot,b.id).hp,maxHealth)
  advance(190)
  const hit=b.send()
- assert.equal(player(hit,b.id).hp,100-weapons.fist.damage[0])
+ assert.equal(player(hit,b.id).hp,maxHealth-weapons.fist.damage[0])
  assert.equal(player(hit,b.id).hit,1)
  assert.equal(player(hit,a.id).landed,1)
  assert.ok(player(hit,b.id).x<-3)
@@ -94,7 +95,7 @@ test('fist combos grow with stars: jab, one-two, one-two-three',()=>{
  }
  const zero=mash(0),one=mash(1),two=mash(2)
  assert.deepEqual(zero.combos,[0,0,0],'0 stars: every press is a fresh jab, after the long recovery')
- assert.equal(zero.hp,100-weapons.fist.damage[0],'only one jab fits in the time')
+ assert.equal(zero.hp,maxHealth-weapons.fist.damage[0],'only one jab fits in the time')
  assert.deepEqual(one.combos.slice(0,2),[0,1])
  assert.deepEqual(two.combos,[0,1,2])
  assert.ok(weapons.fist.damage[2]>weapons.fist.damage[0],'the third punch is the strongest')
@@ -123,7 +124,7 @@ test('squeaky hammer hits harder, knocks farther and swings slower than a fist',
   return {distance:before-target.x,hp:target.hp,hitWeapon:target.hitWeapon}
  }
  const fist=knockback('fist'),hammer=knockback('hammer')
- assert.equal(hammer.hp,100-weapons.hammer.damage[0])
+ assert.equal(hammer.hp,maxHealth-weapons.hammer.damage[0])
  assert.equal(hammer.hitWeapon,'hammer')
  assert.ok(hammer.distance>fist.distance*2.5)
  assert.ok(weapons.hammer.recover>weapons.fist.recover*1.8)
@@ -211,12 +212,12 @@ test('lightning strikes the aimed ground for 50 after a short warning, only if o
  c.send({cast:'lightning',tx:5,tz:5}) // c owns no skills: ignored
  let snap=a.send({cast:'lightning',tx:5.3,tz:5})
  assert.equal(player(snap,a.id).casts,1);assert.equal(player(snap,c.id).casts,0)
- assert.equal(player(snap,b.id).hp,100,'nothing before the delay')
+ assert.equal(player(snap,b.id).hp,maxHealth,'nothing before the delay')
  advance(bolt.delay+20)
  snap=b.send()
- assert.equal(player(snap,b.id).hp,100-bolt.damage);assert.equal(player(snap,b.id).hitWeapon,'lightning')
- assert.equal(player(snap,c.id).hp,100,'outside the radius')
- assert.equal(player(snap,a.id).hp,100,'the caster is safe')
+ assert.equal(player(snap,b.id).hp,maxHealth-bolt.damage);assert.equal(player(snap,b.id).hitWeapon,'lightning')
+ assert.equal(player(snap,c.id).hp,maxHealth,'outside the radius')
+ assert.equal(player(snap,a.id).hp,maxHealth,'the caster is safe')
  advance(50);assert.equal(player(a.send({cast:'lightning',tx:5,tz:5}),a.id).casts,1,'cooldown')
  for(let t=0;t<bolt.cooldown;t+=1000){advance(1000);a.send()}
  advance(50);snap=a.send({cast:'lightning',tx:30,tz:5})
@@ -233,4 +234,67 @@ test('terrain boundaries match server collision substeps',()=>{
  const edge={x:49,z:40}
  moveAcross(edge,20,0)
  assert.ok(edge.x>52&&edge.x<=halfSize-playerRadius)
+})
+
+test('trampoline launches on landings and repeats without another jump input',()=>{
+ const {room,advance,connect}=scenario()
+ const a=connect(),pad=bouncePads[0]
+ room._place(a.token,pad.x,pad.z)
+ const standing=player(a.send(),a.id)
+ assert.equal(standing.hp,200)
+ assert.equal(standing.bounces,0)
+ advance(150)
+ assert.equal(player(a.send({jump:true}),a.id).jumps,1)
+ advance(700)
+ const first=player(a.send(),a.id)
+ assert.equal(first.bounces,1)
+ assert.ok(first.y>0)
+ advance(1450)
+ const repeated=player(a.send(),a.id)
+ assert.ok(repeated.bounces>=2)
+ assert.equal(repeated.jumps,1)
+})
+
+test('portal changes position once and puts the player on clear ground beyond the destination pad',()=>{
+ const {room,advance,connect}=scenario(),a=connect()
+ for(const [i,gate] of warps.entries()){
+  room._place(a.token,gate.x,gate.z)
+  const destination=warpDestination(i)
+  const moved=player(a.send({interact:true}),a.id)
+  assert.deepEqual([moved.x,moved.z,moved.warped],[destination.x,destination.z,i+1])
+  assert.ok(clearAt(moved.x,moved.z,[],0))
+  advance(100)
+  assert.equal(player(a.send({interact:true}),a.id).warped,i+1)
+  advance(700)
+ }
+})
+
+test('spring heals combat damage on the server and caps HP at 200',()=>{
+ const {room,advance,connect}=scenario(),a=connect(),b=connect()
+ room._place(a.token,0,5);room._place(b.token,0,6)
+ a.send({attack:true})
+ advance(220)
+ const wounded=player(b.send(),b.id).hp
+ assert.ok(wounded<200)
+ room._place(b.token,springs[0].x,springs[0].z)
+ advance(250)
+ const recovering=player(b.send(),b.id).hp
+ assert.ok(recovering>wounded&&recovering<200)
+ advance(2500)
+ assert.equal(player(b.send(),b.id).hp,200)
+})
+
+test('boost, mud, river current, bridges and airborne wind change shared movement',()=>{
+ function traveled(spot,y,dx){
+  const body={x:spot.x,z:spot.z,y}
+  walkTerrain(body,dx,0,.12,[])
+  return Math.hypot(body.x-spot.x,body.z-spot.z)
+ }
+ const [x,z]=river.points.find(([x,z])=>riverFlow(x,z)&&clearAt(x,z,[],0))
+ assert.ok(traveled(boostPads[0],0,.5)>.72)
+ assert.ok(traveled(mudPatches[0],0,.5)<.34)
+ assert.ok(traveled({x,z},0,0)>.2)
+ assert.equal(traveled(bridges[0],0,0),0)
+ assert.equal(traveled(windField,0,0),0)
+ assert.ok(traveled(windField,1,0)>.2)
 })

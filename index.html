@@ -3,7 +3,7 @@
 <body>
 <canvas id="game" aria-label="3D 광장"></canvas>
 <main id="overlay"><div class="board"><h1>CRAZY<br><em>PLAZA</em></h1><div id="panel"></div><p id="status" role="status"></p></div></main>
-<aside hidden><span class="portrait" aria-hidden="true">🐤</span><section><b id="hud-name"></b><div class="hp"><div id="hp-bar"></div></div><small id="hp-label">100 / 100</small></section></aside>
+<aside hidden><span class="portrait" aria-hidden="true">🐤</span><section><b id="hud-name"></b><div class="hp"><div id="hp-bar"></div></div><small id="hp-label">200 / 200</small></section></aside>
 <footer hidden><button id="back">로비로</button><span id="plaza-status">광장 연결 중…</span><button id="controls-button">조작 안내 <kbd>H</kbd></button></footer>
 <div id="plaza-hud" hidden>
  <div id="plaza-names" aria-hidden="true"></div>
@@ -40,6 +40,7 @@
 <section id="map-panel" class="plaza-panel" aria-label="전체 지도" hidden>
  <div class="plaza-card map-card"><header><h2>광장 지도</h2><button id="close-map" aria-label="지도 닫기">닫기 <kbd>M</kbd></button></header>
  <canvas id="full-map" width="540" height="540" aria-label="광장 전체 지도"></canvas>
+ <ul class="map-legend" aria-label="지도 범례"><li><i class="key-bounce"></i>트램펄린</li><li><i class="key-heal"></i>회복 온천</li><li><i class="key-boost"></i>가속 발판</li><li><i class="key-warp"></i>이동 포털</li><li><i class="key-wind"></i>바람길</li></ul>
  <p><span class="map-self">▲ 나</span><span class="map-peer">● 다른 플레이어</span><span>위쪽이 북쪽이에요</span></p></div>
 </section>
 <section id="controls-panel" class="plaza-panel" aria-label="조작 안내" hidden>
