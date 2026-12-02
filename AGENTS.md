@@ -13,11 +13,18 @@ GitHub 저장소 `RionmanV/crazy-plaza`의 `main`이 기준입니다. 이 PC의 
   - `npm.cmd run test:auth`
   - `npx.cmd tsc --noEmit`
   - `npm.cmd run build`
-- **기본 배포 = GitHub `main`에 push.** GitHub Actions(`.github/workflows/deploy.yml`)가 테스트·빌드 후 Lightsail에 배포합니다.
-  - 그래서 `main`에 push하는 것 자체가 배포입니다. 사용자 허락 없이 `main`에 push하지 않습니다(작업은 다른 브랜치에서 해도 됩니다).
-  - 배포 결과는 GitHub Actions 탭(또는 `gh run list`)에서 확인합니다.
+- **git과 배포는 따로입니다.** `main`에 push해도 배포되지 않습니다(저장만 됨).
+  - 그래도 `main`은 다음 배포에 그대로 나가는 기준이므로, 확인 안 된 작업은 다른 브랜치에 둡니다.
+- **기본 배포 = `배포.cmd`(또는 PowerShell에서 `npm.cmd run release`).** `deploy/Release.ps1`이 아래를 순서대로 합니다.
+  1. `main`인지, 커밋 안 된 변경이 없는지 확인하고 GitHub과 맞춥니다(받기/올리기).
+  2. 로컬 확인: test:plaza, test:auth, build(타입 검사 포함).
+  3. "배포할까요? (y/n)" 질문 (`-Yes`로 생략).
+  4. GitHub Actions `배포` 워크플로(`.github/workflows/deploy.yml`)를 실행하고 끝날 때까지 지켜봅니다.
+  5. https://crazyplaza.kro.kr/api/health 확인.
+  - AI가 배포할 때는 사용자 허락을 받은 뒤 PowerShell에서 `powershell -NoProfile -ExecutionPolicy Bypass -File deploy/Release.ps1 -Yes`를 실행합니다.
+  - 배포 결과는 GitHub Actions 탭(또는 `gh run list`)에서도 확인할 수 있습니다.
   - 서버에 등록된 배포 전용 키는 `deploy/ci-deploy.sh`(서버의 `/usr/local/sbin/crazy-plaza-ci-deploy`)만 실행할 수 있습니다.
-- 이 PC에서 직접 배포할 때는 **PowerShell**에서 `npm.cmd run deploy` 를 실행합니다.
+- 예비 방법(Google 로그인 값을 바꿀 때만): **PowerShell**에서 `npm.cmd run deploy` 로 이 PC에서 직접 서버에 올립니다.
   - Git Bash에서 실행하면 tar가 `C:` 경로를 원격 호스트로 오해해 압축 단계에서 실패합니다.
 - 배포는 SSH 키 `~/.ssh/crazy-plaza-deploy` 로 `ubuntu@15.164.9.105` (Lightsail)에 접속합니다. 키 파일 내용은 절대 출력하거나 외부로 보내지 않습니다.
 - 배포 후 https://crazyplaza.kro.kr 이 열리는지 확인합니다.

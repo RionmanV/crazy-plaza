@@ -1,10 +1,9 @@
-# main에 올라오면 테스트·빌드 후 Lightsail에 배포합니다.
-# Actions 탭의 "Run workflow" 버튼으로 직접 다시 배포할 수도 있습니다.
+# 배포는 push와 따로입니다. main에 push해도 배포되지 않습니다.
+# 배포하려면 이 PC에서 `배포.cmd`(또는 `npm.cmd run release`)를 실행하거나,
+# Actions 탭의 "Run workflow" 버튼을 누릅니다. 그러면 main을 테스트·빌드 후 Lightsail에 배포합니다.
 name: 배포
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # 배포가 겹치지 않게 하나씩 (진행 중인 배포는 취소하지 않음).

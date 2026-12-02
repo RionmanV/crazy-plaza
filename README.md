@@ -42,9 +42,18 @@ Google Auth Platform → Clients → Web application:
 
 Google Cloud의 Branding/Audience 설정과 OAuth 클라이언트 생성은 필요합니다. 테스트 상태이면 사용할 Google 계정을 테스트 사용자에 추가합니다. 도메인의 정상 HTTPS 인증서가 필요합니다. 기존 kro.kr 발급 한도 오류는 이 코드 변경과 별개이며, 발급 완료를 확인해야 합니다. Google 클라이언트 Secret은 서버 환경변수에만 보관합니다.
 
-## GitHub 자동 배포 (기본)
+## 배포 (기본: 배포.cmd)
 
-GitHub 저장소 `RionmanV/crazy-plaza`의 `main`에 push하면 `.github/workflows/deploy.yml`이 빌드·테스트 후 Lightsail에 배포합니다. Actions 탭의 "Run workflow"로 다시 배포할 수도 있습니다.
+git push와 배포는 따로입니다. `main`에 push해도 배포되지 않습니다.
+배포는 프로젝트 폴더의 `배포.cmd`를 더블클릭하거나 PowerShell에서 `npm.cmd run release`를 실행합니다(`deploy/Release.ps1`).
+
+1. `main`인지, 커밋 안 된 변경이 없는지 확인하고 GitHub과 맞춤(받기/올리기)
+2. 로컬 확인: test:plaza, test:auth, build(타입 검사 포함)
+3. "배포할까요? (y/n)"
+4. GitHub Actions `배포` 워크플로 실행 → 서버에서 다시 빌드·테스트 → 묶음을 Lightsail로 전송 → 서버가 DB 백업·마이그레이션·API 재시작
+5. https://crazyplaza.kro.kr/api/health 확인
+
+GitHub 웹의 Actions 탭 → `배포` → "Run workflow" 버튼으로도 같은 배포를 할 수 있습니다.
 
 - 저장소 시크릿 `LIGHTSAIL_SSH_KEY`: 배포 전용 키(이 PC의 `~/.ssh/crazy-plaza-github-actions`)의 개인 키
 - 서버에는 이 키가 `restrict,command="/usr/local/sbin/crazy-plaza-ci-deploy"`로 등록되어 배포 스크립트(`deploy/ci-deploy.sh`)만 실행할 수 있습니다.

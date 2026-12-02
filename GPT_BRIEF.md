@@ -14,7 +14,8 @@
 
 ## 저장소와 작업 규칙 (중요)
 - 기준: GitHub 비공개 저장소 `RionmanV/crazy-plaza`의 `main` 브랜치.
-- **`main`에 push = 실서버 자동 배포.** GitHub Actions(`.github/workflows/deploy.yml`)가 빌드·테스트 후 Lightsail에 배포한다.
+- **git과 배포는 따로.** `main`에 push해도 배포되지 않는다. 배포는 사용자가 `배포.cmd`(또는 Actions 탭 "Run workflow")로 한다.
+  - 다만 `main`은 다음 배포에 그대로 나가는 기준이다.
   - 그러니 `main`에 직접 올리지 말고, 새 브랜치 → Pull Request로 올린다. 사용자가 확인 후 merge하면 배포된다.
 - SSH 키, `.env`, Google 시크릿은 다룰 필요가 없다. 요구하지 말 것.
 - 사용자에게 보이는 글은 전부 한국어.
