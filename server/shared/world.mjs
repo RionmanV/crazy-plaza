@@ -152,6 +152,17 @@ export function clearAt(x,z,open,y=0) {
   return overlaps(o,x,z,playerRadius)
  })
 }
+// A wider round body (a car's bumper circle): every obstacle blocks it, low ones too.
+export function circleBlocked(x,z,radius,open) {
+ if (Math.max(Math.abs(x),Math.abs(z))>halfSize-radius) return true
+ for(let ix=cellIndex(x-radius);ix<=cellIndex(x+radius);ix++)
+  for(let iz=cellIndex(z-radius);iz<=cellIndex(z+radius);iz++)
+   for(const o of cells.get(cellKey(ix,iz))??noObstacles){
+    if(o.door!==undefined && open && open[o.door])continue
+    if(overlaps(o,x,z,radius))return true
+   }
+ return false
+}
 // Height of whatever a duck centred at (x,z) stands on: 0 for the ground, or the top of a
 // bench/planter/... it is over (half the body must be over it, so ducks drop off edges).
 export function groundAt(x,z,y=Infinity) {

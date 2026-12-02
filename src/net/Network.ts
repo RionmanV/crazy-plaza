@@ -1,8 +1,11 @@
 import type {WeaponName,Stars} from '../../server/shared/weapons.mjs'
 import type {Appearance} from '../../server/shared/characters.mjs'
+export type CarSnapshot={id:number;x:number;z:number;yaw:number;speed?:number}
 export interface PlayerCommand {
  x:number; z:number; yaw:number; run:boolean; dodge:boolean; attack:boolean; jump:boolean; interact:boolean
  weapon:WeaponName; sequence:number
+ // Driving: gas +1 W / -1 S, steer +1 D / -1 A.
+ gas?:number; steer?:number
  // Skill cast (one-shot): skill id and ground target.
  cast?:string; tx?:number; tz?:number
 }
@@ -34,7 +37,7 @@ export class PlazaNetwork {
  active=false
  id=''
  players:PlayerSnapshot[]=[]
- cars:{id:number;x:number;z:number;yaw:number}[]=[]
+ cars:CarSnapshot[]=[]
  doors:number[]=[]
  // Bumped on every fresh snapshot so the game can reconcile exactly once per response.
  version=0
@@ -95,7 +98,7 @@ export class PlazaNetwork {
    if(res.status===429){this.requeue(generation,command);return}
    if(res.status===401){this.token='';throw Error('Session expired')}
    if(!res.ok)throw Error('Connection unavailable')
-   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:{id:number;x:number;z:number;yaw:number}[]}
+   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:CarSnapshot[]}
    if(generation!==this.generation)return
    this.cars=snapshot.cars??[];this.players=snapshot.players;this.doors=snapshot.doors??[];this.version++;this.state='online'
   } catch {

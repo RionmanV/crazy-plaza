@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {Cars} from './world/Cars'
-import {carSpeed,canReachCar,seatNear,steerCar} from '../server/shared/cars.mjs'
+import {canReachCar,seatNear,driveCar,pushFromCars} from '../server/shared/cars.mjs'
 /// <reference types="vite/client" />
 import * as T from 'three'
 import './style.css'
@@ -93,11 +93,12 @@ function removeRemote(id:string,remote:Remote){
 // Client-side prediction: the duck moves the moment a key is pressed. Positions are
 // remembered per command, and each server reply corrects only the difference between
 // where the server put us and where we were when that command was sent.
-const history=new Map<number,{x:number;z:number}>()
-let driveYaw=0,driveCar=-1
+const history=new Map<number,{x:number;z:number;yaw:number;speed:number}>()
+// The car we drive, predicted like our own position: where it is, its heading and speed.
+const drive={id:-1,x:0,z:0,yaw:0,speed:0}
 let vy=0 // our own vertical speed; height is player.root.position.y
 network.onSend=sequence=>{
- history.set(sequence,{x:player.root.position.x,z:player.root.position.z})
+ history.set(sequence,{x:player.root.position.x,z:player.root.position.z,yaw:drive.yaw,speed:drive.speed})
  history.delete(sequence-80)
 }
 let seenVersion=0
@@ -105,15 +106,22 @@ function reconcile(self:PlayerSnapshot){
  const pos=player.root.position,sent=history.get(self.ack)
  if(!sent){pos.x=self.x;pos.z=self.z;return}
  const ex=self.x-sent.x,ez=self.z-sent.z,error=Math.hypot(ex,ez)
- if(error<.02)return
+ if(error<.02&&drive.id<0)return
  const k=error>3?1:error>.8?.6:.35
  const cx=ex*k,cz=ez*k
  pos.x+=cx;pos.z+=cz
+ // Driving: heading and speed are corrected the same way as the position.
+ const car=drive.id>=0?network.cars.find(c=>c.id===drive.id):undefined
+ let cy=0,cs=0
+ if(car){
+  cy=Math.atan2(Math.sin(car.yaw-sent.yaw),Math.cos(car.yaw-sent.yaw))*k;cs=((car.speed??0)-sent.speed)*k
+  drive.yaw+=cy;drive.speed+=cs;drive.x=pos.x;drive.z=pos.z
+ }
  // A correction can put us where the server stood on a bench while we were on the ground.
  if(!clearAt(pos.x,pos.z,network.doors,pos.y)){pos.y=self.y;vy=0}
  for(const [sequence,entry] of history){
   if(sequence<=self.ack)history.delete(sequence)
-  else{entry.x+=cx;entry.z+=cz}
+  else{entry.x+=cx;entry.z+=cz;entry.yaw+=cy;entry.speed+=cs}
  }
 }
 
@@ -193,6 +201,7 @@ renderer.setAnimationLoop((now:number)=>{
  right.setFromMatrixColumn(camera.view.matrixWorld,0);right.y=0;right.normalize()
  up.set(-right.z,0,right.x)
  motion.set(0,0,0)
+ const gas=canAct?input.axis('KeyW','KeyS'):0,steer=canAct?input.axis('KeyD','KeyA'):0
  if(canAct){
   motion.copy(right).multiplyScalar(input.axis('KeyD','KeyA')).addScaledVector(up,input.axis('KeyS','KeyW')).normalize()
   if(input.hasPointer){
@@ -238,12 +247,20 @@ renderer.setAnimationLoop((now:number)=>{
   // Predict our own movement with the same collision rules the server uses.
   if(alive){
    const direction=dodgeLeft>0?dodgeDirection:motion
-   const speed=(self?.car??-1)>=0?carSpeed:dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
-   if((self?.car??-1)>=0){
-    if(driveCar!==self!.car){driveCar=self!.car!;driveYaw=network.cars.find(c=>c.id===driveCar)?.yaw??0}
-    if(self!.seat===0){driveYaw=steerCar(driveYaw,motion.x,motion.z,dt);const throttle=Math.min(1,motion.length());walkTerrain(pos,Math.sin(driveYaw)*speed*dt*throttle,Math.cos(driveYaw)*speed*dt*throttle,dt,network.doors)}
-    else {const car=network.cars.find(c=>c.id===self!.car);if(car){pos.x=car.x;pos.z=car.z;driveYaw=car.yaw}}
-   }else {driveCar=-1;walkTerrain(pos,direction.x*speed*dt,direction.z*speed*dt,dt,network.doors,dodgeLeft>0)}
+   const speed=dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
+   const seat=self?.seat??-1,inCar=(self?.car??-1)>=0
+   if(inCar&&seat===0){
+    if(drive.id!==self!.car){const car=network.cars.find(c=>c.id===self!.car);drive.id=self!.car!;Object.assign(drive,{x:car?.x??pos.x,z:car?.z??pos.z,yaw:car?.yaw??0,speed:car?.speed??0})}
+    driveCar(drive,gas,steer,dt,network.doors,network.cars.filter(c=>c.id!==drive.id))
+    pos.x=drive.x;pos.z=drive.z
+   }else if(inCar){
+    drive.id=-1
+    const car=network.cars.find(c=>c.id===self!.car);if(car){pos.x=car.x;pos.z=car.z}
+   }else{
+    drive.id=-1
+    walkTerrain(pos,direction.x*speed*dt,direction.z*speed*dt,dt,network.doors,dodgeLeft>0)
+    pushFromCars(pos,network.cars,network.doors)
+   }
    const body={x:pos.x,z:pos.z,y:pos.y,vy,bounced:false}
    fall(body,dt);pos.y=body.y;vy=body.vy
    if(body.bounced){player.jump();audio.boing();shake=Math.max(shake,.12);world.bounceAt(pos.x,pos.z)}
@@ -252,7 +269,7 @@ renderer.setAnimationLoop((now:number)=>{
     if(gate>=0){const dest=warpDestination(gate);pos.set(dest.x,0,dest.z);vy=0;camera.update(pos,10)}
    }
   }
-  network.update(now,{x:motion.x,z:motion.z,yaw:player.root.rotation.y,run:running,dodge:dodging,attack:attacking,
+  network.update(now,{x:motion.x,z:motion.z,gas,steer,yaw:player.root.rotation.y,run:running,dodge:dodging,attack:attacking,
    jump:jumping,interact:interacting,weapon})
   if(self&&network.version!==seenVersion){
    seenVersion=network.version
@@ -297,7 +314,7 @@ renderer.setAnimationLoop((now:number)=>{
   remote.label.style.top=((1-projected.y)*innerHeight/2)+'px'
  }
  player.animate(dt,Math.hypot(pos.x-oldX,pos.z-oldZ)>.004,running,self?.hp===0)
- cars.update(network.cars,dt,self?.seat===0?(self.car??-1):-1,pos,driveYaw,network.players)
+ cars.update(network.cars,dt,drive.id,pos,drive.yaw,network.players)
  player.root.visible=(self?.car??-1)<0
  for(const snapshot of others){const remote=remotes.get(snapshot.id);if(remote)remote.avatar.root.visible=(snapshot.car??-1)<0}
  world.setDoors(network.doors,dt)

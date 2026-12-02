@@ -3,7 +3,7 @@ import {carSpawns} from '../../server/shared/cars.mjs'
 import {buildAvatar} from '../character/AvatarModel'
 import {normalizeAppearance} from '../../server/shared/characters.mjs'
 import type {PlayerSnapshot} from '../net/Network'
-type Model={root:T.Group;wheels:T.Group[];front:T.Group[];riders:T.Group[];looks:string[];steering:T.Mesh}
+type Model={root:T.Group;wheels:T.Group[];front:T.Group[];riders:T.Group[];looks:string[];steering:T.Mesh;turn:number}
 export class Cars{
  private models:Model[]=[]
  constructor(scene:T.Scene){
@@ -32,7 +32,8 @@ export class Cars{
     box(.12,.09,.3,side*1.2,1.22,.54,trim)
     box(.12,.22,.35,side*1.32,1.31,.55)
     box(.025,.16,.25,side*1.39,1.31,.55,chrome)
-    const seat=side<0?0:1
+    // The car faces +z, so the driver's left is +x: seat 0 (driver) on the left, 1 on the right.
+    const seat=side>0?0:1
     box(.8,.16,.85,side*.53,.72,-.18,leather)
     const back=box(.8,.72,.16,side*.53,1.08,-.64,leather);back.rotation.x=-.12
     box(.42,.24,.16,side*.53,1.52,-.71,leather)
@@ -54,11 +55,11 @@ export class Cars{
    const windshield=box(1.94,.76,.025,0,1.51,.77,glass);windshield.rotation.x=-.12
    box(1.94,.72,.025,0,1.5,-1,glass)
    box(1.95,.21,.28,0,1.06,.56,trim)
-   box(.34,.16,.02,-.53,1.2,.39,new T.MeshStandardMaterial({color:0x8cd7ba,emissive:0x254f40}))
-   box(.23,.16,.025,.15,1.17,.405,chrome)
+   box(.34,.16,.02,.53,1.2,.39,new T.MeshStandardMaterial({color:0x8cd7ba,emissive:0x254f40}))
+   box(.23,.16,.025,-.15,1.17,.405,chrome)
    box(.14,.17,.2,0,.84,-.05,trim)
    add(new T.SphereGeometry(.065,12,8),chrome,0,.98,-.05)
-   const steering=add(new T.TorusGeometry(.22,.035,8,24),trim,-.53,1.2,.27);steering.rotation.x=-.45
+   const steering=add(new T.TorusGeometry(.22,.035,8,24),trim,.53,1.2,.27);steering.rotation.x=-.45
    for(const z of [-1.91,1.91])box(2.25,.14,.15,0,.52,z,chrome)
    for(const side of [-1,1]){
     box(.46,.22,.04,side*.73,.85,1.84,new T.MeshStandardMaterial({color:0xffefc4,emissive:0x655631}))
@@ -66,7 +67,7 @@ export class Cars{
    }
    for(let j=-3;j<=3;j++)box(.04,.18,.025,j*.1,.7,1.85,trim)
    box(.5,.13,.025,0,.62,-1.995,chrome)
-   root.position.set(p.x,0,p.z);scene.add(root);this.models.push({root,wheels,front,riders,looks:['',''],steering})
+   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);this.models.push({root,wheels,front,riders,looks:['',''],steering,turn:0})
   }
  }
  update(cars:readonly {id:number;x:number;z:number;yaw:number}[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[]){
@@ -78,9 +79,14 @@ export class Cars{
    root.position.y=0
    const angle=Math.atan2(Math.sin(yaw-root.rotation.y),Math.cos(yaw-root.rotation.y))
    root.rotation.y+=angle*(own?1:1-Math.exp(-14*dt))
-   const distance=root.position.distanceTo(old)
+   const turned=angle*(own?1:1-Math.exp(-14*dt))
+   // Signed distance: negative while backing up, so the wheels roll the right way.
+   const distance=(root.position.x-old.x)*Math.sin(root.rotation.y)+(root.position.z-old.z)*Math.cos(root.rotation.y)
    for(const wheel of model.wheels)wheel.rotation.x+=distance/.43
-   for(const pivot of model.front)pivot.rotation.y=T.MathUtils.damp(pivot.rotation.y,T.MathUtils.clamp(angle,-.4,.4),10,dt)
+   // Front wheels follow the curve the car drives along (heading change per distance).
+   if(Math.abs(distance)>.002)model.turn=T.MathUtils.clamp(turned/distance*2.3,-.45,.45)
+   else model.turn=T.MathUtils.damp(model.turn,0,3,dt)
+   for(const pivot of model.front)pivot.rotation.y=T.MathUtils.damp(pivot.rotation.y,model.turn,12,dt)
    model.steering.rotation.z=-model.front[0].rotation.y*2
    for(let seat=0;seat<2;seat++){
     const occupant=players.find(p=>p.car===c.id&&p.seat===seat&&p.hp>0),rider=model.riders[seat]

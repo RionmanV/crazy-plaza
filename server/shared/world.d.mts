@@ -32,6 +32,7 @@ export type Obstacle=({x:number;z:number;r:number}|{x:number;z:number;w:number;d
 export const obstacles:Obstacle[]
 export function openGround(x:number,z:number,clearance?:number):boolean
 export function clearAt(x:number,z:number,open?:ArrayLike<unknown>,y?:number):boolean
+export function circleBlocked(x:number,z:number,radius:number,open?:ArrayLike<unknown>):boolean
 export function groundAt(x:number,z:number,y?:number):number
 export function moveAcross(position:{x:number;z:number;y?:number},dx:number,dz:number,open?:ArrayLike<unknown>):void
 export function walkTerrain(position:{x:number;z:number;y?:number},dx:number,dz:number,dt:number,open?:ArrayLike<unknown>,dodging?:boolean):void

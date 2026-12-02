@@ -332,18 +332,22 @@ test('katana: slash, X slash, then a flurry of stabs; only owners can hold it',(
  assert.equal(player(c.send({weapon:'hammer'}),c.id).weapon,'hammer')
 })
 
-test('car boarding is exclusive, collision deals 20 damage and launches, E exits',()=>{
- const {room,advance,connect}=scenario(),a=connect(),b=connect()
- room._place(a.token,5,5);room._place(b.token,5,5)
+test('car boarding is exclusive, a fast car runs players over, E exits',async()=>{
+ const {carSpawns}=await import('../shared/cars.mjs')
+ const {room,advance,connect}=scenario(),a=connect(),b=connect(),{x,z,yaw}=carSpawns[0]
+ room._place(a.token,x,z);room._place(b.token,x,z)
  assert.equal(player(a.send({interact:true}),a.id).car,0)
  assert.equal(player(b.send({interact:true}),b.id).car,-1)
- room._place(b.token,5,7)
- advance(50);a.send({x:0,z:1});advance(80)
- let state=b.send()
- assert.equal(player(state,b.id).hp,maxHealth-20)
+ // b stands 9 units ahead of the car; the car speeds up before it reaches b.
+ room._place(b.token,x+Math.sin(yaw)*9,z+Math.cos(yaw)*9)
+ let state
+ advance(50)
+ for(let i=0;i<40&&player(state=b.send(),b.id).hp===maxHealth;i++){advance(50);a.send({gas:1})}
+ assert.ok(player(state,b.id).hp<maxHealth)
  assert.ok(player(state,b.id).vy>0)
+ const hp=player(state,b.id).hp
  advance(50);state=b.send()
- assert.equal(player(state,b.id).hp,maxHealth-20)
+ assert.equal(player(state,b.id).hp,hp)
  advance(400)
  assert.equal(player(a.send({interact:true}),a.id).car,-1)
 })
@@ -362,27 +366,64 @@ test('car access rejects walls, closed doors, airborne players and unsafe exits'
  assert.equal(exitCar({x:hx+house.w-.1,z:hz,yaw:0},[]),null)
 })
 
-test('two seats: right passenger cannot drive, left driver steers continuously and holds heading',()=>{
- const {room,advance,connect}=scenario(),driver=connect(),passenger=connect()
- room._place(driver.token,4,5);room._place(passenger.token,6,5)
+test('two seats: right passenger cannot drive, left driver speeds up, steers and slows down',async()=>{
+ const {carSpawns}=await import('../shared/cars.mjs')
+ const {room,advance,connect}=scenario(),driver=connect(),passenger=connect(),spawn=carSpawns[0]
+ // The driver's left is +x at yaw 0: (cos yaw, -sin yaw).
+ const left={x:Math.cos(spawn.yaw),z:-Math.sin(spawn.yaw)}
+ room._place(driver.token,spawn.x+left.x*1.8,spawn.z+left.z*1.8);room._place(passenger.token,spawn.x-left.x*1.8,spawn.z-left.z*1.8)
  let state=driver.send({interact:true})
  assert.equal(player(state,driver.id).seat,0)
  state=passenger.send({interact:true})
  assert.equal(player(state,passenger.id).seat,1)
- advance(60);passenger.send({x:1});advance(100)
+ advance(60);passenger.send({gas:1});advance(100)
  state=driver.send()
- assert.equal(state.cars[0].x,5);assert.equal(state.cars[0].z,5)
- advance(60);driver.send({x:1,z:0});advance(100)
- state=passenger.send()
+ assert.equal(state.cars[0].x,spawn.x);assert.equal(state.cars[0].z,spawn.z)
+ // Gas builds speed gradually instead of jumping to the top speed.
+ advance(50);driver.send({gas:1});advance(50)
+ const slow=driver.send({gas:1}).cars[0].speed
+ assert.ok(slow>0&&slow<3)
+ for(let i=0;i<6;i++){advance(50);driver.send({gas:1})}
+ const fast=passenger.send().cars[0].speed
+ assert.ok(fast>slow)
+ // D turns right: the heading turns clockwise seen from above (yaw goes down).
  const heading=state.cars[0].yaw
- assert.ok(heading>0&&heading<Math.PI/2)
- assert.equal(player(state,passenger.id).x,state.cars[0].x)
- driver.send({x:0,z:0});advance(100)
+ advance(50);driver.send({gas:1,steer:1});advance(150)
  state=passenger.send()
- assert.equal(state.cars[0].yaw,heading)
- advance(400);driver.send({interact:true});advance(60)
- state=passenger.send({x:1,z:1})
+ assert.ok(state.cars[0].yaw<heading)
+ assert.equal(player(state,passenger.id).x,state.cars[0].x)
+ // S brakes.
+ const before=state.cars[0].speed
+ advance(50);driver.send({gas:-1});advance(100)
+ assert.ok(passenger.send().cars[0].speed<before)
+ // Without a driver the car rolls to a stop and the passenger cannot move it.
+ advance(400);driver.send({interact:true});advance(3000)
+ state=passenger.send({gas:1})
  const x=state.cars[0].x,z=state.cars[0].z
  advance(100);state=passenger.send()
  assert.equal(state.cars[0].x,x);assert.equal(state.cars[0].z,z)
+})
+
+test('cars stop at walls and other cars, players cannot walk through a parked car',async()=>{
+ const {driveCar,carBlocked,carSpawns,pushFromCars,carOverlap}=await import('../shared/cars.mjs')
+ // Driving straight at another parked car stops short of it.
+ const parked={x:0,z:20,yaw:0},car={x:0,z:10,yaw:0,speed:0}
+ for(let i=0;i<120;i++)driveCar(car,1,0,.033,[],[parked])
+ assert.ok(car.z<parked.z-3.5&&car.z>parked.z-5)
+ assert.equal(carBlocked(car.x,car.z,car.yaw,[],[parked]),false)
+ // The fountain blocks a car too.
+ const toFountain={x:0,z:-12,yaw:0,speed:0}
+ for(let i=0;i<120;i++)driveCar(toFountain,1,0,.033,[])
+ assert.ok(toFountain.z<-2.1-1.98+.3)
+ for(const spawn of carSpawns)assert.equal(carBlocked(spawn.x,spawn.z,spawn.yaw,[],carSpawns.filter(s=>s!==spawn)),false)
+ const duck={x:parked.x+.3,z:parked.z+1,y:0}
+ pushFromCars(duck,[parked],[])
+ assert.equal(carOverlap(duck.x,duck.z,parked),null)
+ const {room,advance,connect}=scenario(),a=connect(),spawn=carSpawns[0]
+ room._place(a.token,spawn.x+Math.sin(spawn.yaw)*6,spawn.z+Math.cos(spawn.yaw)*6)
+ for(let i=0;i<30;i++){advance(50);a.send({x:-Math.sin(spawn.yaw),z:-Math.cos(spawn.yaw)})}
+ advance(50)
+ const me=player(a.send(),a.id)
+ assert.equal(carOverlap(me.x,me.z,spawn),null)
+ assert.ok(Math.hypot(me.x-spawn.x,me.z-spawn.z)<2.6)
 })
