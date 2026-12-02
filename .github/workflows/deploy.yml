@@ -1,0 +1,60 @@
+# main에 올라오면 테스트·빌드 후 Lightsail에 배포합니다.
+# Actions 탭의 "Run workflow" 버튼으로 직접 다시 배포할 수도 있습니다.
+name: 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 배포가 겹치지 않게 하나씩 (진행 중인 배포는 취소하지 않음).
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 빌드 (타입 검사 포함)
+        run: npm run build
+
+      - name: 테스트
+        run: |
+          npm run test:auth
+          npm run test:plaza
+
+      - name: 배포 묶음 만들기
+        run: tar -czf release.tar.gz dist server/index.mjs server/db server/game server/shared server/package.json db deploy
+
+      # 서버에 등록된 이 키는 배포 스크립트만 실행할 수 있습니다(강제 명령).
+      # 묶음을 표준 입력으로 보내면 서버가 풀고 deploy/provision-postgres.sh를 실행합니다.
+      - name: Lightsail에 배포
+        env:
+          SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+        run: |
+          test -n "$SSH_KEY" || { echo 'LIGHTSAIL_SSH_KEY 시크릿이 없습니다'; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile=deploy/known_hosts \
+            ubuntu@15.164.9.105 < release.tar.gz
+          rm -f ~/.ssh/deploy_key
+
+      - name: 사이트 확인
+        run: curl -fsS --retry 5 --retry-delay 3 https://crazyplaza.kro.kr/api/health

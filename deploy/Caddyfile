@@ -1,0 +1,29 @@
+{
+ default_sni 15.164.9.105
+}
+https://15.164.9.105 {
+ tls {
+  issuer acme https://acme-v02.api.letsencrypt.org/directory {
+   profile shortlived
+  }
+ }
+ encode gzip
+ handle /api/* {
+  reverse_proxy 127.0.0.1:8080
+ }
+ handle {
+  root * /srv/crazy-plaza
+  file_server
+ }
+}
+crazyplaza.kro.kr {
+ encode gzip
+ handle /api/* {
+  reverse_proxy 127.0.0.1:8080
+ }
+ handle {
+  root * /srv/crazy-plaza
+  file_server
+ }
+}
+

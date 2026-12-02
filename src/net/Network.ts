@@ -1,0 +1,100 @@
+import type {WeaponName,Stars} from '../../server/shared/weapons.mjs'
+export interface PlayerCommand {
+ x:number; z:number; yaw:number; run:boolean; dodge:boolean; attack:boolean; jump:boolean; interact:boolean
+ weapon:WeaponName; sequence:number
+ // Skill cast (one-shot): skill id and ground target.
+ cast?:string; tx?:number; tz?:number
+}
+export interface PlayerSnapshot {
+ id:string; name:string; x:number; z:number; y:number; yaw:number; hp:number; moving:boolean; running:boolean
+ dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; ack:number; weapon:WeaponName; combo:number
+ attack:number; hit:number; hitWeapon:WeaponName; landed:number; cooldown:number; respawn:number
+ casts:number; castSkill:string; castX:number; castZ:number
+}
+type Command=Omit<PlayerCommand,'sequence'|'cast'|'tx'|'tz'>
+type Cast={cast:string;tx:number;tz:number}
+// One-shot presses: kept until a poll actually delivers them, even across rate limits.
+const presses=['dodge','attack','jump','interact'] as const
+const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:false,interact:false,weapon:'fist'})
+
+export class PlazaNetwork {
+ private token=''
+ private sequence=0
+ private nextPoll=0
+ private busy=false
+ private generation=0
+ private lastCommand=idle()
+ // A skill cast waiting to be delivered (survives rate limits like the presses do).
+ private pendingCast?:Cast
+ active=false
+ id=''
+ players:PlayerSnapshot[]=[]
+ doors:number[]=[]
+ // Bumped on every fresh snapshot so the game can reconcile exactly once per response.
+ version=0
+ state:'joining'|'online'|'retry'='joining'
+ // Called with each command's sequence number as it is sent (for client-side prediction).
+ onSend?:(sequence:number)=>void
+ // Called once per join with the weapon saved on the account, before the first input goes out.
+ onJoin?:(weapon:WeaponName,stars?:Stars)=>void
+
+ start() {this.close();this.active=true;this.nextPoll=0;this.state='joining'}
+ close() {
+  if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
+  this.active=false;this.generation++;this.token='';this.id='';this.players=[];this.busy=false
+  this.lastCommand=idle();this.pendingCast=undefined
+ }
+ cast(skill:string,tx:number,tz:number){if(this.active)this.pendingCast={cast:skill,tx:+tx.toFixed(2),tz:+tz.toFixed(2)}}
+ update(now:number,command:Command) {
+  if(!this.active)return
+  const merged={...command}
+  for(const key of presses)merged[key]=this.lastCommand[key]||command[key]
+  this.lastCommand=merged
+  if(this.busy||now<this.nextPoll)return
+  this.busy=true
+  this.nextPoll=now+50
+  void this.exchange(this.generation)
+ }
+ private post(route:string,token:string,body?:PlayerCommand,keepalive=false) {
+  return fetch('/api/plaza/'+route,{method:'POST',credentials:'same-origin',keepalive,
+   signal:keepalive?undefined:AbortSignal.timeout(2500),
+   headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},
+   body:body?JSON.stringify(body):undefined})
+ }
+ private requeue(generation:number,command:PlayerCommand){
+  if(generation!==this.generation)return
+  for(const key of presses)this.lastCommand[key]||=command[key]
+  if(command.cast&&!this.pendingCast)this.pendingCast={cast:command.cast,tx:command.tx!,tz:command.tz!}
+ }
+ private async exchange(generation:number) {
+  try {
+   if(!this.token) {
+    const res=await this.post('join','')
+    if(!res.ok)throw Error('Join unavailable')
+    const entry=await res.json() as {token:string;id:string;weapon?:WeaponName;stars?:Stars}
+    if(generation!==this.generation){void this.post('leave',entry.token,undefined,true).catch(()=>{});return}
+    this.token=entry.token;this.id=entry.id;this.sequence=0
+    if(entry.weapon){this.lastCommand.weapon=entry.weapon;this.onJoin?.(entry.weapon,entry.stars)}
+   }
+   // Round floats: shorter bodies, well under the server's 512-byte limit.
+   const c=this.lastCommand
+   const command:PlayerCommand={...c,x:+c.x.toFixed(3),z:+c.z.toFixed(3),yaw:+c.yaw.toFixed(3),sequence:this.sequence++,...this.pendingCast}
+   this.pendingCast=undefined
+   for(const key of presses)this.lastCommand[key]=false
+   this.onSend?.(command.sequence)
+   let res:Response
+   try{res=await this.post('input',this.token,command)}
+   catch(error){this.requeue(generation,command);throw error}
+   if(generation!==this.generation)return
+   if(res.status===429){this.requeue(generation,command);return}
+   if(res.status===401){this.token='';throw Error('Session expired')}
+   if(!res.ok)throw Error('Connection unavailable')
+   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[]}
+   if(generation!==this.generation)return
+   this.players=snapshot.players;this.doors=snapshot.doors??[];this.version++;this.state='online'
+  } catch {
+   if(generation!==this.generation)return
+   this.players=[];this.state='retry';this.nextPoll=performance.now()+1250
+  } finally {if(generation===this.generation)this.busy=false}
+ }
+}

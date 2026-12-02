@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Crazy Plaza database backup
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Seoul
+Persistent=true
+RandomizedDelaySec=300
+[Install]
+WantedBy=timers.target
+

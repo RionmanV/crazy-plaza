@@ -1,0 +1,236 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createPlaza} from '../game/room.mjs'
+import {clearAt,moveAcross,halfSize,pond,playerRadius,dodgeTime,dodgeSpeed,doors,jumpTime,benches,groundAt} from '../shared/world.mjs'
+import {skills} from '../shared/skills.mjs'
+import {weapons} from '../shared/weapons.mjs'
+
+function scenario() {
+ let now=0
+ const room=createPlaza(()=>now)
+ const advance=milliseconds=>{
+  for(let n=0;n<milliseconds;n+=10){now+=10;room.tick()}
+ }
+ function connect(name,account){
+  const entry=room.join(name,account)
+  let sequence=0
+  function send(command={}){
+   return room.input(entry.token,{x:0,z:0,yaw:0,run:false,dodge:false,attack:false,weapon:'fist',sequence:sequence++,...command})
+  }
+  return {...entry,send}
+ }
+ return {room,advance,connect}
+}
+function player(snapshot,id){return snapshot.players.find(p=>p.id===id)}
+
+test('players share movement, punches, and knockback in one plaza',()=>{
+ const {room,advance,connect}=scenario()
+ const a=connect('오리둘'),b=connect()
+ assert.notEqual(a.id,b.id)
+ assert.equal(room.input('invalid',{}),null)
+ assert.equal(a.send({x:-1,yaw:-Math.PI/2}).players.length,2)
+ assert.equal(a.send().limited,true)
+ advance(180)
+ const snapshot=a.send({yaw:-Math.PI/2,attack:true})
+ assert.ok(player(snapshot,a.id).x<-.8)
+ assert.equal(player(snapshot,a.id).name,'오리둘')
+ assert.equal(player(snapshot,b.id).hp,100)
+ advance(190)
+ const hit=b.send()
+ assert.equal(player(hit,b.id).hp,100-weapons.fist.damage[0])
+ assert.equal(player(hit,b.id).hit,1)
+ assert.equal(player(hit,a.id).landed,1)
+ assert.ok(player(hit,b.id).x<-3)
+ room.leave(a.token)
+ advance(70)
+ assert.equal(b.send().players.length,1)
+ advance(4600)
+ assert.equal(b.send(),null)
+})
+
+test('sprint is faster and dodge is bounded by four-second cooldown',()=>{
+ function distance(run) {
+  const {advance,connect}=scenario(),a=connect()
+  a.send({z:1,run});advance(200)
+  return player(a.send(),a.id).z-5
+ }
+ assert.ok(distance(true)>distance(false)*1.5)
+ const {advance,connect}=scenario(),a=connect()
+ const start=player(a.send({dodge:true,z:1}),a.id)
+ assert.equal(start.cooldown,4)
+ assert.equal(start.dodges,1)
+ advance(dodgeTime*1000+10)
+ const first=player(a.send({dodge:true,z:1}),a.id)
+ assert.ok(first.z>5+dodgeSpeed*dodgeTime*.9)
+ assert.equal(first.dodging,false)
+ assert.equal(first.dodges,1)
+ advance(4000-dodgeTime*1000-10)
+ const second=player(a.send({dodge:true,z:1}),a.id)
+ assert.equal(second.dodging,true)
+ assert.equal(second.dodges,2)
+})
+
+function duel(weapon,stars=0){
+ const {advance,connect}=scenario()
+ const a=connect(undefined,{uid:'a',weapon,stars:{[weapon]:stars}}),b=connect()
+ // a starts at (0,5) and walks toward b at (-3,5) until within reach.
+ const send=(command={})=>a.send({yaw:-Math.PI/2,weapon,...command})
+ send({x:-1});advance(220)
+ send();advance(320)
+ return {a:{...a,send},b,advance}
+}
+
+test('fist combos grow with stars: jab, one-two, one-two-three',()=>{
+ // Count how many punches land when mashing attack as fast as the combo allows.
+ function mash(stars){
+  const {a,b,advance}=duel('fist',stars)
+  const combos=[]
+  for(let i=0;i<3;i++){
+   const me=player(a.send({attack:true}),a.id);combos.push(me.combo)
+   advance(weapons.fist.chain+10)
+  }
+  advance(400)
+  return {combos,hp:player(b.send(),b.id).hp}
+ }
+ const zero=mash(0),one=mash(1),two=mash(2)
+ assert.deepEqual(zero.combos,[0,0,0],'0 stars: every press is a fresh jab, after the long recovery')
+ assert.equal(zero.hp,100-weapons.fist.damage[0],'only one jab fits in the time')
+ assert.deepEqual(one.combos.slice(0,2),[0,1])
+ assert.deepEqual(two.combos,[0,1,2])
+ assert.ok(weapons.fist.damage[2]>weapons.fist.damage[0],'the third punch is the strongest')
+})
+test('hammer: one sweep at 0 stars, two sweeps at 1 star; stars upgrade live',()=>{
+ function sweeps(stars){
+  const {a,advance}=duel('hammer',stars)
+  a.send({attack:true});advance(weapons.hammer.chain+10)
+  return player(a.send({attack:true}),a.id)
+ }
+ assert.equal(sweeps(0).attack,1)
+ const two=sweeps(1);assert.equal(two.attack,2);assert.equal(two.combo,1)
+ const {room,advance,connect}=scenario()
+ const c=connect(undefined,{uid:'c',weapon:'hammer'})
+ room.setStars('c','hammer',1)
+ c.send({weapon:'hammer',attack:true});advance(weapons.hammer.chain+10)
+ assert.equal(player(c.send({weapon:'hammer',attack:true}),c.id).attack,2)
+})
+test('squeaky hammer hits harder, knocks farther and swings slower than a fist',()=>{
+ function knockback(weapon){
+  const {a,b,advance}=duel(weapon)
+  const before=player(b.send(),b.id).x
+  a.send({attack:true})
+  advance(weapons[weapon].windup+600)
+  const target=player(b.send(),b.id)
+  return {distance:before-target.x,hp:target.hp,hitWeapon:target.hitWeapon}
+ }
+ const fist=knockback('fist'),hammer=knockback('hammer')
+ assert.equal(hammer.hp,100-weapons.hammer.damage[0])
+ assert.equal(hammer.hitWeapon,'hammer')
+ assert.ok(hammer.distance>fist.distance*2.5)
+ assert.ok(weapons.hammer.recover>weapons.fist.recover*1.8)
+ const {a,advance}=duel('hammer')
+ a.send({attack:true});advance(weapons.fist.chain)
+ assert.equal(player(a.send({attack:true}),a.id).attack,1)
+ advance(50)
+ assert.equal(player(a.send({weapon:"laser"}),a.id).weapon,"hammer")
+})
+
+test('doors open and close with interact, block when shut, and stay open on someone in the doorway',()=>{
+ let now=0
+ const room=createPlaza(()=>now)
+ const advance=ms=>{for(let n=0;n<ms;n+=10){now+=10;room.tick()}}
+ const a=room.join('문지기'),b=room.join()
+ let sa=0,sb=0
+ const send=(c={})=>room.input(a.token,{x:0,z:0,yaw:0,run:false,dodge:false,attack:false,weapon:'fist',sequence:sa++,...c})
+ const door=doors[0]
+ const entry=send()
+ assert.equal(entry.doors[0],0)
+ const player=snapshot=>snapshot.players.find(p=>p.id===a.id)
+ room._place(a.token,door.x,door.z+1.2)
+ advance(50)
+ let s=send({interact:true})
+ assert.equal(s.doors[0],1,'door opens when in reach')
+ advance(300)
+ const walk=(z,ms)=>{for(let t=0;t<ms;t+=100){s=send({z});advance(100)}return send()}
+ s=walk(-1,400)
+ assert.ok(player(s).z<door.z-.5,'walks in through the open door')
+ assert.equal(player(s).ack,sa-1,'snapshot acknowledges the last command')
+ advance(300)
+ s=send({interact:true})
+ assert.equal(s.doors[0],0,'closes from inside')
+ advance(300)
+ s=walk(1,900)
+ assert.ok(player(s).z<door.z,'closed door blocks the way out')
+ // b standing in the doorway keeps it from closing.
+ advance(300);s=send({interact:true});assert.equal(s.doors[0],1)
+ room._place(b.token,door.x,door.z)
+ advance(300);s=send({interact:true})
+ assert.equal(s.doors[0],1,'does not close on a player in the doorway')
+ advance(300)
+ assert.equal(room.input(b.token,{x:0,z:0,yaw:0,sequence:sb++,interact:true}).doors[0],1)
+})
+
+test('jump is a short airborne window counted for other players',()=>{
+ const {advance,connect}=scenario(),a=connect()
+ const first=player(a.send({jump:true}),a.id)
+ assert.equal(first.jumps,1)
+ advance(100)
+ assert.equal(player(a.send({jump:true}),a.id).jumps,1,'no double jump mid-air')
+ advance(jumpTime*1000)
+ assert.equal(player(a.send({jump:true}),a.id).jumps,2)
+})
+
+test('ducks jump onto a bench, stand on it, and drop off the edge',()=>{
+ const {room,advance,connect}=scenario(),a=connect()
+ const [bx,bz]=benches[0]
+ // Start in front of the bench (+z side) and walk into it: the seat blocks a duck on the ground.
+ room._place(a.token,bx,bz+1.6)
+ let y=0
+ for(let i=0;i<8;i++){advance(100);a.send({z:-1})}
+ advance(50);let me=player(a.send({z:-1}),a.id)
+ assert.ok(me.z>bz+.44,'blocked on the ground');assert.equal(me.y,0)
+ // Jump while pushing forward: lands on the seat.
+ advance(50);a.send({z:-1,jump:true})
+ advance(100);a.send({z:-1});advance(100);a.send({z:-1})
+ for(let i=0;i<6;i++){advance(100);me=player(a.send(),a.id)}
+ assert.ok(Math.abs(me.y-.7)<.01,'standing on the bench, y='+me.y)
+ assert.ok(Math.abs(me.z-bz)<.5)
+ assert.equal(groundAt(me.x,me.z),.7)
+ // Walk off the far side... the backrest side is also part of the seat footprint, so walk sideways.
+ for(let i=0;i<10;i++){advance(100);me=player(a.send({x:1}),a.id)}
+ advance(400);me=player(a.send(),a.id)
+ assert.equal(me.y,0,'fell back to the ground');assert.ok(me.x>bx+1.1)
+ y=me.y;assert.equal(y,0)
+})
+
+test('lightning strikes the aimed ground for 50 after a short warning, only if owned',()=>{
+ const {room,advance,connect}=scenario()
+ const a=connect(undefined,{uid:'a',skills:['lightning']}),b=connect(),c=connect()
+ const bolt=skills.lightning
+ room._place(b.token,5,5);room._place(c.token,9,5)
+ advance(50)
+ c.send({cast:'lightning',tx:5,tz:5}) // c owns no skills: ignored
+ let snap=a.send({cast:'lightning',tx:5.3,tz:5})
+ assert.equal(player(snap,a.id).casts,1);assert.equal(player(snap,c.id).casts,0)
+ assert.equal(player(snap,b.id).hp,100,'nothing before the delay')
+ advance(bolt.delay+20)
+ snap=b.send()
+ assert.equal(player(snap,b.id).hp,100-bolt.damage);assert.equal(player(snap,b.id).hitWeapon,'lightning')
+ assert.equal(player(snap,c.id).hp,100,'outside the radius')
+ assert.equal(player(snap,a.id).hp,100,'the caster is safe')
+ advance(50);assert.equal(player(a.send({cast:'lightning',tx:5,tz:5}),a.id).casts,1,'cooldown')
+ for(let t=0;t<bolt.cooldown;t+=1000){advance(1000);a.send()}
+ advance(50);snap=a.send({cast:'lightning',tx:30,tz:5})
+ const me=player(snap,a.id)
+ assert.equal(me.casts,2)
+ assert.ok(Math.hypot(me.castX-me.x,me.castZ-me.z)<=bolt.range+.01,'aim clamped to range')
+})
+
+test('terrain boundaries match server collision substeps',()=>{
+ const p={x:pond.x,z:pond.z+pond.r+playerRadius+1}
+ moveAcross(p,0,-20)
+ assert.ok(p.z>pond.z+pond.r)
+ assert.ok(clearAt(p.x,p.z))
+ const edge={x:49,z:40}
+ moveAcross(edge,20,0)
+ assert.ok(edge.x>52&&edge.x<=halfSize-playerRadius)
+})

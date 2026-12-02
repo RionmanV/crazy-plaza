@@ -1,0 +1,7 @@
+[Unit]
+Description=Crazy Plaza PostgreSQL backup
+After=postgresql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/crazy-plaza-backup
+

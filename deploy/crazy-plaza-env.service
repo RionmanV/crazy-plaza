@@ -1,0 +1,6 @@
+[Unit]
+Description=Reload Crazy Plaza environment
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart crazy-plaza-auth.service
+

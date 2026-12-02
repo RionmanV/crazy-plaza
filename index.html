@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#24483c"><title>Crazy Plaza</title><link rel="icon" href="data:,"></head>
+<body>
+<canvas id="game" aria-label="3D 광장"></canvas>
+<main id="overlay"><div class="board"><h1>CRAZY<br><em>PLAZA</em></h1><div id="panel"></div><p id="status" role="status"></p></div></main>
+<aside hidden><span class="portrait" aria-hidden="true">🐤</span><section><b id="hud-name"></b><div class="hp"><div id="hp-bar"></div></div><small id="hp-label">100 / 100</small></section></aside>
+<footer hidden><button id="back">로비로</button><span id="plaza-status">광장 연결 중…</span><button id="controls-button">조작 안내 <kbd>H</kbd></button></footer>
+<div id="plaza-hud" hidden>
+ <div id="plaza-names" aria-hidden="true"></div>
+ <button id="mini-map-button" aria-label="전체 지도 열기">
+  <canvas id="mini-map" width="240" height="240"></canvas><span>전체 지도 <kbd>M</kbd></span>
+ </button>
+ <p id="respawn-status" hidden></p>
+ <p id="prompt" hidden><kbd>E</kbd> <span>문 열기</span></p>
+ <div id="hotbar">
+  <div class="slot" id="slot-roll" title="구르기"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="10.5" fill="#ffcb75" stroke="#5a4428" stroke-width="2.2"/><circle cx="24" cy="19" r="2" fill="#3a303a"/><path d="M27 23.5l5 1.6-5 1.8z" fill="#f78a44"/><path d="M9 13.5A14 14 0 0 1 31 9.5" fill="none" stroke="#fff4c8" stroke-width="3" stroke-linecap="round"/><path d="M31.5 4.5l.4 6.6-6.4-.9z" fill="#fff4c8"/></svg><b>구르기</b><kbd>Ctrl</kbd><span class="slot-time"></span></div>
+  <div class="slot active" id="slot-weapon"><span class="slot-icon"></span><span class="slot-weapon-stars"></span><b>주먹</b><kbd>I</kbd><span class="slot-time"></span></div>
+  <div class="slot skill" id="slot-skill-1"><span class="slot-icon"></span><b></b><kbd>1</kbd><span class="slot-time"></span></div>
+  <div class="slot skill" id="slot-skill-2"><span class="slot-icon"></span><b></b><kbd>2</kbd><span class="slot-time"></span></div>
+  <div class="slot skill" id="slot-skill-3"><span class="slot-icon"></span><b></b><kbd>3</kbd><span class="slot-time"></span></div>
+ </div>
+</div>
+<nav id="side-buttons" hidden aria-label="메뉴">
+ <button id="open-inventory" title="가방 (I)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 14v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#5a4428" stroke-width="2.6"/><rect x="7" y="13" width="26" height="22" rx="6" fill="#e0a34e" stroke="#5a4428" stroke-width="2.4"/><rect x="15" y="20" width="10" height="6" rx="2" fill="#ffe5b0" stroke="#5a4428" stroke-width="1.8"/></svg><b>가방</b><kbd>I</kbd></button>
+ <button id="open-skills" title="스킬 (K)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 30V19M20 19l-8-7M20 19l8-7" stroke="#5a4428" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="20" cy="31" r="5" fill="#7fa79c" stroke="#5a4428" stroke-width="2.2"/><circle cx="11" cy="11" r="5" fill="#ffd16d" stroke="#5a4428" stroke-width="2.2"/><circle cx="29" cy="11" r="5" fill="#f4979d" stroke="#5a4428" stroke-width="2.2"/></svg><b>스킬</b><kbd>K</kbd></button>
+</nav>
+<section id="inventory" class="side-panel" aria-label="가방" hidden>
+ <header><h2>가방</h2><button class="panel-close" aria-label="가방 닫기" title="닫기 (I)">✕</button></header>
+ <div class="inventory-grid"></div>
+ <div class="inventory-info"></div>
+ <small>더블클릭·우클릭·<kbd>E</kbd>로 장착 · 같은 무기 2개로 강화</small>
+</section>
+<section id="skills" class="side-panel" aria-label="스킬" hidden>
+ <header><h2>스킬</h2><button class="panel-close" aria-label="스킬 닫기" title="닫기 (K)">✕</button></header>
+ <div class="skill-slots"></div>
+ <div class="inventory-grid skill-grid"></div>
+ <div class="inventory-info skill-info"></div>
+ <small>얻은 스킬만 보여요 · 1·2·3번에 장착하고 숫자 키로 써요</small>
+</section>
+<section id="map-panel" class="plaza-panel" aria-label="전체 지도" hidden>
+ <div class="plaza-card map-card"><header><h2>광장 지도</h2><button id="close-map" aria-label="지도 닫기">닫기 <kbd>M</kbd></button></header>
+ <canvas id="full-map" width="540" height="540" aria-label="광장 전체 지도"></canvas>
+ <p><span class="map-self">▲ 나</span><span class="map-peer">● 다른 플레이어</span><span>위쪽이 북쪽이에요</span></p></div>
+</section>
+<section id="controls-panel" class="plaza-panel" aria-label="조작 안내" hidden>
+ <div class="plaza-card controls-card"><header><h2>광장 조작 안내</h2><button id="close-controls" aria-label="조작 안내 닫기">닫기 <kbd>H</kbd></button></header>
+ <dl>
+  <div><dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>이동</dd></div>
+  <div><dt><kbd>Shift</kbd></dt><dd>누른 채 이동하면 달려요</dd></div>
+  <div><dt><kbd>Space</kbd></dt><dd>점프</dd></div>
+  <div><dt><kbd>Ctrl</kbd></dt><dd>이동 방향으로 구르기 · 구르는 동안 무적 · 쿨타임 4초</dd></div>
+  <div><dt>마우스</dt><dd>커서 방향 보기 · 좌클릭으로 공격 · 별이 오르면 연타가 늘어나요</dd></div>
+  <div><dt><kbd>I</kbd></dt><dd>가방 · 아이템을 고르고 <kbd>E</kbd>·우클릭·더블클릭으로 장착, 같은 무기 2개로 강화</dd></div>
+  <div><dt><kbd>K</kbd></dt><dd>스킬 · 무기별 별 단계 스킬 보기</dd></div>
+  <div><dt><kbd>E</kbd></dt><dd>가까운 집 문 열기 / 닫기</dd></div>
+  <div><dt><kbd>M</kbd></dt><dd>전체 지도 열기 / 닫기</dd></div>
+ </dl></div>
+</section>
+<script type="module" src="/src/main.ts"></script></body></html>

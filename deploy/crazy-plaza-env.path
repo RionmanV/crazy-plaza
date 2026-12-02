@@ -1,0 +1,8 @@
+[Unit]
+Description=Reload Crazy Plaza when OAuth settings change
+[Path]
+PathChanged=/etc/crazy-plaza/server.env
+Unit=crazy-plaza-env.service
+[Install]
+WantedBy=multi-user.target
+
