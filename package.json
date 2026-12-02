@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "auth": "node --env-file-if-exists=.env server/index.mjs",
     "test:auth": "node --test server/tests/index.test.mjs server/tests/postgres.test.mjs",
-    "test:plaza": "node --test server/tests/room.test.mjs",
+    "test:plaza": "node --test server/tests/room.test.mjs server/tests/map.test.mjs",
     "deploy": "powershell -NoProfile -File deploy/Deploy.ps1",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/Release.ps1"
   },

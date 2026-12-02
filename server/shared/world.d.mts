@@ -23,23 +23,35 @@ export const arena:{x:number;z:number;r:number}
 export const market:{x:number;z:number}
 export const garden:{x:number;z:number}
 export const village:{x:number;z:number}
-export const regions:{x:number;z:number;label:string;color:string}[]
+export const regions:{x:number;z:number;label:string;color?:string}[]
 export const planters:number[][]
 export const stalls:number[][]
 export const bumpers:number[][]
 export {roads} from './terrain.mjs'
-export type Obstacle=({x:number;z:number;r:number}|{x:number;z:number;w:number;d:number})&{house?:number;door?:number;top?:number}
+export type Obstacle=({x:number;z:number;r:number}|{x:number;z:number;w:number;d:number})&{house?:number;door?:number;top?:number;bottom?:number;yaw?:number;kerb?:boolean}
 export const obstacles:Obstacle[]
 export function openGround(x:number,z:number,clearance?:number):boolean
-export function clearAt(x:number,z:number,open?:ArrayLike<unknown>,y?:number):boolean
+export function clearAt(x:number,z:number,open?:ArrayLike<unknown>,y?:number,step?:number):boolean
+export const bodyHeight:number
+export const stepUp:number
 export function circleBlocked(x:number,z:number,radius:number,open?:ArrayLike<unknown>):boolean
 export function groundAt(x:number,z:number,y?:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):number
-export function moveAcross(position:{x:number;z:number;y?:number},dx:number,dz:number,open?:ArrayLike<unknown>):void
+export function moveAcross(position:{x:number;z:number;y?:number;vy?:number},dx:number,dz:number,open?:ArrayLike<unknown>):void
 export function walkTerrain(position:{x:number;z:number;y?:number},dx:number,dz:number,dt:number,open?:ArrayLike<unknown>,dodging?:boolean):void
 export function fall(state:{x:number;z:number;y:number;vy:number;bounced?:boolean},dt:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):boolean
 export function grounded(state:{x:number;z:number;y:number;vy:number},open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):boolean
 export type PropKind='tree'|'bed'|'dresser'|'table'|'stool'
-export const furniture:readonly {kind:PropKind;x:number;z:number;r:number}[]
-export const props:readonly {kind:PropKind;x:number;z:number;r:number;power:number;house:number}[]
+export const furniture:readonly {kind:PropKind;x:number;z:number;r:number;half:number[]}[]
+export const props:readonly {kind:PropKind;x:number;z:number;r:number;power:number;house:number;half?:number[]}[]
+export const firstJungleTree:number
+export const lamps:number[][]
+export const mazeWalls:{x:number;z:number;w:number;d:number}[]
+export const carouselBody:{x:number;z:number;r:number}
+export const clockPost:{x:number;z:number;r:number}
+export const gardenPool:{x:number;z:number;w:number;d:number}
+export const stageWall:{x:number;z:number;w:number;d:number}
+export const cityGate:{x:number;z:number;r:number}[]
+import type {TowerPart} from './towers.mjs'
+export const towerSolids:TowerPart[][]
 export function doorNear(x:number,z:number,reach?:number):number
 export function houseAt(x:number,z:number):number

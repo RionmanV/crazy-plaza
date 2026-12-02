@@ -1,12 +1,17 @@
 import * as T from 'three'
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import {box,oval,cylinder,mesh} from '../core/shapes'
+import {box,oval,cylinder,mesh,blob,xray} from '../core/shapes'
+import {merge} from './merge'
+import {bench,lamp} from './Furniture'
+import {City} from './City'
+import {Towers} from './Towers'
+import {Jungle} from './Jungle'
+import {Plazas} from './Plazas'
 import {Fountain} from './Fountain'
 import {Landscape} from './Landscape'
 import {Props} from './Props'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
-import {forest,orchard,isNearRoad,inCircle} from '../../server/shared/terrain.mjs'
-import {halfSize,trees,props,house,houses,benches,pond,arena,market,garden,planters,stalls,bumpers,openGround,moveAcross,houseAt} from '../../server/shared/world.mjs'
+import {forest,orchard,inCircle,jungleEdge,cityEdge} from '../../server/shared/terrain.mjs'
+import {halfSize,trees,firstJungleTree,lamps,props,house,houses,benches,pond,arena,market,garden,planters,stalls,bumpers,openGround,moveAcross,houseAt} from '../../server/shared/world.mjs'
 
 const H=halfSize
 const roofColors=[0xb96550,0x6f8fa8,0x8f9e5b,0xc98a4b]
@@ -25,6 +30,10 @@ export class World {
  private props!:Props
  private viewerX=0
  private viewerZ=0
+ private readonly city:City
+ private readonly towers:Towers
+ private readonly jungle:Jungle
+ private readonly plazas:Plazas
  // Per house: the cut-away part (upper walls, roof) and the hinged door.
  private cutaways:T.Group[]=[]
  private doors:T.Group[]=[]
@@ -40,11 +49,15 @@ export class World {
   this.fountain=new Fountain(s,this.fountainWater,0,0)
   scene.add(this.fountainWater)
   houses.forEach(([x,z],i)=>this.house(s,i,x,z))
-  for(const [x,z] of benches)this.bench(s,x,z)
+  for(const [x,z,yaw] of benches)bench(s,x,0,z,yaw)
+  for(const [x,z,yaw] of lamps)lamp(s,x,0,z,yaw,'street')
   this.districts(s)
   this.scatter(s)
   this.fence(s)
-  this.lamps(s)
+  this.city=new City(s,scene)
+  this.jungle=new Jungle(s,scene)
+  this.plazas=new Plazas(s,scene)
+  this.towers=new Towers(scene)
   scene.add(merge(s))
  }
  // Knockable trees and furniture: built separately so each one can move.
@@ -55,6 +68,7 @@ export class World {
   const prop=props[id]
   if(prop.kind==='tree'){
    const [x,z]=trees[id]
+   if(id>=firstJungleTree){this.jungleTree(p,x,z,id);return}
    if(!inCircle(x,z,orchard)&&(inCircle(x,z,forest)||id>=26&&id%2===0))this.pine(p,x,z);else this.tree(p,x,z)
    // Fruit hangs in the orchard trees (and falls with them).
    if(inCircle(x,z,orchard))for(let j=0;j<5;j++){
@@ -84,6 +98,25 @@ export class World {
   const h=2.8+Math.abs(x%3)*.2
   const crown=mesh(p,new T.IcosahedronGeometry(1,1),x%2?0x86ae68:0x74a477,x,h,z)
   crown.scale.set(1.53,1.82,1.45);crown.rotation.y=x
+ }
+ // Jungle trees: a broad tree with layered leaves, or a leaning palm.
+ private jungleTree(p:T.Object3D,x:number,z:number,id:number){
+  const h=hash(id+.5)
+  if(h<.35){
+   const lean=(hash(id+3)-.5)*.5,top=4.2+h*3,tx=x+lean*top*.5,tz=z+lean*top*.3
+   const trunk=cylinder(p,0x8b6c4c,(x+tx)/2,top/2,(z+tz)/2,.16,.26,top,7);trunk.rotation.z=-lean*.5;trunk.rotation.x=lean*.3
+   for(let k=0;k<6;k++){
+    const a=k/6*Math.PI*2+id,f=box(p,k%2?0x4f9a48:0x5aa852,tx+Math.cos(a)*1.05,top-.15,tz+Math.sin(a)*1.05,2.2,.06,.5)
+    f.rotation.y=-a;f.rotation.z=.35*(k%2?1:-1)
+   }
+   oval(p,0x7a5a3a,tx,top-.2,tz,.32,.28,.32)
+   return
+  }
+  const top=3+h*2.4
+  cylinder(p,0x6e5640,x,top/2,z,.26,.4,top,8)
+  blob(p,h>.7?0x3f7d3c:0x4b8a41,x,top+.5,z,2.1,1.3,2)
+  blob(p,0x5a9c4a,x+.6,top+1.2,z-.4,1.4,.9,1.4)
+  if(id%3===0)for(let k=0;k<3;k++)box(p,0x5f8a3e,x+Math.cos(k*2.1)*1.4,top-.8,z+Math.sin(k*2.1)*1.4,.05,1.8,.05)
  }
  private pine(p:T.Object3D,x:number,z:number){
   cylinder(p,0x8a5f43,x,.7,z,.22,.32,1.4,7)
@@ -138,11 +171,6 @@ export class World {
   box(door,0x678d83,doorHalf,1.05,0,doorHalf*2-.04,2.1,.12)
   box(door,0x5a7c73,doorHalf,1.55,.07,doorHalf*2-.4,.7,.03)
   oval(door,0xecc782,doorHalf*2-.25,1,.1,.07,.07,.07)
- }
- private bench(p:T.Object3D,x:number,z:number){
-  for(const side of [-1,1]){box(p,0x49695f,x+side*.83,.32,z,.16,.65,.65);box(p,0x49695f,x+side*.83,.85,z-.32,.12,.86,.12)}
-  for(let i=0;i<3;i++)box(p,0xb67f50,x,.62,z-.24+i*.23,2.14,.13,.19)
-  box(p,0xc58e5e,x,1.10,z-.34,2.14,.32,.13)
  }
  private districts(s:T.Object3D){
   cylinder(s,0xcca97d,pond.x,.055,pond.z,pond.r,pond.r,.11,44)
@@ -202,9 +230,11 @@ export class World {
  }
  // Flowers, bushes and rocks on open grass, placed the same way on every client.
  private scatter(s:T.Object3D){
-  const near=(x:number,z:number,r:number)=>trees.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<r)
-  for(let i=0;i<660;i++){
-   const x=(hash(i)*2-1)*(H-3),z=(hash(i+500)*2-1)*(H-3)
+  const near=(x:number,z:number,r:number)=>trees.some(([tx,tz])=>Math.abs(x-tx)<r&&Math.abs(z-tz)<r&&Math.hypot(x-tx,z-tz)<r)
+  // Random spots in the plaza zone (between the jungle and the city).
+  const span=cityEdge-jungleEdge,at=(i:number,j:number)=>[jungleEdge+3+hash(i)*(span-6),(hash(j)*2-1)*(H-3)]
+  for(let i=0;i<2600;i++){
+   const [x,z]=at(i,i+5000)
    if(!openGround(x,z,.3)||near(x,z,1.2))continue
    const g=new T.Group();s.add(g);g.position.set(x,0,z)
    for(let k=0;k<3;k++){
@@ -213,40 +243,34 @@ export class World {
     oval(g,[0xffc868,0xfff0d4,0xf4979d,0xdac0ea][(i+k)%4],bx,.24,bz,.095,.064,.09)
    }
   }
-  for(let i=0;i<210;i++){
-   const x=(hash(i+900)*2-1)*(H-3),z=(hash(i+1400)*2-1)*(H-3)
+  for(let i=0;i<820;i++){
+   const [x,z]=at(i+9000,i+14000)
    if(!openGround(x,z,.8)||near(x,z,2))continue
    const size=.45+hash(i+77)*.35
    oval(s,i%2?0x6f9e5a:0x5f8f52,x,size*.7,z,size*1.2,size,size)
    oval(s,0x7fae64,x+size*.6,size*.55,z+.2,size*.8,size*.75,size*.8)
    if(i%4===0)for(let k=0;k<3;k++)oval(s,0xd9534f,x+Math.cos(k*2)*size,size*1.1,z+Math.sin(k*2)*size*.8,.07,.07,.07)
   }
-  for(let i=0;i<130;i++){
-   const x=(hash(i+2100)*2-1)*(H-3),z=(hash(i+2600)*2-1)*(H-3)
+  for(let i=0;i<500;i++){
+   const [x,z]=at(i+21000,i+26000)
    if(!openGround(x,z,.6)||near(x,z,1.5))continue
    const r=mesh(s,rock,i%3?0xb3aea2:0x9d998e,x,.15,z)
    r.scale.set(.35+hash(i)*.4,.22+hash(i+1)*.2,.3+hash(i+2)*.35);r.rotation.y=i
   }
  }
- // Wooden fence along the edge of the world.
+ // A wooden fence on the plaza zone's north and south edges; the jungle ends in rocks and
+ // thick bushes. (The city builds its own wall.)
  private fence(s:T.Object3D){
-  const e=H-.6
-  for(let t=-e;t<=e;t+=2.6)for(const [x,z] of [[t,-e],[t,e],[-e,t],[e,t]])box(s,0x9a6b48,x,.45,z,.2,.9,.2)
-  for(const y of [.35,.72]){
-   box(s,0xb3825a,0,y,-e,e*2,.09,.08);box(s,0xb3825a,0,y,e,e*2,.09,.08)
-   box(s,0xb3825a,-e,y,0,.08,.09,e*2);box(s,0xb3825a,e,y,0,.08,.09,e*2)
-  }
- }
- private lamps(s:T.Object3D){
-  const spots:number[][]=[[-5,10],[5,10],[-32,-14],[32,-12],[-32,17],[32,16],[-10,-32],[11,32]]
-  for(const [x,z] of [[-35,7],[-58,9],[-85,-6],[-109,0],[38,-11],[59,-23],[81,-44],[98,-58],[-8,30],[12,52],[49,74],[76,91],[100,109],[-98,-70],[-107,-82]])if(isNearRoad(x,z,2))spots.push([x,z])
-  for(const [x,z] of spots){
-   if(houses.some(([hx,hz])=>Math.abs(x-hx)<house.w+1&&Math.abs(z-hz)<house.d+1)||
-    trees.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<1.5))continue
-   cylinder(s,0x586b54,x,1.1,z,.09,.14,2.25,8)
-   oval(s,0xffdc8f,x,2.25,z,.23,.26,.23)
-   cylinder(s,0x586b54,x,2.52,z,.16,.29,.15,8)
-  }
+  const e=H-.6,x0=jungleEdge,x1=cityEdge,mid=(x0+x1)/2,len=x1-x0
+  for(let t=x0;t<=x1;t+=2.6)for(const z of [-e,e])box(s,0x9a6b48,t,.45,z,.2,.9,.2)
+  for(const y of [.35,.72])for(const z of [-e,e])box(s,0xb3825a,mid,y,z,len,.09,.08)
+  const edge:[number,number][]=[]
+  for(let t=-H;t<jungleEdge;t+=2.2)edge.push([t,-H+1],[t,H-1])
+  for(let t=-H;t<=H;t+=2.2)edge.push([-H+1,t])
+  edge.forEach(([x,z],i)=>{
+   const r=mesh(s,rock,i%3?0x7d7a6e:0x6c6a60,x,.5,z);r.scale.set(1.3+hash(i)*.8,1+hash(i+1)*1.2,1.3+hash(i+2)*.8);r.rotation.y=i
+   blob(s,i%2?0x3f6f38:0x4a7d3f,x+(hash(i+5)-.5)*2,1.4+hash(i+6),z+(hash(i+7)-.5)*2,1.6,1.3,1.6)
+  })
  }
  // Swing doors toward their shared open/closed state.
  setDoors(open:ArrayLike<number>|undefined,dt:number){
@@ -257,8 +281,10 @@ export class World {
  }
  // Fade the roof and upper walls of the house the player is in (or just behind) to 20% so the
  // inside shows but the house is still faintly there.
- setViewer(x:number,z:number){
+ setViewer(x:number,z:number,y=0){
   this.viewerX=x;this.viewerZ=z
+  this.towers.update(x,y,z)
+  xray.player.value.set(x,y,z)
   const inside=houseAt(x,z)
   houses.forEach(([hx,hz],i)=>{
    const behind=x>hx-house.w-2.5&&x<hx+house.w+.5&&z>hz-house.d-4.5&&z<hz-house.d+.4
@@ -268,6 +294,9 @@ export class World {
  update(dt:number){
   this.fountain.update(dt)
   this.landscape.update(dt,this.viewerX,this.viewerZ)
+  this.city.update(dt)
+  this.jungle.update(dt,this.viewerX,this.viewerZ)
+  this.plazas.update(dt,this.viewerX,this.viewerZ)
   for(const fade of this.fades){
    if(Math.abs(fade.opacity-fade.target)<.005)continue
    fade.opacity=T.MathUtils.damp(fade.opacity,fade.target,10,dt)
@@ -285,33 +314,4 @@ export class World {
  move(pos:T.Vector3,dx:number,dz:number,open?:ArrayLike<number>){
   moveAcross(pos,dx,dz,open)
  }
-}
-
-// Batch static scenery per cell and material so distant districts are culled.
-function merge(source:T.Group){
- source.updateMatrixWorld(true)
- const buckets=new Map<string,{material:T.Material;casts:boolean;parts:T.BufferGeometry[]}>()
- const centre=new T.Vector3()
- source.traverse(object=>{
-  if(!(object instanceof T.Mesh))return
-  const geometry=(object.geometry.index?object.geometry.toNonIndexed():object.geometry.clone()) as T.BufferGeometry
-  for(const name of Object.keys(geometry.attributes))if(name!=='position'&&name!=='normal')geometry.deleteAttribute(name)
-  geometry.applyMatrix4(object.matrixWorld)
-  geometry.computeBoundingBox()
-  geometry.boundingBox?.getCenter(centre)
-  const material=object.material as T.Material
-  const key=material.uuid+':'+Number(object.castShadow)+':'+Math.floor(centre.x/30)+':'+Math.floor(centre.z/30)
-  let bucket=buckets.get(key)
-  if(!bucket){bucket={material,casts:object.castShadow,parts:[]};buckets.set(key,bucket)}
-  bucket.parts.push(geometry)
- })
- const result=new T.Group()
- for(const {material,casts,parts} of buckets.values()){
-  const merged=mergeGeometries(parts)
-  parts.forEach(g=>g.dispose())
-  if(!merged)continue
-  const m=new T.Mesh(merged,material);m.castShadow=casts;m.receiveShadow=true
-  result.add(m)
- }
- return result
 }

@@ -6,6 +6,8 @@ export const propBlink=3000
 // How far each kind slides per hit (scaled by the hit's power), and whether it tips over.
 const slide={bed:1.1,dresser:1.3,table:2,stool:2.6}
 const tips={table:true,stool:true,tree:true}
+// How tall the pieces that tip over are (lying down, they reach that much further).
+const standing={table:.76,stool:.48}
 // state: Map id -> {dx,dz,yaw,fall,dir,until}. dx/dz: offset from where it stands,
 // yaw: extra spin, fall: 1 when lying on its side, dir: the direction it fell or slid.
 // open.knocked is kept in step so knocked props stop blocking.
@@ -17,11 +19,17 @@ export function knockProp(state,open,id,dirX,dirZ,power,time){
  now.hits++;now.until=time+propLife
  if(prop.kind==='tree'){if(!now.fall)Object.assign(now,{fall:1,dir})}
  else{
-  // Slide, but stay inside the house walls.
-  const [hx,hz]=houses[prop.house],room=.35+prop.r*.6
+  const [hx,hz]=houses[prop.house]
   const distance=slide[prop.kind]*(.8+.4*power)
-  const clampX=v=>Math.max(hx-house.w+room,Math.min(hx+house.w-room,v))
-  const clampZ=v=>Math.max(hz-house.d+room,Math.min(hz+house.d-room,v))
+  now.yaw+=(now.hits%2?1:-1)*(.5+.35*power)
+  if(tips[prop.kind])now.fall=1
+  // Slide, but keep the whole piece inside the walls: its turned footprint, plus its height
+  // once it lies on its side. (Walls are .2 thick, so the room is 2.8 x 2.2 each way.)
+  const [ax,az]=prop.half??[prop.r,prop.r],c=Math.abs(Math.cos(now.yaw)),s=Math.abs(Math.sin(now.yaw))
+  const lying=now.fall?(standing[prop.kind]??0):0
+  const roomX=Math.min(house.w-.2,c*ax+s*az+lying+.03),roomZ=Math.min(house.d-.2,s*ax+c*az+lying+.03)
+  const clampX=v=>Math.max(hx-house.w+.2+roomX,Math.min(hx+house.w-.2-roomX,v))
+  const clampZ=v=>Math.max(hz-house.d+.2+roomZ,Math.min(hz+house.d-.2-roomZ,v))
   const fromX=prop.x+now.dx,fromZ=prop.z+now.dz
   let x=clampX(fromX+ux*distance),z=clampZ(fromZ+uz*distance)
   // Shoved into a wall: the rest of the push skids it along the wall.
@@ -32,8 +40,6 @@ export function knockProp(state,open,id,dirX,dirZ,power,time){
    else z=clampZ(z+(Math.abs(uz)>.2?Math.sign(uz):Math.sign(hz-z)||1)*left*.8)
   }
   now.dx=x-prop.x;now.dz=z-prop.z;now.dir=dir
-  now.yaw+=(now.hits%2?1:-1)*(.5+.35*power)
-  if(tips[prop.kind])now.fall=1
  }
  state.set(id,now)
  open.knocked?.add(id)

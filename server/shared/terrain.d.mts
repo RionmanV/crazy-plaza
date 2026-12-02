@@ -1,12 +1,23 @@
 export type Circle = {x:number;z:number;r:number}
-export type Ribbon = {width:number;color:string;points:number[][]}
+export type Ribbon = {width:number;color:string;points:number[][];kind?:string}
 export const halfSize:number
 export const roads:Ribbon[]
 export const river:Ribbon
 export type Bridge={x:number;z:number;width:number;length:number;yaw:number}
 export const bridges:Bridge[]
 export function onBridge(x:number,z:number):boolean
-export const city:Circle
+export const gateway:Circle
+export const jungleEdge:number
+export const cityEdge:number
+export const lakes:(Circle&{label:string})[]
+export const trampolinePark:Circle
+export const stage:{x:number;z:number;w:number;d:number}
+export const carousel:Circle
+export const crossroads:Circle
+export const skatePark:{x:number;z:number;w:number;d:number}
+export const maze:{x:number;z:number;half:number;cell:number}
+export const flowerClock:Circle
+export const waterGarden:{x:number;z:number;w:number;d:number}
 export const forest:Circle
 export const ridge:Circle
 export const marsh:Circle
@@ -17,9 +28,7 @@ export const camp:Circle
 export const windField:Circle&{dx:number;dz:number}
 export const tents:number[][]
 export const windmill:Circle
-export const taxis:number[][]
-export const buildings:({x:number;z:number;w:number;d:number;h:number;color:number})[]
-export const ledges:({x:number;z:number;w:number;d:number;top:number})[]
+export const ledges:({x:number;z:number;w:number;d:number;top:number;kind?:string})[]
 export const boulders:number[][]
 export const bouncePads:(Circle&{velocity:number})[]
 export const springs:Circle[]

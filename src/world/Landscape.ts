@@ -1,28 +1,35 @@
 import * as T from 'three'
-import {box,oval,cylinder,mesh} from '../core/shapes'
-import {halfSize,roads,river,bridges,buildings,ledges,boulders,bouncePads,springs,boostPads,mudPatches,warps,terrainRegions,forest,orchard,taxis,tents,windmill,windField,inCircle,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
+import {box,oval,cylinder,mesh,surface} from '../core/shapes'
+import {halfSize,roads,river,bridges,ledges,boulders,bouncePads,springs,boostPads,mudPatches,warps,terrainRegions,forest,orchard,tents,windmill,windField,inCircle,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
 
 const stone = new T.IcosahedronGeometry(1,0)
 const colors = [0x9fafa4,0xa3aa8b,0xa2b1b7,0xb3a48d]
 export const trailColors = {bounce:'#d77866',spring:'#398d80',boost:'#daaa54',portal:'#8266a9',mud:'#7b694a',wind:'#638b9b'}
 
-function ribbon(parent:T.Object3D,route:Ribbon,height:number,extraWidth=0){
- const positions:number[]=[],indices:number[]=[]
+// A strip along a route. `kind` paints it with a texture whose uv runs in world units
+// (across the strip, and along it by distance); otherwise it is a plain colour.
+function ribbon(parent:T.Object3D,route:Ribbon,height:number,extraWidth=0,kind?:'pavers'|'dirt',from=-1,to=1){
+ const positions:number[]=[],indices:number[]=[],uvs:number[]=[]
+ const [su,sv]=kind==='dirt'?[6,6]:[2.4,2.4]
+ let travelled=0
  for(const [i,[x,z]] of route.points.entries()){
   const a=route.points[Math.max(0,i-1)],b=route.points[Math.min(route.points.length-1,i+1)]
+  if(i)travelled+=Math.hypot(x-route.points[i-1][0],z-route.points[i-1][1])
   const length=Math.hypot(b[0]-a[0],b[1]-a[1])||1
-  const variation=0
-  const radius=route.width/2+extraWidth+variation
-  const sideX=(b[1]-a[1])/length*radius,sideZ=(a[0]-b[0])/length*radius
-  positions.push(x+sideX,height,z+sideZ,x-sideX,height,z-sideZ)
+  const radius=route.width/2+extraWidth
+  const nx=(b[1]-a[1])/length,nz=(a[0]-b[0])/length
+  positions.push(x+nx*radius*to,height,z+nz*radius*to,x+nx*radius*from,height,z+nz*radius*from)
+  uvs.push(radius*to/su,travelled/sv,radius*from/su,travelled/sv)
   if(i){const j=i*2;indices.push(j-2,j-1,j,j-1,j+1,j)}
  }
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setIndex(indices)
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
  geometry.computeVertexNormals()
- const surface=mesh(parent,geometry,new T.Color(route.color).getHex(),0,0,0)
- surface.castShadow=false
- return surface
+ const tint=new T.Color(route.color).lerp(new T.Color(0xffffff),.35).getHex()
+ const surfaceMesh=mesh(parent,geometry,kind?surface(kind,kind==='dirt'?0xffffff:tint):new T.Color(route.color).getHex(),0,0,0)
+ surfaceMesh.castShadow=false
+ return surfaceMesh
 }
 function stain(parent:T.Object3D,place:Circle,color:number,y:number,seed:number){
  const outline=new T.Shape()
@@ -36,44 +43,8 @@ function stain(parent:T.Object3D,place:Circle,color:number,y:number,seed:number)
  const patch=mesh(parent,new T.ShapeGeometry(outline),color,place.x,y,place.z)
  patch.rotation.x=-Math.PI/2;patch.castShadow=false
 }
-function skyBuildings(group:T.Group){
- buildings.forEach(({x,z,w,d,h,color},index)=>{
-  box(group,0xb7b5a6,x,.07,z,w*2+1,.13,d*2+1)
-  box(group,color,x,h/2,z,w*2,h,d*2)
-  box(group,0xd7d9cf,x,h-.14,z,w*2+.32,.3,d*2+.32)
-  box(group,0x52676e,x,h+.075,z,w*2-.56,.18,d*2-.56)
-  // Keep roof silhouettes clean; no house-shaped rooftop block.
-  if(index%3===0){
-   cylinder(group,0x647f7a,x+w*.55,h+.85,z-d*.6,.065,.1,1.65,8)
-   oval(group,0xf5b772,x+w*.55,h+1.69,z-d*.6,.13,.13,.13)
-  }
-  const face=0x657982, lit=0xffdf99
-  for(let y=1.8;y<h-.85;y+=1.39){
-   box(group,face,x,y,z+d+.014,w*1.77,.44,.045)
-   box(group,face,x+w+.014,y,z,.045,.44,d*1.73)
-   for(let j=-2;j<=2;j++){
-    const color=(Math.round(y*3)+j+index)%4===0?lit:0xb9d1cf
-    box(group,color,x+j*w*.32,y,z+d+.043,w*.2,.29,.035)
-    box(group,color,x+w+.043,y,z+j*d*.32,.035,.29,d*.2)
-   }
-  }
-  box(group,0xf5d6a8,x,.89,z+d+.045,1.28,1.78,.095)
-  box(group,0x34646c,x,1.97,z+d+.27,2.7,.16,.63)
-  for(const side of [-1,1])box(group,0x415b61,x+side*(w-.13),h/2,z+d+.1,.2,h,.12)
- })
- for(const [x,z,a] of taxis){
-  const taxi=new T.Group();taxi.position.set(x,0,z);taxi.rotation.y=a;group.add(taxi)
-  box(taxi,0xe6a96b,0,.42,0,1.24,.54,2.31)
-  box(taxi,0x89a9ad,0,.77,-.12,.95,.47,1.29)
-  box(taxi,0xffd77a,0,1.055,-.17,.45,.11,.27)
-  for(const px of [-.57,.57])for(const pz of [-.71,.71]){
-   const wheel=cylinder(taxi,0x354b50,px,.255,pz,.245,.245,.17,10)
-   wheel.rotation.z=Math.PI/2
-  }
- }
-}
 function stoneSteps(group:T.Group){
- for(const [i,p] of ledges.entries()){
+ for(const [i,p] of ledges.filter(l=>!l.kind).entries()){
   box(group,colors[i%colors.length],p.x,p.top/2,p.z,p.w*2,p.top,p.d*2)
   box(group,0xd4c7a4,p.x,p.top-.085,p.z,p.w*2+.05,.17,p.d*2+.04)
   for(const side of [-1,1]){
@@ -146,9 +117,16 @@ export class Landscape {
    const light=new T.Color(region.color).lerp(new T.Color(0xefdbb5),.17)
    stain(staticParts,nest,light.getHex(),-.008+i*.00035,i+.7)
   }
+  // Paved roads: brick paving with a stone edging on both sides. Trails: packed dirt.
   for(const [i,route] of roads.entries()){
-   ribbon(staticParts,{...route,color:'#b99c76'},.002+i*.0003,.24)
-   ribbon(staticParts,route,.008+i*.0003)
+   const y=.004+i*.0002
+   if(route.kind==='trail'){
+    ribbon(staticParts,{...route,color:'#8f7a55'},y-.001,.5)
+    ribbon(staticParts,route,y,0,'dirt')
+    continue
+   }
+   ribbon(staticParts,route,y,0,'pavers')
+   for(const side of [-1,1])ribbon(staticParts,{...route,color:'#cdb995'},y+.012,.12,undefined,side>0?.86:-1,side>0?1:-.86)
   }
   ribbon(staticParts,{...river,color:'#aba77c'},.018,.83)
   ribbon(staticParts,river,.025)
@@ -180,7 +158,6 @@ export class Landscape {
    streak.rotation.y=-Math.atan2(windField.dz,windField.dx);streak.castShadow=false
    this.windStreaks.push(streak)
   }
-  skyBuildings(staticParts)
   stoneSteps(staticParts)
   for(const [i,[x,z]] of trees.entries()){
    // (Orchard fruit hangs on the knockable trees, see World.prop.)
@@ -244,7 +221,7 @@ export class Landscape {
   }
   for(const [i,p] of warps.entries()){
    cylinder(group,0x8c79a9,p.x,.145,p.z,2.15,2.3,.29,24)
-   cylinder(group,i<2?0xccabdb:0x96c5bd,p.x,.296,p.z,1.89,1.89,.038,24)
+   cylinder(group,[0xccabdb,0xccabdb,0x96c5bd,0x96c5bd,0xe2c48a,0xe2c48a][i]??0xccabdb,p.x,.296,p.z,1.89,1.89,.038,24)
    for(const x of [-1.48,1.48]){
     cylinder(group,0xb5a8c2,p.x+x,1.05,p.z,.19,.21,1.64,8)
     oval(group,0xe6d4f3,p.x+x,1.94,p.z,.29,.28,.28)
