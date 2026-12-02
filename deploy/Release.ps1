@@ -71,13 +71,15 @@ if (-not $Yes) {
 }
 
 Step '4/6 GitHub Actions 배포 시작'
-$started = [DateTime]::UtcNow.AddSeconds(-5)
+# Remember the runs that already exist, then wait for a new one. (Comparing times broke when
+# this PC's clock was a few seconds ahead of GitHub's.)
+$listRuns = { & gh run list --workflow deploy.yml --branch main --event workflow_dispatch --limit 10 --json databaseId | ConvertFrom-Json }
+$before = @(& $listRuns | ForEach-Object { $_.databaseId })
 Run gh @('workflow', 'run', 'deploy.yml', '--ref', 'main') '배포 실행 요청 실패 (gh auth status 로 로그인 확인)'
 $runId = $null
-for ($i = 0; $i -lt 20 -and -not $runId; $i++) {
+for ($i = 0; $i -lt 30 -and -not $runId; $i++) {
  Start-Sleep -Seconds 2
- $runs = & gh run list --workflow deploy.yml --branch main --event workflow_dispatch --limit 3 --json databaseId,createdAt | ConvertFrom-Json
- $runId = ($runs | Where-Object { [DateTimeOffset]::Parse($_.createdAt).UtcDateTime -ge $started } | Select-Object -First 1).databaseId
+ $runId = (& $listRuns | Where-Object { $before -notcontains $_.databaseId } | Select-Object -First 1).databaseId
 }
 if (-not $runId) { Fail '시작된 배포를 찾지 못했습니다. GitHub Actions 탭을 확인하세요.' }
 
