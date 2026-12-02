@@ -12,7 +12,9 @@ import {normalizeAppearance} from '../shared/characters.mjs'
 // so the choice can be saved to their account.
 export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
  const players = new Map()
- const cars=carSpawns.map((p,id)=>({...p,id,speed:0,vx:0,vz:0,bumps:0}))
+ // crashes counts hard hits (crash: how hard the last one was) so clients can play the bang.
+ const cars=carSpawns.map((p,id)=>({...p,id,speed:0,vx:0,vz:0,spin:0,crashes:0,crash:0}))
+ const crashed=(car,power)=>{car.crashes++;car.crash=Math.round(power*10)/10}
  const capacity = 32
  let nextId = 0, lastTick = now()
  const open = doors.map(()=>0)
@@ -132,12 +134,16 @@ export function createPlaza(now = () => performance.now(), {onEquip} = {}) {
    const live=driver&&time-driver.seen<300
    // Fast enough, a vehicle knocks over the trees it runs into instead of stopping.
    const v=velocityOf(car),speed=Math.hypot(v.x,v.z)
+   // It costs a lot of speed: the tree goes down with a crack and the car lurches.
    if(speed>12)for(const [id,,dx,dz] of propsNear(knocked,car.x+v.x*dt,car.z+v.z*dt,specOf(car).l+.4))
-    if(dx*v.x+dz*v.z>0)knockProp(knocked,open,id,v.x,v.z,2,time)
-   driveCar(car,live?driver.gas:0,live?driver.steer:0,dt,open)
+    if(dx*v.x+dz*v.z>0&&knockProp(knocked,open,id,v.x,v.z,2,time)){
+     car.speed*=.5;car.vx*=.5;car.vz*=.5;car.spin=(car.spin||0)+(id%2?.8:-.8);crashed(car,speed*.7)
+    }
+   const impact=driveCar(car,live?driver.gas:0,live?driver.steer:0,dt,open,!driver)
+   if(impact>4)crashed(car,impact)
   }
-  // Bumper cars: touching vehicles bounce apart; the counter lets clients play the boing.
-  for(const [i,j] of bumpVehicles(cars,open)){cars[i].bumps++;cars[j].bumps++}
+  // Vehicles that run into each other crash: shoved apart by mass, skidding and spinning.
+  for(const [i,j,power] of bumpVehicles(cars,open)){crashed(cars[i],power);crashed(cars[j],power)}
   for(const car of cars){
    // A vehicle rolling at speed runs players over; slower it just nudges them aside.
    const v=velocityOf(car),speed=Math.hypot(v.x,v.z)

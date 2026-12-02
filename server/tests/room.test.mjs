@@ -404,26 +404,36 @@ test('two seats: right passenger cannot drive, left driver speeds up, steers and
  assert.equal(state.cars[0].x,x);assert.equal(state.cars[0].z,z)
 })
 
-test('vehicles bounce off each other like bumper cars, by weight; walls stop them',async()=>{
+test('vehicles crash like heavy cars: shoved by weight, skid and spin; walls stop them',async()=>{
  const {driveCar,bumpVehicles,carBlocked,carSpawns,pushFromCars,carOverlap,velocityOf}=await import('../shared/cars.mjs')
- // A car driving into a parked car shoves it forward and bounces back.
+ // A car driving into a parked car: bang, the parked one is shoved forward and skids to a stop,
+ // the moving one loses most of its speed but does not bounce backwards.
  const parked={kind:'car',x:0,z:20,yaw:0},car={kind:'car',x:0,z:10,yaw:0,speed:0}
- let bumped=0
- for(let i=0;i<90;i++){driveCar(car,i<40?1:0,0,.033,[]);driveCar(parked,0,0,.033,[]);bumped+=bumpVehicles([car,parked],[]).length}
- assert.ok(bumped>=1)
- assert.ok(parked.z>21,'parked car is pushed')
- assert.ok(car.z<parked.z-3.9,'cars end up apart')
- // A light bike bounces off a heavy car harder than the car moves.
+ let crash=null
+ for(let i=0;i<90;i++){
+  driveCar(car,i<40?1:0,0,.033,[]);driveCar(parked,0,0,.033,[],true)
+  const hit=bumpVehicles([car,parked],[])
+  if(hit.length&&!crash)crash={power:hit[0][2],car:car.speed,parked:velocityOf(parked).z}
+ }
+ assert.ok(crash&&crash.power>8,'a real crash')
+ assert.ok(crash.car>=0&&crash.car<crash.power*.6,'the driver slows hard but does not bounce back')
+ assert.ok(crash.parked>crash.power*.4,'the parked car takes the hit')
+ assert.ok(parked.z>23,'and skids away')
+ assert.ok(Math.abs(velocityOf(parked).z)<.5,'then stops')
+ // A bike hitting a heavy car nearly stops; the car only gets nudged.
  const bike={kind:'bike',x:0,z:-10,yaw:0,speed:10},truck={kind:'car',x:0,z:-8,yaw:Math.PI/2,speed:0}
  bumpVehicles([bike,truck],[])
  const vb=velocityOf(bike),vt=velocityOf(truck)
- assert.ok(vb.z<0,'bike bounces back')
- assert.ok(Math.hypot(vt.x,vt.z)<Math.abs(vb.z)+10)
- assert.ok(Math.hypot(vt.x,vt.z)>0,'parked car gets shoved too')
- // Even a gentle tap gives a little boing.
+ assert.ok(Math.abs(vb.z)<3,'bike loses its speed')
+ assert.ok(vt.z>0&&vt.z<4,'car is nudged')
+ // Hitting the corner spins the other car.
+ const corner={kind:'car',x:1.6,z:2.9,yaw:0,speed:0},ram={kind:'car',x:0,z:0,yaw:0,speed:15}
+ bumpVehicles([ram,corner],[])
+ assert.notEqual(corner.spin??0,0)
+ // A gentle touch just nudges, without a crash.
  const tapper={kind:'car',x:0,z:0,yaw:0,speed:1},b={kind:'car',x:0,z:3.9,yaw:0,speed:0}
- assert.equal(bumpVehicles([tapper,b],[]).length,1)
- assert.ok(velocityOf(b).z>=1.5)
+ assert.equal(bumpVehicles([tapper,b],[]).length,0)
+ assert.ok(velocityOf(b).z>0)
  // The fountain blocks a car.
  const toFountain={kind:'car',x:0,z:-12,yaw:0,speed:0}
  for(let i=0;i<120;i++)driveCar(toFountain,1,0,.033,[])

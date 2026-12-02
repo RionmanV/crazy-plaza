@@ -4,12 +4,12 @@ import {buildAvatar} from '../character/AvatarModel'
 import {normalizeAppearance} from '../../server/shared/characters.mjs'
 import type {PlayerSnapshot} from '../net/Network'
 type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
- turn:number;bumps:number;wobble:number;lean:number}
-type CarState={id:number;x:number;z:number;yaw:number;bumps?:number}
+ turn:number;crashes:number;jolt:number;joltSide:number;lean:number}
+type CarState={id:number;x:number;z:number;yaw:number;crashes?:number;crash?:number}
 export class Cars{
  private models:Model[]=[]
- // onBump: a vehicle bounced off another (for the boing sound).
- constructor(scene:T.Scene,private onBump:(x:number,z:number)=>void=()=>{}){
+ // onCrash: a vehicle hit something hard (power ~ closing speed; own: the one we drive).
+ constructor(scene:T.Scene,private onCrash:(x:number,z:number,power:number,own:boolean)=>void=()=>{}){
   for(const [i,p] of carSpawns.entries()){
    if(p.kind==='bike'){this.models.push(this.bike(scene,p));continue}
    const root=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[]
@@ -18,7 +18,7 @@ export class Cars{
    const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
    const leather=new T.MeshStandardMaterial({color:0x724b35,roughness:.9})
    const glass=new T.MeshStandardMaterial({color:0xb8e1e9,transparent:true,opacity:.15,depthWrite:false,roughness:.1,side:T.DoubleSide})
-   // body: everything that squashes on a bump; the root only moves and turns.
+   // body: everything that jolts on a crash; the root only moves and turns.
    const body=new T.Group();root.add(body)
    const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,parent:T.Object3D=body)=>{
     const mesh=new T.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=material!==glass;mesh.receiveShadow=true;parent.add(mesh);return mesh
@@ -73,7 +73,7 @@ export class Cars{
    }
    for(let j=-3;j<=3;j++)box(.04,.18,.025,j*.1,.7,1.85,trim)
    box(.5,.13,.025,0,.62,-1.995,chrome)
-   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);this.models.push({kind:'car',root,body,wheels,wheelRadius:.43,front,riders,looks:['',''],steering,turn:0,bumps:-1,wobble:0,lean:0})
+   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);this.models.push({kind:'car',root,body,wheels,wheelRadius:.43,front,riders,looks:['',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0})
   }
  }
  // A one-seat motorbike: two wheels, a fuel tank, a saddle and handlebars on the turning fork.
@@ -113,7 +113,7 @@ export class Cars{
   // Rider sits on the saddle, leaning towards the bars.
   const rider=new T.Group();rider.position.set(0,.74,-.32);rider.rotation.x=.18;rider.scale.setScalar(.61);body.add(rider)
   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
-  return {kind:'bike',root,body,wheels,wheelRadius:.38,front,riders:[rider],looks:[''],steering:new T.Object3D(),turn:0,bumps:-1,wobble:0,lean:0}
+  return {kind:'bike',root,body,wheels,wheelRadius:.38,front,riders:[rider],looks:[''],steering:new T.Object3D(),turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
  }
  update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[]){
   for(const c of cars){
@@ -133,20 +133,27 @@ export class Cars{
    else model.turn=T.MathUtils.damp(model.turn,0,3,dt)
    for(const pivot of model.front)pivot.rotation.y=T.MathUtils.damp(pivot.rotation.y,model.turn,12,dt)
    model.steering.rotation.z=-model.front[0].rotation.y*2
-   // Bumper-car boing: the body squashes and wobbles back for a moment.
-   if(c.bumps!==undefined&&c.bumps!==model.bumps){
+   // Crash: the body lurches (nose dips, rocks sideways) and settles back quickly.
+   if(c.crashes!==undefined&&c.crashes!==model.crashes){
     // The first count we see is only remembered, so joining late does not boing.
-    if(model.bumps>=0){model.wobble=1;this.onBump(c.x,c.z)}
-    model.bumps=c.bumps
+    // The first count we see is only remembered, so joining late makes no noise.
+    if(model.crashes>=0){
+     const power=c.crash??10
+     model.jolt=Math.min(1,.25+power/20);model.joltSide=model.crashes%2?1:-1
+     this.onCrash(c.x,c.z,power,own)
+    }
+    model.crashes=c.crashes
    }
-   model.wobble=Math.max(0,model.wobble-dt*2.2)
-   const squash=Math.sin(model.wobble*Math.PI*5)*model.wobble*.16
-   model.body.scale.set(1+squash,1-squash,1+squash*.5)
+   model.jolt=Math.max(0,model.jolt-dt*3.2)
+   const shake=Math.sin(model.jolt*Math.PI*3)*model.jolt
+   model.body.rotation.x=shake*.09
+   model.body.position.y=Math.abs(shake)*.06
    // A bike leans into its turns.
-   if(model.kind==='bike'){
+   if(model.kind!=='bike')model.body.rotation.z=shake*.05*model.joltSide
+   else{
     const speed=Math.abs(distance)/Math.max(dt,.001)
     model.lean=T.MathUtils.damp(model.lean,T.MathUtils.clamp(-model.turn*speed*.09,-.5,.5),8,dt)
-    model.body.rotation.z=model.lean
+    model.body.rotation.z=model.lean+shake*.1*model.joltSide
    }
    for(let seat=0;seat<model.riders.length;seat++){
     const occupant=players.find(p=>p.car===c.id&&p.seat===seat&&p.hp>0),rider=model.riders[seat]

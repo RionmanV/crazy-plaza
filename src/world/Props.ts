@@ -17,8 +17,9 @@ export class Props{
  private ranges:Range[][]=props.map(()=>[])
  private live=new Map<number,Live>()
  // build(id, parent): draws prop `id` standing, in world coordinates.
- // onKnock(id): a prop just got knocked (for a sound).
- constructor(private scene:T.Scene,private build:(id:number,parent:T.Object3D)=>void,private onKnock:(id:number)=>void=()=>{}){
+ // onKnock(id): a prop just got knocked; onLand(id): it hit the ground after tipping over (sounds).
+ constructor(private scene:T.Scene,private build:(id:number,parent:T.Object3D)=>void,private onKnock:(id:number)=>void=()=>{},
+  private onLand:(id:number)=>void=()=>{}){
   const buckets=new Map<string,{material:T.Material;casts:boolean;parts:{id:number;geometry:T.BufferGeometry}[]}>()
   for(const [id,prop] of props.entries()){
    const group=new T.Group();build(id,group);group.updateMatrixWorld(true)
@@ -73,15 +74,15 @@ export class Props{
     live={outer,x:0,z:0,yaw:0,tilt:0,tiltSpeed:0};this.live.set(id,live)
     this.show(id,false);this.onKnock(id)
    }
-   // Slide and spin towards where the server says it ended up.
-   live.x=T.MathUtils.damp(live.x,dx,7,dt);live.z=T.MathUtils.damp(live.z,dz,7,dt)
-   live.yaw=T.MathUtils.damp(live.yaw,yaw,6,dt)
+   // Slide and spin towards where the server says it ended up: a fast shove that drags to a stop.
+   live.x=T.MathUtils.damp(live.x,dx,9,dt);live.z=T.MathUtils.damp(live.z,dz,9,dt)
+   live.yaw=T.MathUtils.damp(live.yaw,yaw,8,dt)
    // Tipping over speeds up like a real fall, then thuds with a little bounce.
    const target=fall?Math.PI/2*(prop.kind==='tree'?.96:1):0
    if(live.tilt<target){
     live.tiltSpeed+=dt*(prop.kind==='tree'?4.5:16)
     live.tilt=Math.min(target,live.tilt+live.tiltSpeed*dt)
-    if(live.tilt>=target&&live.tiltSpeed>1){live.tiltSpeed=-live.tiltSpeed*.22;live.tilt=target-.001}
+    if(live.tilt>=target&&live.tiltSpeed>1){live.tiltSpeed=-live.tiltSpeed*.22;live.tilt=target-.001;this.onLand(id)}
    }else if(live.tiltSpeed<0){live.tilt+=live.tiltSpeed*dt;live.tiltSpeed+=dt*6;if(live.tiltSpeed>=0)live.tiltSpeed=0}
    axis.set(Math.cos(dir),0,-Math.sin(dir))
    tilt.setFromAxisAngle(axis,live.tilt);spin.setFromAxisAngle(up,live.yaw)

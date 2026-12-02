@@ -98,6 +98,31 @@ export class ImpactAudio {
   this.tone('triangle',60,28,.9,.2*v,300,.08)
   this.burst('lowpass',260,.55,.35*v,.04)
  }
+ // "쾅": a car crash. power is the closing speed (about 3 gentle .. 25 head-on at full speed),
+ // near 1 close by .. 0 far away. A deep body thump, crunching metal, glass for hard hits,
+ // then the "스윽" of tyres skidding.
+ crash(power:number,near=1){
+  const v=Math.max(.12,Math.min(1,near))*Math.min(1,.35+power/22)
+  this.tone('sine',120,38,.42,.5*v,500)
+  this.burst('lowpass',700,.28,.45*v)
+  this.tone('square',420,150,.16,.08*v,2200,.01)
+  this.burst('bandpass',2400,.12,.2*v,.02)
+  if(power>12){this.burst('highpass',5200,.16,.16*v,.05);this.burst('highpass',6800,.1,.1*v,.12)}
+  this.whoosh(700,220,.5,.07*v,.12)
+ }
+ // "뻑/퍽": wood taking a heavy hit. tree: a sharp crack before the knock.
+ thud(tree=false,near=1){
+  const v=Math.max(.15,Math.min(1,near))
+  if(tree)this.burst('highpass',2600,.09,.32*v)
+  this.tone('triangle',230,62,.16,.3*v,1100)
+  this.burst('bandpass',850,.1,.3*v,.005)
+ }
+ // A fallen tree or tipped-over furniture hitting the ground.
+ land(heavy=false,near=1){
+  const v=Math.max(.15,Math.min(1,near))
+  this.tone('sine',heavy?80:140,heavy?34:60,heavy?.4:.18,(heavy?.42:.2)*v,400)
+  this.burst('lowpass',heavy?380:700,heavy?.35:.14,(heavy?.3:.15)*v)
+ }
  roll(){this.whoosh(1400,350,.3,.16)}
  hop(){this.tone('sine',260,520,.12,.05,1400)}
  boing(){

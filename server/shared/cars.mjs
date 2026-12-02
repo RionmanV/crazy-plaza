@@ -12,9 +12,10 @@ export const carSpawns=[
  {kind:'bike',x:-3,z:-16,yaw:Math.PI}
 ]
 export const specOf=car=>vehicles[car.kind]??vehicles.car
-// Bumper-car bounce: how much speed survives a bump, the least bounce even a gentle tap
-// gets, and how fast the sideways shove fades.
-const bounciness=.9,minBounce=6,slideFade=2.2
+// Crashes are heavy, not bouncy: little of the closing speed comes back (bounciness),
+// the rest is shared by mass, so the hit vehicle gets shoved and skids to a stop
+// (slideFriction, in units/s²). Off-centre hits spin it (spinKick), and the spin dies out.
+const bounciness=.12,slideFriction=7,spinKick=.55,spinFade=3.5
 const circles=(spec,x,z,yaw)=>spec.offsets.map(o=>({x:x+Math.sin(yaw)*o,z:z+Math.cos(yaw)*o}))
 // Walls and scenery only; other vehicles are handled by bumpVehicles.
 export function carBlocked(car,x=car.x,z=car.z,yaw=car.yaw,open){
@@ -47,21 +48,24 @@ export function seatNear(player,car){
 export const velocityOf=car=>({x:Math.sin(car.yaw)*(car.speed||0)+(car.vx||0),z:Math.cos(car.yaw)*(car.speed||0)+(car.vz||0)})
 // One step of driving. gas: +1 W (accelerate / brake when reversing), -1 S (brake, then reverse).
 // steer: +1 D turns right, -1 A turns left. Steering needs the vehicle to roll, and reverses when backing up.
+// parked: nobody at the wheel, so the handbrake is on and a shove skids to a stop quickly.
 // Returns how hard it hit a wall (its speed before the hit), or 0.
-export function driveCar(car,gas,steer,dt,open){
+export function driveCar(car,gas,steer,dt,open,parked=false){
  const spec=specOf(car)
  let speed=car.speed||0,vx=car.vx||0,vz=car.vz||0
  if(gas>0)speed=speed<0?Math.min(0,speed+spec.brake*dt):Math.min(spec.top,speed+spec.accel*gas*(1-.45*speed/spec.top)*dt)
  else if(gas<0)speed=speed>0?Math.max(0,speed-spec.brake*dt):Math.max(-spec.reverse,speed+spec.accel*.7*gas*dt)
- else speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-spec.coast*dt)
- const fade=Math.exp(-slideFade*dt);vx*=fade;vz*=fade
- if(Math.hypot(vx,vz)<.05)vx=vz=0
+ else speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-(parked?slideFriction*1.6:spec.coast)*dt)
+ const slide=Math.hypot(vx,vz)
+ if(slide>0){const keep=Math.max(0,slide-slideFriction*dt)/slide*Math.exp(-.8*dt);vx*=keep;vz*=keep}
+ let spin=(car.spin||0)*Math.exp(-spinFade*dt)
+ if(Math.abs(spin)<.03)spin=0
  // Already overlapping something (spawned or bumped into it): move freely until clear.
  const stuck=carBlocked(car,car.x,car.z,car.yaw,open)
  const blocked=(x,z,yaw)=>!stuck&&carBlocked(car,x,z,yaw,open)
  const grip=Math.min(1,Math.abs(speed)/4)*Math.sign(speed),rate=spec.turn*(1-.3*Math.abs(speed)/spec.top)
- const yaw=car.yaw-steer*rate*grip*dt
- if(!blocked(car.x,car.z,yaw))car.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw))
+ const yaw=car.yaw-steer*rate*grip*dt+spin*dt
+ if(!blocked(car.x,car.z,yaw))car.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));else spin=0
  const mx=(Math.sin(car.yaw)*speed+vx)*dt,mz=(Math.cos(car.yaw)*speed+vz)*dt
  const steps=Math.max(1,Math.ceil(Math.hypot(mx,mz)/.25))
  let impact=0
@@ -69,13 +73,13 @@ export function driveCar(car,gas,steer,dt,open){
   const dx=mx/steps,dz=mz/steps
   if(!blocked(car.x+dx,car.z+dz,car.yaw)){car.x+=dx;car.z+=dz;continue}
   impact=Math.max(Math.abs(speed),Math.hypot(vx,vz))
-  // Scrape along a wall at a glancing angle, bounce back off a head-on hit.
-  if(!blocked(car.x+dx,car.z,car.yaw)&&Math.abs(dx)>Math.abs(dz)*.5){car.x+=dx;speed*=.75;vz*=-.4}
-  else if(!blocked(car.x,car.z+dz,car.yaw)&&Math.abs(dz)>Math.abs(dx)*.5){car.z+=dz;speed*=.75;vx*=-.4}
-  else{speed=-speed*.25;vx*=-.4;vz*=-.4}
+  // Scrape along a wall at a glancing angle; a head-on hit stops it dead (a small kick back).
+  if(!blocked(car.x+dx,car.z,car.yaw)&&Math.abs(dx)>Math.abs(dz)*.5){car.x+=dx;speed*=.8;vz=0;impact*=.4}
+  else if(!blocked(car.x,car.z+dz,car.yaw)&&Math.abs(dz)>Math.abs(dx)*.5){car.z+=dz;speed*=.8;vx=0;impact*=.4}
+  else{speed=-speed*.08;vx*=-.1;vz*=-.1;spin=0}
   break
  }
- Object.assign(car,{speed,vx,vz})
+ Object.assign(car,{speed,vx,vz,spin})
  return impact
 }
 // Vehicles that touch bounce off each other like bumper cars, parked ones too.
@@ -87,10 +91,10 @@ export function bumpVehicles(cars,open){
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
   const a=cars[i],b=cars[j],sa=specOf(a),sb=specOf(b)
   if(Math.hypot(a.x-b.x,a.z-b.z)>sa.l+sb.l+sa.radius+sb.radius)continue
-  let depth=0,nx=0,nz=0
+  let depth=0,nx=0,nz=0,cx=0,cz=0
   for(const p of circles(sa,a.x,a.z,a.yaw))for(const q of circles(sb,b.x,b.z,b.yaw)){
    const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz),overlap=sa.radius+sb.radius-d
-   if(overlap>depth){depth=overlap;nx=d>.001?dx/d:1;nz=d>.001?dz/d:0}
+   if(overlap>depth){depth=overlap;nx=d>.001?dx/d:1;nz=d>.001?dz/d:0;cx=(p.x+q.x)/2;cz=(p.z+q.z)/2}
   }
   if(depth<=0)continue
   // Separate them, the lighter one moving more (a wall behind one makes the other move instead).
@@ -99,14 +103,21 @@ export function bumpVehicles(cars,open){
   if(carBlocked(a,a.x+nx*moveA,a.z+nz*moveA,a.yaw,open)){moveB+=moveA;moveA=0}
   else if(carBlocked(b,b.x-nx*moveB,b.z-nz*moveB,b.yaw,open)){moveA+=moveB;moveB=0}
   a.x+=nx*moveA;a.z+=nz*moveA;b.x-=nx*moveB;b.z-=nz*moveB
-  // Bounce: closing speed along the contact normal comes back out, at least minBounce.
+  // Crash: the closing speed along the contact normal is shared out by mass.
   const va=velocityOf(a),vb=velocityOf(b),closing=(va.x-vb.x)*nx+(va.z-vb.z)*nz
-  if(closing>-.3)continue
-  const impulse=Math.max(-(1+bounciness)*closing,minBounce)/(ia+ib)
+  if(closing>=0)continue
+  const impulse=-(1+bounciness)*closing/(ia+ib)
   push(a,nx*impulse*ia,nz*impulse*ia);push(b,-nx*impulse*ib,-nz*impulse*ib)
-  bumps.push([i,j,-closing])
+  twist(a,cx,cz,nx*impulse,nz*impulse);twist(b,cx,cz,-nx*impulse,-nz*impulse)
+  if(closing<-1.5)bumps.push([i,j,-closing])
  }
  return bumps
+}
+// An off-centre hit (force fx,fz at cx,cz) spins the vehicle around.
+function twist(car,cx,cz,fx,fz){
+ const spec=specOf(car),rx=cx-car.x,rz=cz-car.z
+ const inertia=spec.mass*(spec.l*spec.l+spec.w*spec.w)/3
+ car.spin=(car.spin||0)+(rz*fx-rx*fz)/inertia*spinKick
 }
 // A change of velocity: the part along the heading becomes rolling speed, the rest a sideways slide.
 function push(car,dx,dz){

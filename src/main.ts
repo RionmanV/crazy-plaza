@@ -39,10 +39,12 @@ sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.mapSize.set(1024,1024)
 sun.shadow.normalBias=.041
 scene.add(sun,sun.target)
-const cars=new Cars(scene,(x,z)=>{const p=player.root.position;if(Math.hypot(x-p.x,z-p.z)<26){audio.boing();if(Math.hypot(x-p.x,z-p.z)<4)shake=Math.max(shake,.2)}})
+const cars=new Cars(scene,(x,z,power,own)=>{const p=player.root.position,d=Math.hypot(x-p.x,z-p.z);if(d>30)return;audio.crash(power,own?1:1-d/30);if(own)hitstop=Math.max(hitstop,Math.min(.12,power/150));shake=Math.max(shake,own?Math.min(.75,.15+power/30):d<6?.2:0)})
 const world=new World(scene),player=new Player(),camera=new Camera()
-// A knocked tree or piece of furniture nearby makes a thud.
-world.setupProps(id=>{const p=player.root.position,prop=props[id];if(Math.hypot(prop.x-p.x,prop.z-p.z)<24)audio.play(true)})
+// A knocked tree or piece of furniture nearby goes "뻑", and thumps when it lands.
+const nearProp=(id:number)=>{const p=player.root.position,prop=props[id];return 1-Math.hypot(prop.x-p.x,prop.z-p.z)/26}
+world.setupProps(id=>{const near=nearProp(id);if(near>0)audio.thud(props[id].kind==='tree',near)},
+ id=>{const near=nearProp(id);if(near>0){audio.land(props[id].kind==='tree',near);if(props[id].kind==='tree'&&near>.75)shake=Math.max(shake,.18)}})
 canvas.addEventListener('wheel',e=>{e.preventDefault();camera.zoomBy(e.deltaY)},{passive:false})
 const map=new MapView(),network=new PlazaNetwork()
 const audio=new ImpactAudio()
@@ -97,7 +99,7 @@ function removeRemote(id:string,remote:Remote){
 // where the server put us and where we were when that command was sent.
 const history=new Map<number,{x:number;z:number;yaw:number;speed:number;vx:number;vz:number}>()
 // The car we drive, predicted like our own position: where it is, its heading and speed.
-const drive={id:-1,kind:'car',x:0,z:0,yaw:0,speed:0,vx:0,vz:0}
+const drive={id:-1,kind:'car',x:0,z:0,yaw:0,speed:0,vx:0,vz:0,spin:0}
 let vy=0 // our own vertical speed; height is player.root.position.y
 network.onSend=sequence=>{
  history.set(sequence,{x:player.root.position.x,z:player.root.position.z,yaw:drive.yaw,speed:drive.speed,vx:drive.vx,vz:drive.vz})
@@ -129,7 +131,8 @@ function reconcile(self:PlayerSnapshot){
 }
 
 let playing=false,onlineId='',lastHit=0,lastLanded=0,lastHp=maxHealth,lastWarp=0
-let cooldown=0,dodgeLeft=0,shake=0,queuedAttack=0
+// hitstop: a split second where our own swing freezes on impact, so a hit lands with a "퍽".
+let cooldown=0,dodgeLeft=0,shake=0,queuedAttack=0,hitstop=0
 const dodgeDirection=new T.Vector3()
 const sunOffset=new T.Vector3(-12,24,9)
 mountLobby((active,appearance)=>{
@@ -253,7 +256,7 @@ renderer.setAnimationLoop((now:number)=>{
    const speed=dodgeLeft>0?dodgeSpeed:running?runSpeed:walkSpeed
    const seat=self?.seat??-1,inCar=(self?.car??-1)>=0
    if(inCar&&seat===0){
-    if(drive.id!==self!.car){const car=network.cars.find(c=>c.id===self!.car);drive.id=self!.car!;Object.assign(drive,{kind:car?.kind??'car',x:car?.x??pos.x,z:car?.z??pos.z,yaw:car?.yaw??0,speed:car?.speed??0,vx:car?.vx??0,vz:car?.vz??0})}
+    if(drive.id!==self!.car){const car=network.cars.find(c=>c.id===self!.car);drive.id=self!.car!;Object.assign(drive,{kind:car?.kind??'car',x:car?.x??pos.x,z:car?.z??pos.z,yaw:car?.yaw??0,speed:car?.speed??0,vx:car?.vx??0,vz:car?.vz??0,spin:car?.spin??0})}
     driveCar(drive,gas,steer,dt,network.doors)
     // Bounce off the others where we last saw them; the server moves them.
     bumpVehicles([drive,...network.cars.filter(c=>c.id!==drive.id).map(c=>({...c}))],network.doors)
@@ -296,6 +299,7 @@ renderer.setAnimationLoop((now:number)=>{
    if(self.landed!==lastLanded){
     lastLanded=self.landed
     shake=Math.max(shake,weapon==='hammer'?.42:.23);if(weapon==='hammer')audio.squeak();else audio.play(true)
+    hitstop=Math.max(hitstop,weapon==='hammer'?.11:.07)
    }
    if(self.hp>lastHp&&lastHp===0){cooldown=self.cooldown;dodgeLeft=0;attackState.attackReady=0;attackState.combo=0}
    lastHp=self.hp
@@ -318,7 +322,8 @@ renderer.setAnimationLoop((now:number)=>{
   remote.label.style.left=((projected.x+1)*innerWidth/2)+'px'
   remote.label.style.top=((1-projected.y)*innerHeight/2)+'px'
  }
- player.animate(dt,Math.hypot(pos.x-oldX,pos.z-oldZ)>.004,running,self?.hp===0)
+ hitstop=Math.max(0,hitstop-dt)
+ player.animate(hitstop>0?dt*.06:dt,Math.hypot(pos.x-oldX,pos.z-oldZ)>.004,running,self?.hp===0)
  cars.update(network.cars,dt,drive.id,pos,drive.yaw,network.players)
  player.root.visible=(self?.car??-1)<0
  for(const snapshot of others){const remote=remotes.get(snapshot.id);if(remote)remote.avatar.root.visible=(snapshot.car??-1)<0}

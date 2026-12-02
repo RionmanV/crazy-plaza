@@ -48,7 +48,7 @@ export class World {
   scene.add(merge(s))
  }
  // Knockable trees and furniture: built separately so each one can move.
- setupProps(onKnock:(id:number)=>void){this.props=new Props(this.scene,(id,parent)=>this.prop(id,parent),onKnock)}
+ setupProps(onKnock:(id:number)=>void,onLand:(id:number)=>void){this.props=new Props(this.scene,(id,parent)=>this.prop(id,parent),onKnock,onLand)}
  setProps(states:readonly PropSnapshot[],dt:number,now:number){this.props?.update(states,dt,now)}
  // One knockable prop standing in place (world coordinates).
  private prop(id:number,p:T.Object3D){

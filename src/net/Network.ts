@@ -1,7 +1,7 @@
 import type {WeaponName,Stars} from '../../server/shared/weapons.mjs'
 import type {Appearance} from '../../server/shared/characters.mjs'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
-export type CarSnapshot={id:number;kind?:string;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;bumps?:number}
+export type CarSnapshot={id:number;kind?:string;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;crashes?:number;crash?:number}
 export interface PlayerCommand {
  x:number; z:number; yaw:number; run:boolean; dodge:boolean; attack:boolean; jump:boolean; interact:boolean
  weapon:WeaponName; sequence:number
