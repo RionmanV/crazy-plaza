@@ -5,17 +5,26 @@ import {clearAt,houseAt,circleBlocked,playerRadius} from './world.mjs'
 // mass decides who flies further when two vehicles bump: a bike (1) bounces off a car (3),
 // and the heavy Retona (7) shoves a car aside while barely moving itself.
 // seatsAt: [side, along] of each seat in the vehicle's own frame (side + = left); seat 0 drives.
+// Number rows from front to back, then left (+x) to right within the row.
+export const seatLayout=(...rows)=>rows.flatMap(row=>[...row].sort((a,b)=>b[0]-a[0]))
+export const seatLabel=seat=>['운전석','조수석','운전석 뒤','조수석 뒤'][seat]??(seat+1)+'번 좌석'
+export const hasHorn=car=>car.kind!=='bike'
 export const vehicles={
  car:{w:1.12,l:1.98,radius:1.1,offsets:[-.88,0,.88],seats:2,mass:3,top:22,reverse:8,accel:17,brake:30,coast:4.5,turn:2.4,
-  seatsAt:[[.53,-.05],[-.53,-.05]]},
+  seatsAt:seatLayout([[.53,-.05],[-.53,-.05]])},
  bike:{w:.42,l:1.05,radius:.5,offsets:[-.55,.55],seats:1,mass:1,top:27,reverse:5,accel:24,brake:34,coast:5,turn:3.3,
   seatsAt:[[0,-.42]]},
  retona:{w:1.34,l:2.32,radius:1.3,offsets:[-1.05,0,1.05],seats:4,mass:7,top:21,reverse:7,accel:15,brake:27,coast:4,turn:2.1,
-  seatsAt:[[.6,.25],[-.6,.25],[.6,-.95],[-.6,-.95]]}
+  seatsAt:seatLayout([[.6,.25],[-.6,.25]],[[.6,-.95],[-.6,-.95]])}
 }
 export const carSpawns=[
  {kind:'car',x:14,z:-3,yaw:Math.PI/2},{kind:'car',x:-14,z:-3,yaw:-Math.PI/2},{kind:'car',x:3,z:-16,yaw:Math.PI},
- {kind:'bike',x:-3,z:-16,yaw:Math.PI},{kind:'retona',x:0,z:-23,yaw:Math.PI/2}
+ {kind:'bike',x:-3,z:-16,yaw:Math.PI},{kind:'retona',x:0,z:-23,yaw:Math.PI/2},
+ // Parked in the city, in the outside lane beside the kerb.
+ {kind:'car',x:240.6,z:-80,yaw:0},{kind:'car',x:231.4,z:80,yaw:Math.PI},{kind:'car',x:300.6,z:-160,yaw:0},
+ {kind:'bike',x:180.6,z:-12,yaw:0},{kind:'retona',x:320,z:-35.4,yaw:Math.PI/2},
+ // A Retona waiting at the jungle temple.
+ {kind:'retona',x:-257,z:68,yaw:Math.PI/2}
 ]
 export const specOf=car=>vehicles[car.kind]??vehicles.car
 // Crashes are heavy, not bouncy: little of the closing speed comes back (bounciness),

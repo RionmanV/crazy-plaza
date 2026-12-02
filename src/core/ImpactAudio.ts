@@ -3,11 +3,31 @@
 export class ImpactAudio {
  private context?:AudioContext
  private noise?:AudioBuffer
+ private hornVoice?:{sources:OscillatorNode[];gain:GainNode}
  unlock(){
   try {
    if(!this.context)this.context=new AudioContext()
    if(this.context.state==='suspended')void this.context.resume().catch(()=>{})
   }catch{ /* Audio is optional on unsupported browsers. */ }
+ }
+ horn(loudness:number){
+  const ctx=this.ctx;if(!ctx)return
+  if(loudness<=.001){
+   if(!this.hornVoice)return
+   const {sources,gain}=this.hornVoice;this.hornVoice=undefined
+   gain.gain.setTargetAtTime(0,ctx.currentTime,.018)
+   for(const source of sources){source.onended=()=>source.disconnect();source.stop(ctx.currentTime+.09)}
+   sources[0].addEventListener('ended',()=>gain.disconnect(),{once:true})
+   return
+  }
+  if(!this.hornVoice){
+   const gain=ctx.createGain(),filter=ctx.createBiquadFilter()
+   gain.gain.value=0;filter.frequency.value=1150;gain.connect(filter).connect(ctx.destination)
+   const sources=[367,489].map(frequency=>{const source=ctx.createOscillator();source.type='triangle';source.frequency.value=frequency;source.connect(gain);source.start();return source})
+   sources[0].addEventListener('ended',()=>filter.disconnect(),{once:true})
+   this.hornVoice={sources,gain}
+  }
+  this.hornVoice.gain.gain.setTargetAtTime(loudness*.12,ctx.currentTime,.025)
  }
  private get ctx(){const c=this.context;return c&&c.state==='running'?c:undefined}
  private tone(type:OscillatorType,from:number,to:number,decay:number,peak:number,cutoff:number,delay=0){
@@ -24,6 +44,10 @@ export class ImpactAudio {
   tone.connect(filter).connect(volume).connect(ctx.destination)
   tone.onended=()=>{tone.disconnect();filter.disconnect();volume.disconnect()}
   tone.start(start);tone.stop(start+decay+.01)
+ }
+ jetIgnition(boost=false){
+  this.whoosh(boost?2600:1600,boost?490:570,boost?.6:.24,boost?.21:.08)
+  this.tone('triangle',boost?240:145,boost?92:78,boost?.48:.19,boost?.10:.045,1100)
  }
  // 0.6 s of white noise, made once and shared by every noisy sound.
  private noiseFor(ctx:AudioContext){

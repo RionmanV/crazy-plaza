@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {cylinder,oval,material} from '../core/shapes'
 import {characters, normalizeAppearance, type Appearance} from '../../server/shared/characters.mjs'
-import {buildAvatar, coatMaterial} from './AvatarModel'
+import {normalizeApparel,type Apparel} from '../../server/shared/apparel.mjs'
+import {createWearMounts,setWearMeshes} from './ApparelModel'
+import {buildAvatar,coatMaterial} from './AvatarModel'
 import {Combat} from '../weapons/Combat'
 import {dodgeTime,jumpTime,duckScale} from '../../server/shared/world.mjs'
 import {type WeaponName} from '../../server/shared/weapons.mjs'
@@ -39,6 +41,13 @@ const carryQ=katanaQ(katanaCarry,new T.Quaternion())
 export class Player {
  readonly root=new T.Group()
  readonly body=new T.Group()
+ readonly wear=createWearMounts()
+ private clothing:Apparel=normalizeApparel(null)
+ private ironFlight=false
+ private ironBoost=0
+ private flightPose=0
+ private flightPitch=0
+ private jetTime=0
  readonly combat=new Combat()
  private roller=new T.Group()
  private phase=0
@@ -50,6 +59,13 @@ export class Player {
  private hammerHead=new T.Group()
  private katana=new T.Group()
  private katanaGrip!:T.Mesh
+ private readonly bamboo=new T.Group()
+ private readonly blades=new T.Group()
+ private readonly paintRoller=new T.Group()
+ private readonly rollerDrum=new T.Group()
+ private rolling=false
+ private seated=false
+ private tossLeft=0
  private weapon:WeaponName='fist'
  private hitTimer=0
  private rollTimer=0
@@ -68,6 +84,24 @@ export class Player {
  private readonly impact=new T.Group()
  private readonly dust=new T.Group()
  constructor(appearance?:Appearance) {
+  this.root.add(this.bamboo,this.paintRoller)
+  this.bamboo.visible=false;this.bamboo.position.y=1.9
+  cylinder(this.bamboo,0x94bd54,0,0,0,.055,.075,.46,10)
+  this.blades.position.y=.23;this.bamboo.add(this.blades)
+  oval(this.blades,0xcddd72,0,0,0,.63,.055,.105)
+  oval(this.blades,0x9ebf55,0,0,0,.10,.045,.52)
+  this.paintRoller.visible=false
+  const handle=oval(this.paintRoller,0x57453b,0,0,-.36,.065,.065,.42)
+  handle.rotation.x=-.26
+  const axle=cylinder(this.paintRoller,0xc9d2d6,0,0,.12,.055,.055,1.68,12)
+  axle.rotation.z=Math.PI/2
+  this.paintRoller.add(this.rollerDrum);this.rollerDrum.position.z=.12
+  const drum=cylinder(this.rollerDrum,0x62d2dc,0,0,0,.23,.23,1.48,24)
+  drum.rotation.z=Math.PI/2
+  for(const x of [-.75,.75]){
+   const cap=cylinder(this.rollerDrum,0x435859,x,0,0,.2,.2,.07,16)
+   cap.rotation.z=Math.PI/2
+  }
   this.root.scale.setScalar(duckScale)
   this.root.add(this.roller,this.trailPivot,this.impact,this.dust)
   this.roller.rotation.order='YXZ'
@@ -116,7 +150,7 @@ export class Player {
   return fist
  }
  // A slim katana: wrapped grip through the wing-tip hand, a round guard, and a long pale blade
- // running on down the wing (-y), bent a touch for the curve, with a bright edge.
+ // running down the wing (-y), with one straight bevel and a pointed tip.
  private buildKatana(base:number){
   const k=this.katana
   this.arm.add(k)
@@ -125,13 +159,17 @@ export class Player {
   for(let i=0;i<3;i++)cylinder(k,0xd9c08a,0,.04+i*.11,0,.06,.06,.025,8)  // grip wraps
   cylinder(k,0xd6a646,0,-.13,0,.15,.15,.04,16)                          // guard (tsuba)
   const blade=new T.Group();blade.position.y=-.15;k.add(blade)
-  const steel=material(0xdfe7ee),edge=material(0xffffff)
-  for(const [y,len,tilt] of [[-.38,.76,0],[-1.07,.64,.07]] as const){
-   const piece=new T.Mesh(new T.BoxGeometry(.075,len,.022),steel);piece.position.set(tilt*1.5,y,0);piece.rotation.z=tilt
-   const shine=new T.Mesh(new T.BoxGeometry(.02,len,.026),edge);shine.position.set(tilt*1.5-.03,y,0);shine.rotation.z=tilt
-   piece.castShadow=true;blade.add(piece,shine)
+  const outline=new T.Shape()
+  outline.moveTo(-.066,0);outline.lineTo(-.06,-1.39);outline.lineTo(.006,-1.63)
+  outline.lineTo(.062,-1.37);outline.lineTo(.067,0);outline.closePath()
+  const steel=new T.Mesh(new T.ExtrudeGeometry(outline,{depth:.021,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.006,bevelThickness:.006}),material(0xaebfce))
+  steel.position.z=-.0105;steel.castShadow=true;blade.add(steel)
+  const bevel=new T.Shape()
+  bevel.moveTo(-.063,0);bevel.lineTo(-.057,-1.39);bevel.lineTo(.006,-1.63);bevel.lineTo(-.023,-1.37);bevel.lineTo(-.026,0);bevel.closePath()
+  for(const side of [-1,1]){
+   const shine=new T.Mesh(new T.ShapeGeometry(bevel),material(0xf4fcff))
+   shine.position.z=side*.017;shine.scale.x=side;shine.rotation.y=side<0?Math.PI:0;blade.add(shine)
   }
-  const tip=new T.Mesh(new T.ConeGeometry(.045,.16,4),steel);tip.position.set(.16,-1.47,0);tip.rotation.z=.07;blade.add(tip)
   const fist=oval(k,base,0,0,0,.16,.15,.16)
   k.visible=false
   return fist
@@ -141,13 +179,23 @@ export class Player {
   if(this.appearance?.animal===next.animal&&this.appearance.color===next.color)return
   this.appearance=next
   this.body.clear();this.face.clear();this.arm.clear();this.otherArm.clear()
-  this.feet=buildAvatar(this.body,this.face,[this.arm,this.otherArm],next)
+  this.feet=buildAvatar(this.body,this.face,[this.arm,this.otherArm],next,this.wear)
+  setWearMeshes(this.wear,this.clothing)
   this.arm.add(this.hammer)
   this.hammerGrip.material=coatMaterial(characters[next.animal].colors[next.color].fur)
   this.arm.add(this.katana)
   this.katanaGrip.material=this.hammerGrip.material
  }
- setWeapon(weapon:WeaponName){this.weapon=weapon;this.hammer.visible=weapon==='hammer';this.katana.visible=weapon==='katana'}
+ setClothing(value:unknown){
+  const next=normalizeApparel(value)
+  if(this.clothing.hat===next.hat&&this.clothing.top===next.top)return
+  this.clothing=next;setWearMeshes(this.wear,next)
+ }
+ setWeapon(weapon:WeaponName){this.weapon=weapon;this.hammer.visible=weapon==='hammer';this.katana.visible=weapon==='katana';this.paintRoller.visible=weapon==='roller'}
+ setFlying(value:boolean,iron=false,boost=0){this.ironFlight=value&&iron;this.ironBoost=this.ironFlight?boost:0;this.bamboo.visible=value&&!iron}
+ setSeated(value:boolean){this.seated=value}
+ tossCoin(){this.tossLeft=.52}
+ setRolling(value:boolean){this.rolling=value}
  strike(side:number){this.combat.strike(this.weapon,side)}
  hit(){this.hitTimer=.28}
  jump(){this.jumpTimer=jumpTime}
@@ -159,8 +207,15 @@ export class Player {
   this.dust.visible=true
  }
  animate(dt:number,moving:boolean,run=false,down=false) {
+  if(this.bamboo.visible)this.blades.rotation.y+=dt*30
+  this.paintRoller.visible=this.weapon==='roller'&&!down
+  this.paintRoller.position.set(this.rolling?0:.42,this.rolling?.24:.89,this.rolling?1.02:.32)
+  this.paintRoller.rotation.z=this.rolling?0:-.72
+  if(this.rolling&&moving)this.rollerDrum.rotation.x+=dt*14
+  this.tossLeft=Math.max(0,this.tossLeft-dt)
   this.phase+=dt*(moving?(run?16:11):3.2)
-  const step=moving?Math.sin(this.phase):0
+  this.flightPose=T.MathUtils.damp(this.flightPose,this.ironFlight&&!down?1:0,10,dt)
+  const step=moving?Math.sin(this.phase)*(1-this.flightPose):0
   this.hitTimer=Math.max(0,this.hitTimer-dt)
   this.rollTimer=Math.max(0,this.rollTimer-dt)
   this.jumpTimer=Math.max(0,this.jumpTimer-dt)
@@ -229,7 +284,18 @@ export class Player {
   else if(this.weapon==='hammer')this.poseHammer(0,0,0,step)
   else if(this.weapon==='katana')this.poseKatana(katana?s:undefined,stab,step)
   else this.poseFists(s.side,s.charge,s.swing,step,tuck)
+  if(this.seated&&!down){
+   this.body.position.y=-centre-.19
+   this.body.rotation.set(-.12,0,0)
+   this.feet.forEach(foot=>{foot.position.z=.41;foot.position.y=.22})
+  }
+  if(this.tossLeft>0&&!down){
+   const t=1-this.tossLeft/.52
+   this.arm.rotation.x-=Math.sin(t*Math.PI)*1.9
+  }
   const squeak=hammer?s.impact:0
+  this.poseIronFlight(dt,moving,down)
+  this.wear.boots.forEach((boot,i)=>boot.position.copy(this.feet[i].position))
   this.hammerHead.scale.set(1-.4*squeak,1+.3*squeak,1+.3*squeak)
 
   // Swooshes: a small sweep for jabs and a wide one for the hammer, mirrored for the left side.
@@ -280,6 +346,47 @@ export class Player {
     d.position.set(Math.sin(a)*(.35+age*.7),.08+age*.25*(i%2+1),-.3-age*(.6+.25*Math.cos(a)))
     d.scale.setScalar(.6+age*1.1)
    })
+  }
+ }
+ private poseIronFlight(dt:number,moving:boolean,down:boolean){
+  const boost=this.ironBoost,weight=this.flightPose
+  const target=this.ironFlight&&!down?(moving?.08:0)+boost*1.31:0
+  this.flightPitch=T.MathUtils.damp(this.flightPitch,target,10,dt)
+  this.jetTime+=dt
+  this.face.rotation.x=-this.flightPitch*.74
+  if(weight>.001){
+   const bob=Math.sin(this.jetTime*5)*.035*(1-boost)
+   this.roller.rotation.x+=this.flightPitch
+   this.roller.position.y+=(bob+.14*boost)*weight
+   this.body.rotation.x*=1-weight
+   this.body.rotation.y*=1-weight
+   this.body.rotation.z+=Math.sin(this.jetTime*3)*.028*weight*(1-boost)
+   for(const [i,arm] of [this.arm,this.otherArm].entries()){
+    const side=i===0?1:-1
+    arm.rotation.x=lerp(arm.rotation.x,.065+boost*.12,weight)
+    arm.rotation.y=lerp(arm.rotation.y,-side*.09,weight)
+    arm.rotation.z=lerp(arm.rotation.z,side*(.26-.13*boost),weight)
+    arm.position.x=lerp(arm.position.x,side*.49,weight)
+    arm.position.y=lerp(arm.position.y,.77,weight)
+    arm.position.z=lerp(arm.position.z,-.025-.10*boost,weight)
+    const foot=this.feet[i]
+    foot.position.x=-side*lerp(.207,.157,boost*weight)
+    foot.position.y=lerp(foot.position.y,.13+.034*Math.sin(this.jetTime*3+i),weight)
+    foot.position.z=lerp(foot.position.z,.16-.19*boost,weight)
+   }
+  }else this.feet.forEach((foot,i)=>{foot.position.x=(i===0?-1:1)*.207})
+  const nozzles=[...this.wear.sleeves,...this.wear.boots]
+  for(const [i,mount] of nozzles.entries()){
+   const jet=mount.getObjectByName('iron-jet')
+   if(!jet)continue
+   jet.visible=weight>.04&&!down
+   if(!jet.visible)continue
+   const scale=Number(jet.userData.size)*weight
+   jet.scale.set(scale*(1+.14*boost),scale*(.84+2.35*boost+.12*Math.sin(this.jetTime*45+i*1.7)),scale)
+   for(const child of jet.children)if(child.name==='iron-ember'){
+    const progress=(this.jetTime*(2.7+boost*2)+child.userData.phase+i*.16)%1
+    child.position.y=-.20-progress*.64;child.scale.setScalar(Math.max(.1,1-progress))
+   }
   }
  }
  private poseFists(side:number,charge:number,swing:number,step:number,tuck:number){

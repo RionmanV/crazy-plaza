@@ -1,3 +1,5 @@
+import {tools,type ToolName} from '../../server/shared/equipment.mjs'
+import {toolIcons} from './Inventory'
 import type {WeaponName} from '../../server/shared/weapons.mjs'
 import {itemFor} from '../weapons/items'
 import {starText} from '../weapons/arsenal'
@@ -24,6 +26,20 @@ class Slot {
 export class Hotbar {
  private readonly roll=new Slot(document.querySelector<HTMLElement>('#slot-roll')!)
  private readonly weapon=new Slot(document.querySelector<HTMLElement>('#slot-weapon')!)
+ private readonly toolSlot=new Slot(document.querySelector<HTMLElement>('#slot-tool')!)
+ private shownTool:ToolName|''|undefined
+ tool(id:ToolName|'',left:number,flying:boolean){
+  const slot=this.toolSlot
+  if(this.shownTool!==id){
+   this.shownTool=id
+   slot.el.querySelector('.slot-icon')!.textContent=id?toolIcons[id]:''
+   slot.el.querySelector('b')!.textContent=id?(id==='bamboo'?'대나무헬기':tools[id].name):'도구 없음'
+   slot.el.title=id?tools[id].name+' · '+tools[id].detail:'도구 가방 열기'
+   slot.el.setAttribute('aria-label',id?tools[id].name+' · 도구 가방 열기':'도구 가방 열기')
+  }
+  slot.el.classList.toggle('active',flying)
+  slot.set(id==='hook'?left:0,4.5)
+ }
  private shown=''
  private readonly skillSlots=[1,2,3].map(i=>new Slot(document.querySelector<HTMLElement>('#slot-skill-'+i)!))
  private skillShown:(SkillName|null)[]=[]

@@ -9,6 +9,7 @@
 // Optional per-hit arrays override the single value for that hit of the combo:
 //  windups (ms before the hit lands), ranges, arcs (min cos of the angle off the facing direction).
 export const weapons = {
+ roller:{name:"페인트 롤러",damage:[0],knock:[0],windup:0,chain:0,recover:0,window:0,range:0,arc:1,maxStars:0,smash:0},
  fist: {name:'주먹', damage:[15,15,22], knock:[8,16,26], windup:110, chain:280, recover:520, window:650,
   range:2.35, arc:.43, maxStars:2, smash:0},
  hammer: {name:'뿅망치', damage:[25,25], knock:[34,34], windup:300, chain:720, recover:1080, window:1700,

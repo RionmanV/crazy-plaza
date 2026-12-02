@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {carSpawns,vehicles} from '../../server/shared/cars.mjs'
 import {buildAvatar} from '../character/AvatarModel'
+import {createWearMounts,setWearMeshes} from '../character/ApparelModel'
 import {normalizeAppearance} from '../../server/shared/characters.mjs'
 import type {PlayerSnapshot} from '../net/Network'
 type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
@@ -187,6 +188,12 @@ export class Cars{
   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
   return {kind:'bike',root,body,wheels,wheelRadius:.38,front,riders:[rider],looks:[''],steering:new T.Object3D(),turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
  }
+ labelPosition(car:number,seat:number,position:T.Vector3){
+  const rider=this.models[car]?.riders[seat]
+  if(!rider)return false
+  position.set(0,2.3,0);rider.localToWorld(position)
+  return true
+ }
  update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[]){
   for(const c of cars){
    if(c.id<0||c.id>63)continue
@@ -237,10 +244,11 @@ export class Cars{
     const occupant=players.find(p=>p.car===c.id&&p.seat===seat&&p.hp>0),rider=model.riders[seat]
     rider.visible=!!occupant
     if(!occupant)continue
-    const appearance=normalizeAppearance(occupant.appearance),key=JSON.stringify(appearance)
+    const appearance=normalizeAppearance(occupant.appearance),key=JSON.stringify([appearance,occupant.clothing])
     if(model.looks[seat]!==key){
      rider.clear();const body=new T.Group(),face=new T.Group(),arms:[T.Group,T.Group]=[new T.Group(),new T.Group()]
-     rider.add(body);buildAvatar(body,face,arms,appearance)
+     const wear=createWearMounts()
+     rider.add(body);buildAvatar(body,face,arms,appearance,wear);setWearMeshes(wear,occupant.clothing)
      arms.forEach(arm=>arm.rotation.x=model.kind==='bike'?-1.25:seat<2?-.7:-.25);model.looks[seat]=key
     }
    }

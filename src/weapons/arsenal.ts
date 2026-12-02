@@ -5,7 +5,7 @@ import {skillNames,type SkillName} from '../../server/shared/skills.mjs'
 // The weapons this account owns, as saved in the database: star level and number of copies.
 export interface Owned {weapon:WeaponName;name:string;stars:number;copies:number;maxStars:number;equipped:boolean}
 
-const starter=():Owned[]=>starterWeapons.map(weapon=>({weapon,name:weapons[weapon].name,stars:0,copies:1,
+const starter=():Owned[]=>[...starterWeapons,'roller' as const].map(weapon=>({weapon,name:weapons[weapon].name,stars:0,copies:1,
  maxStars:weapons[weapon].maxStars,equipped:weapon==='fist'}))
 
 // Client copy of the bag. load() pulls it from the server (Google or guest account); without an
@@ -33,7 +33,7 @@ export class Arsenal {
   if(!this.saved)return '게스트 기록이 있어야 강화할 수 있어요'
   return ''
  }
- apply(list:Owned[]){if(list.length){this.list=list;this.saved=true}this.changed()}
+ apply(list:Owned[]){if(list.length){this.list=[...list,...starter().filter(o=>o.weapon==='roller'&&!list.some(w=>w.weapon==='roller'))];this.saved=true}this.changed()}
  setEquipped(weapon:WeaponName){for(const o of this.list)o.equipped=o.weapon===weapon;this.changed()}
  async load(){
   try{

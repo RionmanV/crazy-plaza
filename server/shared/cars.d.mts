@@ -14,3 +14,7 @@ export function driveCar(car:Car,gas:number,steer:number,dt:number,open?:ArrayLi
 export function bumpVehicles(cars:Car[],open?:ArrayLike<unknown>):[number,number,number][];
 export function carOverlap(x:number,z:number,car:Car,margin?:number):{x:number;z:number}|null;
 export function pushFromCars(position:{x:number;z:number;y?:number},cars:readonly Car[],open?:ArrayLike<unknown>):void;
+
+export function seatLayout(...rows:[number,number][][]):[number,number][];
+export function seatLabel(seat:number):string;
+export function hasHorn(car:{kind?:string}):boolean;

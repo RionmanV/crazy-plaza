@@ -38,9 +38,9 @@ export class SkillBag {
    const skill=this.loadout.slots[i]
    const slot=document.createElement('button');slot.type='button';slot.className='skill-slot'+(skill?'':' empty')
    slot.innerHTML=(skill?skillIcons[skill]:'')+`<kbd>${i+1}</kbd>`
-   slot.title=skill?`${skills[skill].name} · 누르면 ${i+1}번에서 빼요`:`${i+1}번 빈 칸`
+   slot.title=skill?`${skills[skill].name} · 선택한 스킬 장착 · 같은 스킬이면 해제`:`${i+1}번 빈 칸`
    slot.setAttribute('aria-label',skill?`${i+1}번 ${skills[skill].name}`:`${i+1}번 빈 칸`)
-   slot.onclick=()=>{if(skill)this.loadout.set(i,null);else if(this.selected)this.loadout.set(i,this.selected)}
+   slot.onclick=()=>this.loadout.set(i,skill===this.selected?null:this.selected)
    this.equipped.append(slot)
   }
   // Owned skills.
@@ -77,17 +77,7 @@ export class SkillBag {
    const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd')
    dt.textContent=k;dd.textContent=v;d.append(dt,dd);rows.append(d)
   }
-  const actions=document.createElement('div');actions.className='info-actions skill-keys'
-  const at=this.loadout.slotOf(skill)
-  for(let i=0;i<skillSlots;i++){
-   const b=document.createElement('button');b.type='button'
-   b.textContent=at===i?`${i+1}번 장착 중`:`${i+1}번에 장착`
-   b.className=at===i?'primary':'';b.disabled=at===i
-   b.onclick=()=>this.loadout.set(i,skill)
-   actions.append(b)
-  }
-  if(at>=0){const off=document.createElement('button');off.type='button';off.textContent='빼기';off.onclick=()=>this.loadout.set(at,null);actions.append(off)}
-  this.info.append(title,detail,rows,actions)
+  this.info.append(title,detail,rows)
  }
  private quickEquip(skill:SkillName){
   if(this.loadout.slotOf(skill)>=0){this.render();return}

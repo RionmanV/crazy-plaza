@@ -19,9 +19,12 @@ const returnTime={fist:0,hammer:.38,katana:.22}
 
 export class Combat {
  private elapsed=9
- private weapon:WeaponName='fist'
+ private weapon:Exclude<WeaponName,'roller'>='fist'
  private hit=0
- strike(weapon:WeaponName,hit:number){this.elapsed=0;this.weapon=weapon;this.hit=hit}
+ strike(weapon:WeaponName,hit:number){
+  if(weapon==='roller')return
+  this.elapsed=0;this.weapon=weapon;this.hit=hit
+ }
  update(dt:number):Swing {
   this.elapsed+=dt
   const weapon=this.weapon,t=this.elapsed,windup=windupFor(weapon,this.hit)/1000

@@ -30,3 +30,19 @@ test('PostgreSQL: atomic first reward, persistent sessions and app permissions',
  }finally{await store.close()}
 })
 
+
+test('PostgreSQL: only one simultaneous fountain toss can spend the last gold',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href),hash=createHash('sha256').update(randomBytes(32)).digest('hex')
+ try{
+  await store.createGuest(hash)
+  const guest=await store.session(hash)
+  await store.giveGold(guest.id,-999)
+  const spent=await Promise.all([store.tossFountainCoin(guest.id),store.tossFountainCoin(guest.id)])
+  assert.equal(spent.filter(balance=>balance==='0').length,1)
+  assert.equal(spent.filter(balance=>balance===null).length,1)
+  assert.equal((await store.session(hash)).gold,'0')
+ }finally{await store.revoke(hash);await store.close()}
+})

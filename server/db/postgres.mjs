@@ -40,6 +40,9 @@ export function postgresStore(pool) {
   async giveWeapon(uid,weapon,count) {await pool.query('SELECT plaza.give_weapon($1,$2,$3)',[uid,weapon,count])},
   async giveSkill(uid,skill) {await pool.query('SELECT plaza.give_skill($1,$2)',[uid,skill])},
   async giveGold(uid,amount) {return (await pool.query('SELECT plaza.give_gold($1,$2)::text AS gold',[uid,amount])).rows[0].gold},
+  async tossFountainCoin(uid) {
+   return (await pool.query('SELECT plaza.toss_fountain_coin($1)::text AS gold',[uid])).rows[0].gold
+  },
   async revoke(hash) {if(hash) await pool.query('DELETE FROM plaza.sessions WHERE token_hash=$1',[hash])},
   async cleanup() {await pool.query('DELETE FROM plaza.sessions WHERE expires_at<=now()');await pool.query('SELECT plaza.cleanup_guests()')},
   async nickname(uid,chosen) {await pool.query('SELECT plaza.choose_nickname($1,$2)',[uid,chosen])},
@@ -82,6 +85,13 @@ export function memoryStoreForTests() {
   async giveGold(uid,amount){
    const users=[...sessions.values()].filter(u=>u.id===uid);if(!users.length)throw new Error('No such account')
    const gold=String(Math.max(0,Number(users[0].gold)+amount));users.forEach(u=>u.gold=gold);return gold
+  },
+  async tossFountainCoin(uid){
+   const users=[...sessions.values()].filter(u=>u.id===uid)
+   if(!users.length||BigInt(users[0].gold)<1n)return null
+   const gold=String(BigInt(users[0].gold)-1n)
+   users.forEach(user=>user.gold=gold)
+   return gold
   },
   async equip(uid,weapon){for(const user of sessions.values())if(user.id===uid)user.weapon=weapon},
   async revoke(hash){sessions.delete(hash)},

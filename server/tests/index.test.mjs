@@ -176,3 +176,31 @@ test('guests keep the same account and equipped weapon across visits', async () 
   assert.equal(rejoin.stars.hammer,1)
  } finally {server.emit('close')}
 })
+
+test('automatic entry creates a reusable guest and changes appearance in the current plaza session',async()=>{
+ const origin='http://localhost:5173',store=memoryStoreForTests()
+ const server=createAuthServer({PUBLIC_ORIGIN:origin},fetch,store)
+ const post=(route,body,headers={})=>dispatch(server,'/api/plaza/'+route,{
+  method:'POST',headers:{Origin:origin,Host:'localhost:5173',...headers},body:JSON.stringify(body)
+ })
+ try{
+  const opened=await post('join',{autoGuest:true,appearance:{animal:'wolf',color:1}})
+  assert.equal(opened.status,201)
+  const cookie=opened.headers.get('set-cookie')
+  assert.match(cookie,/^plaza_guest=/)
+  const jar=cookie.split(';')[0],entry=await opened.json()
+  const observer=await (await post('join',{})).json()
+  const command={x:0,z:0,yaw:0,sequence:0,weapon:'hammer'}
+  const changed=await (await post('input',{...command,appearance:{animal:'bear',color:2}},{Authorization:'Bearer '+entry.token})).json()
+  assert.equal(changed.gold,'1000')
+  assert.deepEqual(changed.players.find(p=>p.id===entry.id).appearance,{animal:'bear',color:2})
+  const seen=await (await post('input',command,{Authorization:'Bearer '+observer.token})).json()
+  assert.deepEqual(seen.players.find(p=>p.id===entry.id).appearance,{animal:'bear',color:2})
+  await post('leave',{}, {Authorization:'Bearer '+entry.token})
+  const back=await post('join',{autoGuest:true},{Cookie:jar})
+  assert.equal(back.headers.get('set-cookie'),null)
+  const reused=await back.json()
+  assert.equal(reused.name,entry.name)
+  assert.equal(reused.weapon,'hammer')
+ }finally{server.emit('close')}
+})

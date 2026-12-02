@@ -1,3 +1,5 @@
+import type {Apparel} from '../../server/shared/apparel.mjs'
+import {createWearMounts,setWearMeshes} from '../character/ApparelModel'
 import * as T from 'three'
 import { buildAvatar } from '../character/AvatarModel'
 import { characters, normalizeAppearance, type Animal, type Appearance } from '../../server/shared/characters.mjs'
@@ -16,6 +18,7 @@ export function mountCharacterPicker(
  initial:Appearance,
  onConfirm:(appearance:Appearance)=>void,
  onBack:()=>void,
+ clothing?:Apparel,
 ){
  let choice={...initial}
  const picker=document.createElement('div')
@@ -41,7 +44,7 @@ export function mountCharacterPicker(
  stage.append(canvas,fallback,title);actions.append(back,confirm)
  picker.append(stage,animals,colors,actions);panel.append(picker)
 
- const preview=createPreview(canvas)
+ const preview=createPreview(canvas,clothing)
  fallback.hidden=!!preview
  const animalButtons=new Map<Animal,HTMLButtonElement>()
  for(const key of Object.keys(characters) as Animal[]){
@@ -76,7 +79,7 @@ export function mountCharacterPicker(
  return ()=>preview?.dispose()
 }
 
-function createPreview(canvas:HTMLCanvasElement){
+function createPreview(canvas:HTMLCanvasElement,clothing?:Apparel){
  let renderer:T.WebGLRenderer
  try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})}
  catch{return undefined}
@@ -92,10 +95,12 @@ function createPreview(canvas:HTMLCanvasElement){
  const camera=new T.OrthographicCamera(-2.15,2.15,1.195,-1.195,.1,30)
  camera.position.set(2.65,2.08,6);camera.lookAt(0,1.04,0)
  const body=new T.Group();scene.add(body)
+ const wear=createWearMounts()
  return {
   show(appearance:Appearance){
    body.clear()
-   buildAvatar(body,new T.Group(),[new T.Group(),new T.Group()],appearance)
+   buildAvatar(body,new T.Group(),[new T.Group(),new T.Group()],appearance,wear)
+   setWearMeshes(wear,clothing)
    renderer.render(scene,camera)
   },
   dispose(){footlight.geometry.dispose();footlight.material.dispose();renderer.dispose();renderer.forceContextLoss()},

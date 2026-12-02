@@ -1,16 +1,25 @@
 import {Vector2} from 'three'
 const shortcuts=new Set(['KeyW','KeyA','KeyS','KeyD','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space',
  'KeyE','KeyI','KeyK','KeyM','Escape','KeyH','Digit1','Digit2','Digit3'])
-export interface InputHandlers {map:()=>void;help:()=>void;escape:()=>void;inventory:()=>void;skills:()=>void;use:()=>void;cast:(slot:number)=>void}
+export interface InputHandlers {map:()=>void;help:()=>void;escape:()=>void;inventory:()=>void;skills:()=>void;use:()=>void;cast:(slot:number)=>void;seat:(slot:number)=>boolean}
 export class Input {
  readonly keys=new Set<string>()
  readonly pointer=new Vector2()
  hasPointer=false
  private attacks=false
+ private toolUses=false
+ private attackPointer=-1
+ private climbPointer=-1
+ private descendPointer=-1
+ get climbHeld(){return this.keys.has('Space')||this.climbPointer!==-1}
+ get descendHeld(){return this.keys.has('ControlLeft')||this.keys.has('ControlRight')||this.descendPointer!==-1}
+ get attackHeld(){return this.attackPointer!==-1}
  private dodges=false
  private jumps=false
  private active=false
  private selected=-1
+ private jumpButton?:HTMLButtonElement
+ showHorn(active:boolean){const button=this.jumpButton;if(button){const text=active?'경적':'점프';if(button.textContent!==text)button.textContent=text}}
  constructor(canvas:HTMLCanvasElement,handlers:InputHandlers) {
   const move=(e:PointerEvent)=>{
    const r=canvas.getBoundingClientRect()
@@ -18,15 +27,19 @@ export class Input {
    this.hasPointer=true
   }
   canvas.addEventListener('pointermove',move)
-  canvas.addEventListener('pointerdown',e=>{if(!this.active)return;move(e);if(e.pointerType==='touch'&&this.selected>=0){handlers.cast(this.selected);select(-1)}else if(e.button===0)this.attacks=true})
+  canvas.addEventListener('pointerdown',e=>{if(!this.active)return;move(e);if(e.pointerType==='touch'&&this.selected>=0){handlers.cast(this.selected);select(-1)}else if(e.button===0){this.attacks=true;this.attackPointer=e.pointerId}else if(e.button===2)this.toolUses=true})
+  const releaseAttack=(e:PointerEvent)=>{if(e.pointerId===this.attackPointer)this.attackPointer=-1;if(e.pointerId===this.climbPointer)this.climbPointer=-1;if(e.pointerId===this.descendPointer)this.descendPointer=-1}
+  window.addEventListener('pointerup',releaseAttack)
+  window.addEventListener('pointercancel',releaseAttack)
   canvas.addEventListener('contextmenu',e=>{if(this.active)e.preventDefault()})
 
   const select=(n:number)=>{this.selected=n;document.querySelectorAll('.slot.skill').forEach((e,i)=>e.classList.toggle('aiming',i===n))}
   for(let i=0;i<3;i++)document.querySelector('#slot-skill-'+(i+1))!.addEventListener('click',()=>select(this.selected===i?-1:i))
   const ui=document.createElement('div');ui.id='touch-controls';ui.hidden=true
-  ui.innerHTML='<div id="joystick"><i></i></div><div class="touch-actions"><button data-key="use">탑승·사용</button><button data-key="jump">점프</button><button data-key="dodge">구르기</button><button data-key="attack">공격</button></div><p>가로 화면으로 돌려 플레이하세요</p>'
+  ui.innerHTML='<div id="joystick"><i></i></div><div class="touch-actions"><button data-key="use">탑승·사용</button><button data-key="jump">점프</button><button data-key="dodge">구르기</button><button data-key="attack">공격</button><button data-key="tool">도구</button></div><p>가로 화면으로 돌려 플레이하세요</p>'
   document.body.append(ui)
-  ui.querySelectorAll('button').forEach(b=>b.onpointerdown=e=>{e.preventDefault();if(!this.active)return;if(b.dataset.key==='use')handlers.use();if(b.dataset.key==='jump')this.jumps=true;if(b.dataset.key==='dodge')this.dodges=true;if(b.dataset.key==='attack')this.attacks=true})
+  this.jumpButton=ui.querySelector<HTMLButtonElement>('[data-key="jump"]')!
+  ui.querySelectorAll('button').forEach(b=>b.onpointerdown=e=>{e.preventDefault();if(!this.active)return;if(b.dataset.key==='use')handlers.use();if(b.dataset.key==='jump'){this.jumps=true;this.climbPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='dodge'){this.dodges=true;this.descendPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='tool')this.toolUses=true;if(b.dataset.key==='attack'){this.attacks=true;this.attackPointer=e.pointerId;b.setPointerCapture(e.pointerId)}})
   const stick=ui.querySelector<HTMLElement>('#joystick')!
   let finger=-1
   const release=()=>{finger=-1;for(const k of ['KeyW','KeyA','KeyS','KeyD'])this.keys.delete(k);stick.querySelector<HTMLElement>('i')!.style.transform=''}
@@ -38,6 +51,9 @@ export class Input {
    if(!this.active||e.target instanceof HTMLInputElement)return
    // Ctrl is the dodge key, so block browser shortcuts like Ctrl+S/D while moving.
    // Ctrl+W cannot be blocked; main.ts asks before leaving the page instead.
+   if((e.ctrlKey||e.altKey)&&/^(Digit|Numpad)[1-9]$/.test(e.code)&&handlers.seat(Number(e.code.at(-1))-1)){
+    e.preventDefault();this.dodges=false;return
+   }
    if(e.ctrlKey&&['KeyW','KeyA','KeyS','KeyD','KeyE','KeyI','KeyK','KeyM','KeyH','Space','Digit1','Digit2','Digit3'].includes(e.code))e.preventDefault()
    if(!shortcuts.has(e.code))return
    e.preventDefault()
@@ -57,12 +73,13 @@ export class Input {
   window.addEventListener('blur',()=>this.reset())
  }
  setActive(active:boolean){this.active=active;document.querySelector<HTMLElement>("#touch-controls")!.hidden=!active;this.reset()}
- reset(){this.selected=-1;document.querySelectorAll(".aiming").forEach(e=>e.classList.remove("aiming"));this.keys.clear();this.hasPointer=false;this.attacks=this.dodges=this.jumps=false}
+ reset(){this.attackPointer=this.climbPointer=this.descendPointer=-1;this.toolUses=false;this.selected=-1;document.querySelectorAll(".aiming").forEach(e=>e.classList.remove("aiming"));this.keys.clear();this.hasPointer=false;this.attacks=this.dodges=this.jumps=false}
  axis(positive:string,negative:string){return Number(this.keys.has(positive))-Number(this.keys.has(negative))}
  get run(){return this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')}
  actions(){
-  const actions={attack:this.attacks,dodge:this.dodges,jump:this.jumps}
+  const actions={tool:this.toolUses,attack:this.attacks,dodge:this.dodges,jump:this.jumps}
   this.attacks=this.dodges=this.jumps=false
+  this.toolUses=false
   return actions
  }
 }

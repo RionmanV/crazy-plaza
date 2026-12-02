@@ -41,7 +41,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
  const ownedSkills = list => (Array.isArray(list)?list:[]).filter(id => Object.hasOwn(skills,id))
  const plaza = createPlaza(undefined,{onEquip:(uid,weapon)=>{
   void store.equip(uid,dbWeapon(weapon)).catch(()=>console.error('Weapon save failed'))
- },onGrant:async(kind,uid,value,count)=>{
+ },onCoin:uid=>store.tossFountainCoin(uid),onGrant:async(kind,uid,value,count)=>{
   try{
    if(kind==='weapon')return await store.giveWeapon(uid,dbWeapon(value),count)
    if(kind==='skill')return await store.giveSkill(uid,value)
@@ -78,18 +78,21 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
     const guest = jar[guestName] ? await store.session(hash(jar[guestName])) : null
     return guest?.guest ? guest : null
    }
-   if (req.method === 'POST' && path === '/api/guest') {
-    if (req.headers.origin !== origin) return json(403, {error: 'Forbidden origin'})
-    let guest = jar[guestName] ? await store.session(hash(jar[guestName])) : null
-    if (guest?.guest) await store.touchGuest(hash(jar[guestName]))
-    else {
-     if (!guestAllowed()) return json(429, {error: 'Too many new guests. Try again soon.'})
-     const id = token()
-     await store.createGuest(hash(id))
-     guest = await store.session(hash(id))
-     res.setHeader('Set-Cookie', cookie(guestName, id, 365 * 86400))
-    }
-    return json(200, {guest: {name: guest.nickname || guest.name, gold: guest.gold, weapon: gameWeapon(guest.weapon)}})
+   const ensureGuest = async () => {
+    let guest=jar[guestName]?await store.session(hash(jar[guestName])):null
+    if(guest?.guest){await store.touchGuest(hash(jar[guestName]));return guest}
+    if(!guestAllowed())return null
+    const id=token()
+    await store.createGuest(hash(id))
+    guest=await store.session(hash(id))
+    res.setHeader('Set-Cookie',cookie(guestName,id,365*86400))
+    return guest
+   }
+   if(req.method==='POST'&&path==='/api/guest'){
+    if(req.headers.origin!==origin)return json(403,{error:'Forbidden origin'})
+    const guest=await ensureGuest()
+    if(!guest)return json(429,{error:'Too many new guests. Try again soon.'})
+    return json(200,{guest:{name:guest.nickname||guest.name,gold:guest.gold,weapon:gameWeapon(guest.weapon)}})
    }
    if (path.startsWith('/api/plaza/')) {
     if(req.method!=='POST')return json(405,{error:'POST required'})
@@ -98,12 +101,15 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
     if(!allowedOrigin)return json(403,{error:'Forbidden origin'})
     if(path==='/api/plaza/join'){
      let body=''
-     for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>512)return json(413,{error:'Too large'})}
-     let appearance
-     try{appearance=body?JSON.parse(body)?.appearance:undefined}catch{return json(400,{error:'Invalid join request'})}
-     const user=await player()
+     for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1024)return json(413,{error:'Too large'})}
+     let join
+     try{join=body?JSON.parse(body):null}catch{return json(400,{error:'Invalid join request'})}
+     let user=await player()
+     if(!user&&join?.autoGuest===true)user=await ensureGuest().catch(()=>null)
+     else if(user?.guest&&join?.autoGuest===true&&jar[guestName])await store.touchGuest(hash(jar[guestName])).catch(()=>{})
+     const appearance=join?.appearance
      const entry=plaza.join(user?(user.nickname||(user.guest?user.name:undefined)):undefined,
-      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),owned:Object.keys(gameStars(user.stars)),skills:ownedSkills(user.skills),admin:isAdmin(user)}:undefined,appearance)
+      user?{uid:user.id,gold:user.gold,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),owned:Object.keys(gameStars(user.stars)),skills:ownedSkills(user.skills),admin:isAdmin(user)}:undefined,appearance,join?.clothing)
      return entry?json(201,entry):json(503,{error:'Plaza is full'})
     }
     const match=/^Bearer ([A-Za-z0-9_-]{32})$/.exec(req.headers.authorization||'')

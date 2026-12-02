@@ -18,21 +18,31 @@ function plush(parent:T.Object3D,color:number,x:number,y:number,z:number,width:n
 }
 const darkEye=0x332c39, noseTint=0x57404a, rose=0xd48c97
 
-export function buildAvatar(body:T.Group, face:T.Group, arms:readonly [T.Group,T.Group], look:Appearance){
+// All sizes are in the unscaled model space. Species details can extend beyond this base.
+export const avatarFit={
+ torso:{center:[0,.665,-.04],radii:[.462,.54,.47]},
+ faceOrigin:[0,1.21,.09],
+ head:{center:[0,.138,0],radii:[.463,.402,.385]},
+ shoulder:[.49,.77,-.01],
+ hat:[0,.54,0],
+ feet:{x:.207,radii:[.151,.111,.213]},
+} as const
+
+export type WearMounts={hat:T.Group;outfit:T.Group;sleeves:readonly [T.Group,T.Group];boots:readonly [T.Group,T.Group]}
+
+export function buildAvatar(body:T.Group,face:T.Group,arms:readonly [T.Group,T.Group],look:Appearance,wear?:WearMounts){
  const {animal,color}=look
  const {fur,light,dark,scarf}=characters[animal].colors[color]
  const duck=animal==='duck', bear=animal==='bear', rabbit=animal==='rabbit'
  const canine=animal==='wolf'||animal==='fox'
- const width=bear?.535:duck?.455:.447
- const headWidth=bear?.498:animal==='fox'?.423:.451
- const headDepth=duck?.405:canine?.373:.382
+ const {torso,head,faceOrigin,shoulder,feet:footFit}=avatarFit
  const footColor=duck?0xe69d52:dark
  const feet:T.Mesh[]=[]
  body.add(face,...arms)
- plush(body,fur,0,.665,-.04,width,.54,.47)
- plush(body,light,0,.65,.297,width*.73,.37,.201)
- face.position.set(0,1.21,.09)
- plush(face,fur,0,.138,0,headWidth*(duck?1.06:1),.402,headDepth)
+ plush(body,fur,...torso.center,...torso.radii)
+ plush(body,light,0,.65,.297,torso.radii[0]*.73,.37,.201)
+ face.position.set(...faceOrigin)
+ plush(face,fur,...head.center,...head.radii)
 
  if(duck){
   plush(face,light,0,.048,.143,.402,.282,.277)
@@ -87,15 +97,22 @@ export function buildAvatar(body:T.Group, face:T.Group, arms:readonly [T.Group,T
   if(animal==='cat'){
    for(const i of [-1,1])plush(face,dark,side*.376,-.003+i*.04,.278,.103,.012,.012).rotation.z=i*side*.16
   }
-  feet.push(plush(body,footColor,side*(bear?.239:.202),.13,.14,duck?.154:.147,.111,duck?.226:.204))
+  feet.push(plush(body,footColor,side*footFit.x,.13,.14,...footFit.radii))
  }
  for(const [side,arm] of [[1,arms[0]],[-1,arms[1]]] as const){
-  arm.position.set(side*.49,.77,-.01)
+  arm.position.set(side*shoulder[0],shoulder[1],shoulder[2])
   plush(arm,dark,side*.061,-.107,.02,.169,.253,.188)
   plush(arm,fur,side*.074,-.289,.068,.145,.141,.148)
  }
- plush(body,scarf,0,1.008,.007,width*.815,.089,.333)
+ plush(body,scarf,0,1.008,.007,torso.radii[0]*.815,.089,.333)
  plush(body,scarf,-.188,.932,.294,.11,.093,.078)
  plush(body,scarf,-.225,.853,.293,.073,.128,.052).rotation.z=-.44
+ if(wear){
+  // Hat follows the head, sleeves follow each shoulder, outfit follows the torso.
+  wear.hat.position.set(...avatarFit.hat);face.add(wear.hat)
+  wear.outfit.position.set(...torso.center);body.add(wear.outfit)
+  arms.forEach((arm,i)=>arm.add(wear.sleeves[i]))
+  wear.boots.forEach((boot,i)=>{boot.position.copy(feet[i].position);body.add(boot)})
+ }
  return feet
 }
