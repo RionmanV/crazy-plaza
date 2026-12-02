@@ -17,6 +17,8 @@ import {Inventory} from './ui/Inventory'
 import {SkillBag} from './ui/SkillBag'
 import {SkillLoadout} from './skills/loadout'
 import {LightningFx} from './skills/LightningFx'
+import {WaveFx} from './skills/WaveFx'
+import {Chat} from './ui/Chat'
 import {castTarget} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
 import {warpAt,warpDestination,warps,bounceAt,boostAt,mudAt,springAt,riverFlow,windField,inCircle} from '../server/shared/terrain.mjs'
@@ -85,6 +87,14 @@ const fx=new LightningFx(scene,(x,z)=>{
  const pos=player.root.position,near=Math.max(0,1-Math.hypot(x-pos.x,z-pos.z)/26)
  audio.thunder(.25+.75*near);shake=Math.max(shake,.08+.4*near)
 })
+// Wave: "휘우우욱" as it rises, louder and shakier the closer it is.
+const waveFx=new WaveFx(scene,(x,z)=>{
+ const pos=player.root.position,near=Math.max(0,1-Math.hypot(x-pos.x,z-pos.z)/30)
+ audio.wave(.25+.75*near);shake=Math.max(shake,.05+.2*near)
+})
+// Chat box (left of the minimap). Typing releases held movement keys.
+const chat=new Chat(text=>network.say(text),()=>input.reset())
+network.onChat=messages=>chat.add(messages)
 const labels=document.querySelector<HTMLElement>('#plaza-names')!
 scene.add(player.root);player.root.position.set(0,0,5)
 
@@ -130,7 +140,7 @@ function reconcile(self:PlayerSnapshot){
  }
 }
 
-let playing=false,onlineId='',lastHit=0,lastLanded=0,lastHp=maxHealth,lastWarp=0
+let playing=false,onlineId='',lastHit=0,lastLanded=0,lastHp=maxHealth,lastWarp=0,lastGrants=0
 // hitstop: a split second where our own swing freezes on impact, so a hit lands with a "퍽".
 let cooldown=0,dodgeLeft=0,shake=0,queuedAttack=0,hitstop=0
 const dodgeDirection=new T.Vector3()
@@ -138,7 +148,7 @@ const sunOffset=new T.Vector3(-12,24,9)
 mountLobby((active,appearance)=>{
  player.setAppearance(appearance)
  if(active===playing)return
- playing=active;input.setActive(active);map.setPlaying(active)
+ playing=active;input.setActive(active);map.setPlaying(active);chat.setActive(active)
  if(active){
   network.start(appearance);player.root.position.set(0,0,5);vy=0;player.root.rotation.y=.6
   cooldown=dodgeLeft=shake=queuedAttack=0;castSlot=-1;loadout.reset();onlineId='';lastHp=maxHealth;lastWarp=0;history.clear()
@@ -181,7 +191,9 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number){
  if(snapshot.dodges!==remote.dodges){remote.dodges=snapshot.dodges;remote.avatar.roll(snapshot.dodgeYaw)}
  if(snapshot.jumps!==remote.jumps){remote.jumps=snapshot.jumps;remote.avatar.jump()}
  if((snapshot.bounces??0)!==remote.bounces){remote.bounces=snapshot.bounces??0;remote.avatar.jump();world.bounceAt(snapshot.x,snapshot.z)}
- if((snapshot.casts??0)!==remote.casts){remote.casts=snapshot.casts;remote.avatar.strike(0);fx.cast(snapshot.castX,snapshot.castZ)}
+ if((snapshot.casts??0)!==remote.casts){remote.casts=snapshot.casts;remote.avatar.strike(0)
+  if(snapshot.castSkill==='wave')waveFx.cast(snapshot.castFromX??snapshot.x,snapshot.castFromZ??snapshot.z,snapshot.castX,snapshot.castZ,snapshot.yaw)
+  else fx.cast(snapshot.castX,snapshot.castZ)}
  if(snapshot.hit!==remote.hit){remote.hit=snapshot.hit;remote.avatar.hit()}
  remote.avatar.animate(dt,snapshot.moving,snapshot.running,snapshot.hp===0)
  return remote
@@ -246,7 +258,8 @@ renderer.setAnimationLoop((now:number)=>{
   ray.setFromCamera(input.pointer,camera.view)
   if(ray.ray.intersectPlane(ground,aim)&&loadout.use(skill,now)){
    const at=castTarget(skill,pos.x,pos.z,aim.x,aim.z)
-   network.cast(skill,at.x,at.z);fx.cast(at.x,at.z);player.strike(0)
+   network.cast(skill,at.x,at.z);player.strike(0)
+   if(skill==='wave')waveFx.cast(pos.x,pos.z,at.x,at.z,player.root.rotation.y);else fx.cast(at.x,at.z)
   }
  }
  if(playing){
@@ -283,17 +296,20 @@ renderer.setAnimationLoop((now:number)=>{
    seenVersion=network.version
    const fresh=onlineId!==self.id
    if(fresh){
-    onlineId=self.id;lastWarp=self.warped??0;lastHit=self.hit;lastLanded=self.landed;lastHp=self.hp;cooldown=self.cooldown;dodgeLeft=0
+    onlineId=self.id;lastGrants=self.grants??0;lastWarp=self.warped??0;lastHit=self.hit;lastLanded=self.landed;lastHp=self.hp;cooldown=self.cooldown;dodgeLeft=0
     if(self.appearance)player.setAppearance(self.appearance);pos.x=self.x;pos.z=self.z;pos.y=self.y??0;vy=self.vy??0;history.clear()
     camera.update(pos,10)
    }else if((self.warped??0)!==lastWarp || (lastHp===0&&self.hp>0)){
     lastWarp=self.warped??0;pos.set(self.x,self.y??0,self.z);vy=self.vy??0;dodgeLeft=0
     history.clear();camera.update(pos,10)
    }else reconcile(self)
+   // An admin gave us something: reload the bag (weapons, skills, gold).
+   if((self.grants??0)!==lastGrants){lastGrants=self.grants??0;void arsenal.load()}
    if(self.hit!==lastHit){
     lastHit=self.hit;player.hit()
     const hammer=self.hitWeapon==='hammer',zap=(self.hitWeapon as string)==='lightning'
     if(zap)shake=Math.max(shake,.6)
+    else if((self.hitWeapon as string)==='wave')shake=Math.max(shake,.4)
     else{shake=Math.max(shake,hammer?.5:.29);if(hammer)audio.squeak();else audio.play(true)}
    }
    if(self.landed!==lastLanded){
@@ -311,9 +327,10 @@ renderer.setAnimationLoop((now:number)=>{
  for(const snapshot of others)updateRemote(snapshot,dt)
  camera.update(pos,dt)
  if(shake>0){
-  shake=Math.max(0,shake-dt*1.4)
-  camera.view.position.addScaledVector(right,Math.sin(now*.095)*shake)
-  camera.view.position.y+=Math.cos(now*.112)*shake*.38
+  // A few slow, quickly fading swings rather than a long buzz (fast shaking felt dizzy).
+  shake=Math.max(0,shake-dt*(1.8+shake*2.5))
+  camera.view.position.addScaledVector(right,Math.sin(now*.042)*shake*.8)
+  camera.view.position.y+=Math.cos(now*.05)*shake*.3
   camera.view.updateMatrixWorld()
  }
  for(const remote of remotes.values()){
@@ -352,5 +369,5 @@ renderer.setAnimationLoop((now:number)=>{
  }
  sun.target.position.set(pos.x*.98,0,pos.z*.98)
  sun.position.copy(sun.target.position).add(sunOffset)
- fx.update(dt);world.update(dt);renderer.render(scene,camera.view)
+ fx.update(dt);waveFx.update(dt);chat.update(now);world.update(dt);renderer.render(scene,camera.view)
 })

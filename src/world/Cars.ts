@@ -5,15 +5,20 @@ import {normalizeAppearance} from '../../server/shared/characters.mjs'
 import type {PlayerSnapshot} from '../net/Network'
 type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
  turn:number;crashes:number;jolt:number;joltSide:number;lean:number}
-type CarState={id:number;x:number;z:number;yaw:number;crashes?:number;crash?:number}
+type CarState={id:number;kind?:string;x:number;z:number;yaw:number;crashes?:number;crash?:number}
 export class Cars{
  private models:Model[]=[]
  // onCrash: a vehicle hit something hard (power ~ closing speed; own: the one we drive).
- constructor(scene:T.Scene,private onCrash:(x:number,z:number,power:number,own:boolean)=>void=()=>{}){
-  for(const [i,p] of carSpawns.entries()){
-   if(p.kind==='bike'){this.models.push(this.bike(scene,p));continue}
+ constructor(private scene:T.Scene,private onCrash:(x:number,z:number,power:number,own:boolean)=>void=()=>{}){
+  for(const [i,p] of carSpawns.entries())this.models[i]=this.make(p.kind,p,i)
+ }
+ // Vehicles beyond the spawned ones (an admin's /summon) are built when they first show up,
+ // and rebuilt if a reused slot changes between car and bike.
+ private make(kind:string,p:{x:number;z:number;yaw:number},i:number):Model{return kind==='bike'?this.bike(this.scene,p):this.car(this.scene,p,i)}
+ private car(scene:T.Scene,p:{x:number;z:number;yaw:number},i:number):Model{
+  {
    const root=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[]
-   const paint=new T.MeshStandardMaterial({color:[0xdc6650,0x438eaa,0xeeb94e][i],metalness:.35,roughness:.3})
+   const paint=new T.MeshStandardMaterial({color:[0xdc6650,0x438eaa,0xeeb94e,0x5fae6b,0xe58fb6,0xf2f2ee][i%6],metalness:.35,roughness:.3})
    const trim=new T.MeshStandardMaterial({color:0x28333c,roughness:.65})
    const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
    const leather=new T.MeshStandardMaterial({color:0x724b35,roughness:.9})
@@ -73,7 +78,7 @@ export class Cars{
    }
    for(let j=-3;j<=3;j++)box(.04,.18,.025,j*.1,.7,1.85,trim)
    box(.5,.13,.025,0,.62,-1.995,chrome)
-   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);this.models.push({kind:'car',root,body,wheels,wheelRadius:.43,front,riders,looks:['',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0})
+   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root);return {kind:'car',root,body,wheels,wheelRadius:.43,front,riders,looks:['',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
   }
  }
  // A one-seat motorbike: two wheels, a fuel tank, a saddle and handlebars on the turning fork.
@@ -110,14 +115,19 @@ export class Cars{
   box(.32,.16,.3,0,.74,-.66)
   box(.12,.06,.03,0,.76,-.82,new T.MeshStandardMaterial({color:0xc93532,emissive:0x50100d}))
   const pipe=add(new T.CylinderGeometry(.05,.06,.75,10),chrome,-.2,.38,-.42);pipe.rotation.x=Math.PI/2
-  // Rider sits on the saddle, leaning towards the bars.
-  const rider=new T.Group();rider.position.set(0,.74,-.32);rider.rotation.x=.18;rider.scale.setScalar(.61);body.add(rider)
+  // Rider sits on the saddle bent forward over the tank, hands on the bars.
+  const rider=new T.Group();rider.position.set(0,.6,-.42);rider.rotation.x=.55;rider.scale.setScalar(.61);body.add(rider)
   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
   return {kind:'bike',root,body,wheels,wheelRadius:.38,front,riders:[rider],looks:[''],steering:new T.Object3D(),turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
  }
  update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[]){
   for(const c of cars){
-   const model=this.models[c.id];if(!model)continue
+   if(c.id<0||c.id>63)continue
+   let model=this.models[c.id]
+   if(!model||model.kind!==(c.kind??'car')){
+    if(model)this.scene.remove(model.root)
+    model=this.models[c.id]=this.make(c.kind??'car',c,c.id)
+   }
    const {root}=model,own=c.id===local,target=own?position:new T.Vector3(c.x,0,c.z)
    const old=root.position.clone(),yaw=own?heading:c.yaw
    if(root.position.distanceTo(target)>8)root.position.copy(target);else root.position.lerp(target,own?1:1-Math.exp(-14*dt))
@@ -145,7 +155,8 @@ export class Cars{
     model.crashes=c.crashes
    }
    model.jolt=Math.max(0,model.jolt-dt*3.2)
-   const shake=Math.sin(model.jolt*Math.PI*3)*model.jolt
+   // One lurch and back, not a rattle.
+   const shake=Math.sin(model.jolt*Math.PI)*model.jolt
    model.body.rotation.x=shake*.09
    model.body.position.y=Math.abs(shake)*.06
    // A bike leans into its turns.
@@ -163,7 +174,7 @@ export class Cars{
     if(model.looks[seat]!==key){
      rider.clear();const body=new T.Group(),face=new T.Group(),arms:[T.Group,T.Group]=[new T.Group(),new T.Group()]
      rider.add(body);buildAvatar(body,face,arms,appearance)
-     arms.forEach(arm=>arm.rotation.x=-.7);model.looks[seat]=key
+     arms.forEach(arm=>arm.rotation.x=model.kind==='bike'?-1.25:-.7);model.looks[seat]=key
     }
    }
   }

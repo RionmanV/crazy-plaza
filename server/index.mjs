@@ -7,6 +7,10 @@ import {createPlaza} from './game/room.mjs'
 import {skills} from './shared/skills.mjs'
 import {weapons} from './shared/weapons.mjs'
 const hash = value => value ? createHash('sha256').update(value).digest('hex') : null
+// Accounts that may use chat commands besides SUPER_ADMIN, by sha256 of the lowercased email
+// (so the address itself is not in the code).
+const adminEmails = new Set(['b0ff622e013b541dd97fb880c22972c9247511d7a3414f3f6dd585010f4b5195'])
+const isAdmin = user => !!user && (user.role==='SUPER_ADMIN' || (!user.guest && typeof user.email==='string' && adminEmails.has(hash(user.email.trim().toLowerCase()))))
 
 const token = () => randomBytes(32).toString('base64url')
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -37,6 +41,12 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
  const ownedSkills = list => (Array.isArray(list)?list:[]).filter(id => Object.hasOwn(skills,id))
  const plaza = createPlaza(undefined,{onEquip:(uid,weapon)=>{
   void store.equip(uid,dbWeapon(weapon)).catch(()=>console.error('Weapon save failed'))
+ },onGrant:async(kind,uid,value,count)=>{
+  try{
+   if(kind==='weapon')return await store.giveWeapon(uid,dbWeapon(value),count)
+   if(kind==='skill')return await store.giveSkill(uid,value)
+   if(kind==='gold')return await store.giveGold(uid,count)
+  }catch(e){console.error('Admin grant failed:',kind,e?.code??'');throw e}
  }})
  // Guest accounts are cheap to make; a global budget keeps a script from flooding the table.
  let guestBudget = 30, guestRefill = Date.now()
@@ -93,7 +103,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
      try{appearance=body?JSON.parse(body)?.appearance:undefined}catch{return json(400,{error:'Invalid join request'})}
      const user=await player()
      const entry=plaza.join(user?(user.nickname||(user.guest?user.name:undefined)):undefined,
-      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),owned:Object.keys(gameStars(user.stars)),skills:ownedSkills(user.skills)}:undefined,appearance)
+      user?{uid:user.id,weapon:gameWeapon(user.weapon),stars:gameStars(user.stars),owned:Object.keys(gameStars(user.stars)),skills:ownedSkills(user.skills),admin:isAdmin(user)}:undefined,appearance)
      return entry?json(201,entry):json(503,{error:'Plaza is full'})
     }
     const match=/^Bearer ([A-Za-z0-9_-]{32})$/.exec(req.headers.authorization||'')
@@ -101,7 +111,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store) 
     if(path==='/api/plaza/leave'){plaza.leave(match[1]);return json(200,{ok:true})}
     if(path!=='/api/plaza/input')return json(404,{error:'Not found'})
     let body=''
-    for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>512)return json(413,{error:'Too large'})}
+    for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1024)return json(413,{error:'Too large'})}
     let command
     try{command=JSON.parse(body)}catch{return json(400,{error:'Invalid command'})}
     const snapshot=plaza.input(match[1],command)

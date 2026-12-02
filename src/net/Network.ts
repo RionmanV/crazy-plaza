@@ -9,7 +9,10 @@ export interface PlayerCommand {
  gas?:number; steer?:number
  // Skill cast (one-shot): skill id and ground target.
  cast?:string; tx?:number; tz?:number
+ // A chat line (one per request) and the newest chat message id already shown.
+ chat?:string; seen?:number
 }
+export type ChatMessage={id:number;from:string;text:string;system:boolean}
 export interface PlayerSnapshot {
  seat?:number
  car?:number
@@ -17,9 +20,11 @@ export interface PlayerSnapshot {
  id:string; name:string; x:number; z:number; y:number; yaw:number; hp:number; moving:boolean; running:boolean
  dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; bounces?:number; warped?:number; vy?:number; ack:number; weapon:WeaponName; combo:number
  attack:number; hit:number; hitWeapon:WeaponName; landed:number; cooldown:number; respawn:number
- casts:number; castSkill:string; castX:number; castZ:number
+ casts:number; castSkill:string; castX:number; castZ:number; castFromX?:number; castFromZ?:number
+ // Bumped when an admin gives this player something (reload the bag).
+ grants?:number
 }
-type Command=Omit<PlayerCommand,'sequence'|'cast'|'tx'|'tz'>
+type Command=Omit<PlayerCommand,'sequence'|'cast'|'tx'|'tz'|'chat'|'seen'>
 type Cast={cast:string;tx:number;tz:number}
 // One-shot presses: kept until a poll actually delivers them, even across rate limits.
 const presses=['dodge','attack','jump','interact'] as const
@@ -35,6 +40,12 @@ export class PlazaNetwork {
  private lastCommand=idle()
  // A skill cast waiting to be delivered (survives rate limits like the presses do).
  private pendingCast?:Cast
+ // Chat lines waiting to go out, one per request and spaced to the server's rate limit.
+ private chatQueue:string[]=[]
+ private chatAt=0
+ private chatSeen=0
+ // Called with chat messages not shown yet.
+ onChat?:(messages:ChatMessage[])=>void
  active=false
  id=''
  players:PlayerSnapshot[]=[]
@@ -54,7 +65,11 @@ export class PlazaNetwork {
  close() {
   if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
   this.active=false;this.generation++;this.token='';this.id='';this.players=[];this.cars=[];this.busy=false
-  this.lastCommand=idle();this.pendingCast=undefined
+  this.lastCommand=idle();this.pendingCast=undefined;this.chatQueue=[];this.chatSeen=0
+ }
+ say(text:string){
+  const line=text.trim().slice(0,120)
+  if(this.active&&line&&this.chatQueue.length<4)this.chatQueue.push(line)
  }
  cast(skill:string,tx:number,tz:number){if(this.active)this.pendingCast={cast:skill,tx:+tx.toFixed(2),tz:+tz.toFixed(2)}}
  update(now:number,command:Command) {
@@ -77,6 +92,7 @@ export class PlazaNetwork {
   if(generation!==this.generation)return
   for(const key of presses)this.lastCommand[key]||=command[key]
   if(command.cast&&!this.pendingCast)this.pendingCast={cast:command.cast,tx:command.tx!,tz:command.tz!}
+  if(command.chat){this.chatQueue.unshift(command.chat);this.chatAt=0}
  }
  private async exchange(generation:number) {
   try {
@@ -88,10 +104,12 @@ export class PlazaNetwork {
     this.token=entry.token;this.id=entry.id;this.sequence=0
     if(entry.weapon){this.lastCommand.weapon=entry.weapon;this.onJoin?.(entry.weapon,entry.stars)}
    }
-   // Round floats: shorter bodies, well under the server's 512-byte limit.
+   // Round floats: shorter bodies, well under the server's 1 KB limit.
    const c=this.lastCommand
-   const command:PlayerCommand={...c,x:+c.x.toFixed(3),z:+c.z.toFixed(3),yaw:+c.yaw.toFixed(3),sequence:this.sequence++,...this.pendingCast}
+   const command:PlayerCommand={...c,x:+c.x.toFixed(3),z:+c.z.toFixed(3),yaw:+c.yaw.toFixed(3),sequence:this.sequence++,...this.pendingCast,seen:this.chatSeen}
    this.pendingCast=undefined
+   const time=performance.now()
+   if(this.chatQueue.length&&time>=this.chatAt){command.chat=this.chatQueue.shift();this.chatAt=time+650}
    for(const key of presses)this.lastCommand[key]=false
    this.onSend?.(command.sequence)
    let res:Response
@@ -101,8 +119,10 @@ export class PlazaNetwork {
    if(res.status===429){this.requeue(generation,command);return}
    if(res.status===401){this.token='';throw Error('Session expired')}
    if(!res.ok)throw Error('Connection unavailable')
-   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:CarSnapshot[];props?:PropSnapshot[]}
+   const snapshot=await res.json() as {players:PlayerSnapshot[];doors?:number[];cars?:CarSnapshot[];props?:PropSnapshot[];chat?:ChatMessage[]}
    if(generation!==this.generation)return
+   const fresh=(snapshot.chat??[]).filter(m=>m.id>this.chatSeen)
+   if(fresh.length){this.chatSeen=Math.max(...fresh.map(m=>m.id));this.onChat?.(fresh)}
    this.cars=snapshot.cars??[];this.players=snapshot.players;this.props=snapshot.props??[];this.doors=Object.assign(snapshot.doors??[],{knocked:new Set(this.props.map(p=>p[0]))});this.version++;this.state='online'
   } catch {
    if(generation!==this.generation)return

@@ -54,6 +54,20 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 #mini-map-button{position:absolute;pointer-events:auto;top:20px;right:20px;padding:5px 5px 7px;background:#f7e7bf;color:#394e3b;border-radius:13px;box-shadow:0 3px #675638}
 #mini-map-button canvas{display:block;width:clamp(105px,16vw,166px);height:auto;border-radius:8px;border:1px solid #676346}
 #mini-map-button span{display:block;margin-top:5px;font-size:11px}
+/* Chat: left of the minimap. Lines fade after a while; open shows them all and the input. */
+#chat{position:absolute;top:20px;right:calc(clamp(105px,16vw,166px) + 44px);width:min(330px,32vw);display:flex;flex-direction:column;gap:5px;pointer-events:none;font-size:13px;z-index:2}
+#chat-log{display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-height:210px;overflow:hidden}
+#chat.open #chat-log{overflow-y:auto;pointer-events:auto;background:#293c3299;border-radius:12px;padding:6px}
+.chat-line{margin:0;background:#293c32c4;color:#fff8e6;padding:4px 9px;border-radius:9px;max-width:100%;overflow-wrap:anywhere;line-height:1.35;transition:opacity .8s}
+.chat-line b{color:#ffd77a;margin-right:7px}
+.chat-line.system{color:#a9ecff;font-style:normal}
+.chat-line.old{opacity:0}
+#chat.open .chat-line.old{opacity:1}
+#chat form{display:none;pointer-events:auto}
+#chat.open form{display:block}
+#chat input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:2px solid #675638;background:#fff8e6;color:#394e3b;font:inherit}
+#chat-hint{align-self:flex-start;pointer-events:auto;padding:3px 9px;font-size:11px;background:#f7e7bfcc;color:#394e3b;border-radius:9px;box-shadow:0 2px #675638}
+#chat.open #chat-hint{display:none}
 #respawn-status{position:absolute;left:50%;top:39%;transform:translateX(-50%);background:#293c32ee;padding:11px 17px;border-radius:12px;width:max-content;max-width:90vw}
 .plaza-panel{position:fixed;inset:0;z-index:4;background:#223c31a8;display:grid;place-items:center;padding:12px;overflow:auto}
 .plaza-card{width:min(94vw,620px);background:#fff0ce;color:#334c3c;border:3px solid #594830;border-radius:22px;padding:14px 18px;box-shadow:0 6px #594830,0 10px 35px #192f25aa}
@@ -139,6 +153,8 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .slot-weapon-stars{position:absolute;top:2px;right:4px;font-size:10px;color:#ffd16d;letter-spacing:-1px}
 @media(max-width:900px){#hotbar{bottom:76px}#prompt{bottom:150px}}
 @media(max-width:500px){
+ #chat{top:10px;right:calc(85px + 34px);width:42vw;font-size:11px}
+ #chat-log{max-height:120px}
  #side-buttons{right:10px;top:auto;bottom:84px;transform:none}
  #side-buttons button{width:52px;height:52px}
  .side-panel{right:10px;left:10px;width:auto;top:auto;bottom:10px;transform:none;max-height:70dvh;z-index:5}
@@ -162,6 +178,7 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
  .touch-actions button{min-height:44px;padding:4px;font-size:12px}#game{touch-action:none}
  #hotbar{left:50%;top:auto;bottom:12px;transform:translateX(-50%);flex-direction:row;gap:5px;pointer-events:auto}
  .slot,#slot-roll,#slot-weapon{width:44px;height:46px;transform:none;margin:0}#prompt{bottom:70px;font-size:11px}
+ #chat{right:calc(85px + 34px);width:38vw;font-size:11px}#chat-log{max-height:110px}
  #mini-map-button canvas{width:85px}#side-buttons{right:12px;top:112px;bottom:auto;transform:none;gap:6px}#side-buttons button{width:44px;height:44px}
  footer{bottom:auto;top:65px;left:12px;width:auto;right:auto}footer span{display:none}
  #touch-controls p{display:none}

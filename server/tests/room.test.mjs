@@ -6,9 +6,9 @@ import {bouncePads,springs,boostPads,mudPatches,river,riverFlow,bridges,windFiel
 import {skills} from '../shared/skills.mjs'
 import {weapons,windupFor,rangeFor,arcFor} from '../shared/weapons.mjs'
 
-function scenario() {
+function scenario(hooks) {
  let now=0
- const room=createPlaza(()=>now)
+ const room=createPlaza(()=>now,hooks)
  const advance=milliseconds=>{
   for(let n=0;n<milliseconds;n+=10){now+=10;room.tick()}
  }
@@ -499,4 +499,69 @@ test('lightning fells a tree; a fallen tree stops blocking until it stands up',(
   assert.equal(fallen[4],1)
   assert.ok(trees.length>0)
  })
+})
+
+const settle=()=>new Promise(resolve=>setImmediate(resolve))
+const texts=snapshot=>snapshot.chat.map(m=>m.text)
+
+test('chat reaches everyone once; private replies only their player; flood is limited',()=>{
+ const {advance,connect}=scenario()
+ const a=connect('철수'),b=connect('영희')
+ advance(50);a.send({chat:'  안녕하세요  '})
+ advance(50);let seen=b.send()
+ const line=seen.chat.find(m=>m.text==='안녕하세요')
+ assert.ok(line,'control characters stripped, trimmed');assert.equal(line.from,'철수');assert.equal(line.system,false)
+ advance(50);assert.ok(!b.send({seen:line.id}).chat.some(m=>m.id===line.id),'acknowledged lines are not sent again')
+ advance(700);a.send({chat:'도배'});advance(50);a.send({chat:'도배2'})
+ advance(50);seen=b.send();assert.ok(texts(seen).includes('도배'));assert.ok(!texts(seen).includes('도배2'),'too fast')
+ advance(50);b.send({chat:'/money 철수 100'})
+ advance(50);assert.ok(texts(b.send()).includes('명령어는 관리자만 쓸 수 있어요.'))
+ advance(50);assert.ok(!texts(a.send()).some(t=>t.includes('관리자')),'the reply is private')
+ advance(50);assert.ok(!texts(a.send()).some(t=>t.startsWith('/')),'commands are not said aloud')
+})
+
+test('admin commands: tp, summon, give, skill and money save to the account first',async()=>{
+ const grants=[]
+ const {room,advance,connect}=scenario({onGrant:async(kind,uid,value,count)=>{grants.push([kind,uid,value,count]);return kind==='gold'?String(1000+count):undefined}})
+ const admin=connect('관리자',{uid:'boss',admin:true}),b=connect('영희',{uid:'yh',owned:['fist']}),guest=connect()
+ room._place(admin.token,5,5);room._place(b.token,9,5);room._place(guest.token,-20,10)
+ advance(50)
+ let say=async text=>{advance(700);guest.send();b.send();advance(50);admin.send({chat:text});await settle();advance(50);return texts(admin.send())}
+ assert.ok((await say('/tp 영희 관리자')).some(t=>t.includes('영희 → 관리자')))
+ advance(50);let snap=b.send(),me=player(snap,b.id),boss=player(snap,admin.id)
+ assert.ok(Math.hypot(me.x-boss.x,me.z-boss.z)<2,'beside the admin');assert.equal(me.warped,1)
+ assert.ok((await say('/tp '+player(snap,guest.id).name.replace(' ','')+' 나')).some(t=>t.includes('이동했어요')),'names match without spaces')
+ advance(50);const before=admin.send().cars.length
+ assert.ok((await say('/summon 오토바이')).some(t=>t.includes('소환')))
+ advance(50);snap=admin.send();const bike=snap.cars.at(-1)
+ assert.equal(snap.cars.length,before+1);assert.equal(bike.kind,'bike')
+ boss=player(snap,admin.id);assert.ok(bike.z>boss.z+1&&Math.abs(bike.x-boss.x)<.1,'in front of the admin (facing +z)')
+ assert.ok((await say('/summon 헬리콥터')).some(t=>t.includes('소환할 수 있는 것')))
+ assert.ok((await say('/give 영희 카타나 3')).some(t=>t.includes('카타나 3개')))
+ assert.deepEqual(grants.at(-1),['weapon','yh','katana',3])
+ advance(50);snap=b.send({weapon:'katana'});assert.equal(player(snap,b.id).weapon,'katana','now owned in the plaza');assert.equal(player(snap,b.id).grants,1)
+ assert.ok(texts(snap).some(t=>t.includes('받았어요')),'the target is told')
+ assert.ok((await say('/skill 영희 파도')).some(t=>t.includes('파도')))
+ assert.deepEqual(grants.at(-1),['skill','yh','wave',1])
+ assert.ok((await say('/money 영희 500')).some(t=>t.includes('+500')&&t.includes('1500')))
+ {const got=await say('/money '+player(snap,guest.id).name.replace(' ','')+' 5');assert.ok(got.some(t=>t.includes('계정이 없어')),JSON.stringify(got))}
+ assert.ok((await say('/money 없는사람 5')).some(t=>t.includes('광장에 없어요')))
+ assert.equal(grants.length,3)
+})
+
+test('wave rolls from the caster, sweeps players and vehicles in its path once',()=>{
+ const {room,advance,connect}=scenario()
+ const rule=skills.wave
+ const a=connect(undefined,{uid:'a',skills:['wave']}),b=connect(),c=connect()
+ room._place(a.token,5,5);room._place(b.token,5,10);room._place(c.token,5,1)
+ advance(50)
+ let snap=a.send({cast:'wave',tx:5,tz:5+rule.range})
+ assert.equal(player(snap,a.id).casts,1);assert.equal(player(snap,a.id).castSkill,'wave')
+ assert.equal(player(snap,a.id).castFromZ,5)
+ advance(rule.delay+5/rule.speed*1000+200)
+ snap=b.send()
+ assert.equal(player(snap,b.id).hp,maxHealth-rule.damage);assert.equal(player(snap,b.id).hitWeapon,'wave')
+ assert.ok(player(snap,b.id).z>10.5,'pushed along the wave')
+ assert.equal(player(snap,c.id).hp,maxHealth,'behind the caster is safe')
+ advance(2000);assert.equal(player(b.send(),b.id).hp,maxHealth-rule.damage,'hit once')
 })

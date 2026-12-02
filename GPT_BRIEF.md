@@ -28,9 +28,10 @@
 - `src/net/` 서버 통신(`Network.ts`), 로그인(`auth.ts`)
 - `src/character/` 캐릭터(`Player.ts` 동작·무기 들기, `AvatarModel.ts` 동물 외형)
 - `src/weapons/` 무기 아이템·아이콘, 공격 애니메이션 타이밍(`Combat.ts`), 보유 무기(`arsenal.ts`)
-- `src/skills/` 스킬 효과(라이트닝), 1·2·3 장착 칸
+- `src/skills/` 스킬 효과(라이트닝, 파도), 1·2·3 장착 칸
 - `src/world/` 맵 그리기(`World.ts`, `Landscape.ts`), 분수대, 지도
-- `src/ui/` 로비, 가방, 스킬 가방, 단축칸, 캐릭터 선택
+- `src/ui/` 로비, 가방, 스킬 가방, 단축칸, 캐릭터 선택, 채팅창(미니맵 왼쪽)
+- 무기·탈것·스킬·소품 목록과 관리자 채팅 명령어는 `CATALOG.md`
 - `server/index.mjs` HTTP API (로그인, 게스트, 가방, 강화, 광장 입장/입력)
 - `server/game/room.mjs` 광장 방 — 서버 판정 전부
 - `server/db/postgres.mjs` DB 접근 (+ 테스트용 메모리 저장소)

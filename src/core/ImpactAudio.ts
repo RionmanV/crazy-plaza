@@ -39,7 +39,7 @@ export class ImpactAudio {
   const ctx=this.ctx;if(!ctx)return
   const start=ctx.currentTime+delay
   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),volume=ctx.createGain()
-  source.buffer=this.noiseFor(ctx)
+  source.buffer=this.noiseFor(ctx);source.loop=true
   filter.type='bandpass';filter.Q.value=1.4
   filter.frequency.setValueAtTime(from,start)
   filter.frequency.exponentialRampToValueAtTime(to,start+length)
@@ -122,6 +122,14 @@ export class ImpactAudio {
   const v=Math.max(.15,Math.min(1,near))
   this.tone('sine',heavy?80:140,heavy?34:60,heavy?.4:.18,(heavy?.42:.2)*v,400)
   this.burst('lowpass',heavy?380:700,heavy?.35:.14,(heavy?.3:.15)*v)
+ }
+ // "휘우우욱": water rising with a rushing swell, then a heavy rolling wash and a low boom.
+ wave(near=1){
+  const v=Math.max(.15,Math.min(1,near))
+  this.whoosh(260,1500,.45,.22*v)
+  this.whoosh(1700,240,1.2,.3*v,.38)
+  this.whoosh(600,150,1.4,.18*v,.5)
+  this.tone('sine',110,42,1.1,.2*v,320,.35)
  }
  roll(){this.whoosh(1400,350,.3,.16)}
  hop(){this.tone('sine',260,520,.12,.05,1400)}
