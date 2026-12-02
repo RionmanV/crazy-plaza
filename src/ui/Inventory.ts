@@ -6,6 +6,7 @@ const slotCount=8
 
 // Bag panel on the right. I (or the side button) toggles it. Click selects an item; double-click,
 // right-click, E or the 장착 button equips it. 강화 merges two copies into one more star.
+// Only weapons the account owns are shown.
 export class Inventory {
  private readonly panel=document.querySelector<HTMLElement>('#inventory')!
  private readonly grid=this.panel.querySelector<HTMLElement>('.inventory-grid')!
@@ -18,13 +19,9 @@ export class Inventory {
   for(let i=0;i<slotCount;i++){
    const slot=document.createElement('button')
    slot.type='button';slot.className='inventory-slot'
-   const item=items[i]
-   if(item){
-    slot.innerHTML=item.icon+'<span class="slot-stars"></span><span class="slot-count"></span>'
-    slot.addEventListener('click',()=>this.select(i))
-    slot.addEventListener('dblclick',()=>{this.select(i);this.equipSelected()})
-    slot.addEventListener('contextmenu',e=>{e.preventDefault();this.select(i);this.equipSelected()})
-   } else {slot.disabled=true;slot.setAttribute('aria-label','빈 칸')}
+   slot.addEventListener('click',()=>this.select(i))
+   slot.addEventListener('dblclick',()=>{this.select(i);this.equipSelected()})
+   slot.addEventListener('contextmenu',e=>{e.preventDefault();this.select(i);this.equipSelected()})
    this.grid.append(slot);this.slots.push(slot)
   }
   this.panel.querySelector('.panel-close')!.addEventListener('click',()=>this.close())
@@ -32,41 +29,47 @@ export class Inventory {
   this.render()
  }
  get open(){return !this.panel.hidden}
+ private get items(){return items.filter(item=>this.arsenal.owns(item.weapon))}
  toggle(){this.show(!this.open)}
  close(){this.show(false)}
  private show(open:boolean){
   if(open===this.open)return
   this.panel.hidden=!open;this.message=''
-  if(open){this.selected=Math.max(0,items.findIndex(i=>i.weapon===this.equipped()));void this.arsenal.load()}
+  if(open){this.selected=Math.max(0,this.items.findIndex(i=>i.weapon===this.equipped()));void this.arsenal.load()}
   this.render();this.onToggle(open)
  }
  private equipped(){return this.arsenal.list.find(o=>o.equipped)?.weapon??'fist'}
  // E while the bag is open: equip the selected item. Returns false when nothing was equipped.
  equipSelected(){
-  const item=items[this.selected]
+  const item=this.items[this.selected]
   if(!this.open||!item)return false
   this.onEquip(item.weapon)
   return true
  }
- private select(index:number){if(items[index]){this.selected=index;this.message='';this.render()}}
+ private select(index:number){if(this.items[index]){this.selected=index;this.message='';this.render()}}
  private async upgrade(weapon:WeaponName){
   try{await this.arsenal.upgrade(weapon);this.message=itemFor(weapon).name+' 강화 성공! '+starText(this.arsenal.stars(weapon))}
   catch(e){this.message=e instanceof Error?e.message:'강화하지 못했어요.'}
   this.render()
  }
  private render(){
-  const equipped=this.equipped()
+  const equipped=this.equipped(),list=this.items
   this.slots.forEach((slot,i)=>{
-   const item=items[i]
-   slot.classList.toggle('selected',i===this.selected)
-   if(!item)return
+   const item=list[i]
+   slot.classList.toggle('selected',Boolean(item)&&i===this.selected)
+   slot.disabled=!item
+   if(slot.dataset.weapon!==(item?.weapon??'')){
+    slot.dataset.weapon=item?.weapon??''
+    slot.innerHTML=item?item.icon+'<span class="slot-stars"></span><span class="slot-count"></span>':''
+   }
+   if(!item){slot.classList.remove('equipped');slot.setAttribute('aria-label','빈 칸');return}
    const owned=this.arsenal.get(item.weapon)
    slot.classList.toggle('equipped',item.weapon===equipped)
    slot.querySelector('.slot-stars')!.textContent=starText(owned.stars)
    slot.querySelector('.slot-count')!.textContent=owned.copies>1?'×'+owned.copies:''
    slot.setAttribute('aria-label',`${item.name} ${owned.stars}성 ${owned.copies}개`)
   })
-  const item=items[this.selected]
+  const item=list[this.selected]
   this.info.replaceChildren()
   if(!item)return
   const owned=this.arsenal.get(item.weapon)

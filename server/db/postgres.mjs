@@ -55,7 +55,7 @@ export function memoryStoreForTests() {
  const sessions=new Map(),owned=new Map()
  let guests=0
  const arsenal=uid=>{
-  if(!owned.has(uid))owned.set(uid,{fists:{stars:0,copies:1,max:2},hammer:{stars:0,copies:1,max:1}})
+  if(!owned.has(uid))owned.set(uid,{fists:{stars:0,copies:1,max:2},hammer:{stars:0,copies:1,max:1},katana:{stars:0,copies:1,max:2}})
   return owned.get(uid)
  }
  const withStars=user=>user&&{...user,skills:['lightning'],stars:Object.fromEntries(Object.entries(arsenal(user.id)).map(([k,v])=>[k,v.stars]))}
@@ -76,7 +76,7 @@ export function memoryStoreForTests() {
   async revoke(hash){sessions.delete(hash)},
   async nickname(uid,value){for(const user of sessions.values())if(user.id===uid)user.nickname=value},
   async inventory(uid){
-   const names={fists:'맨주먹',hammer:'뿅망치'},equipped=[...sessions.values()].find(u=>u.id===uid)?.weapon||'fists'
+   const names={fists:'맨주먹',hammer:'뿅망치',katana:'카타나'},equipped=[...sessions.values()].find(u=>u.id===uid)?.weapon||'fists'
    return {characters:[{id:'duck',name:'오리',equipped:true}],skills:['lightning'],weapons:Object.entries(arsenal(uid)).map(([id,v])=>
     ({id,name:names[id],equipped:id===equipped,stars:v.stars,copies:v.copies,maxStars:v.max}))}
   }

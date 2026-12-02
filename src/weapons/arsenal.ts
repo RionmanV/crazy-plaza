@@ -1,11 +1,11 @@
-import {weapons,weaponNames,copiesPerStar,type WeaponName} from '../../server/shared/weapons.mjs'
+import {weapons,starterWeapons,copiesPerStar,type WeaponName} from '../../server/shared/weapons.mjs'
 import {itemFor} from './items'
 import {skillNames,type SkillName} from '../../server/shared/skills.mjs'
 
 // The weapons this account owns, as saved in the database: star level and number of copies.
 export interface Owned {weapon:WeaponName;name:string;stars:number;copies:number;maxStars:number;equipped:boolean}
 
-const starter=():Owned[]=>weaponNames.map(weapon=>({weapon,name:weapons[weapon].name,stars:0,copies:1,
+const starter=():Owned[]=>starterWeapons.map(weapon=>({weapon,name:weapons[weapon].name,stars:0,copies:1,
  maxStars:weapons[weapon].maxStars,equipped:weapon==='fist'}))
 
 // Client copy of the bag. load() pulls it from the server (Google or guest account); without an
@@ -20,7 +20,10 @@ export class Arsenal {
  private listeners:(()=>void)[]=[]
  onChange(listener:()=>void){this.listeners.push(listener)}
  private changed(){for(const listener of this.listeners)listener()}
- get(weapon:WeaponName){return this.list.find(o=>o.weapon===weapon)??starter().find(o=>o.weapon===weapon)!}
+ owns(weapon:WeaponName){return this.list.some(o=>o.weapon===weapon)}
+ // A weapon not in the bag reads as 0 copies.
+ get(weapon:WeaponName):Owned{return this.list.find(o=>o.weapon===weapon)??
+  {weapon,name:weapons[weapon].name,stars:0,copies:0,maxStars:weapons[weapon].maxStars,equipped:false}}
  stars(weapon:WeaponName){return this.get(weapon).stars}
  // Why a weapon cannot be upgraded right now, or '' when it can.
  blocker(weapon:WeaponName){

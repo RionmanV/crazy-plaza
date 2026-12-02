@@ -4,13 +4,26 @@
 // Stars (★) unlock longer combos: a weapon starts at 0★ and merging two copies adds a star.
 //  fist:   0★ jab · 1★ one-two · 2★ one-two-three
 //  hammer: 0★ one sweep · 1★ two sweeps (2★ not designed yet, so it caps at 1★)
+//  katana: 0★ diagonal slash · 1★ second slash crossing it (an X) · 2★ flurry of stabs ending in a lunge
+//
+// Optional per-hit arrays override the single value for that hit of the combo:
+//  windups (ms before the hit lands), ranges, arcs (min cos of the angle off the facing direction).
 export const weapons = {
  fist: {name:'주먹', damage:[15,15,22], knock:[8,16,26], windup:110, chain:280, recover:520, window:650,
   range:2.35, arc:.43, maxStars:2},
  hammer: {name:'뿅망치', damage:[25,25], knock:[34,34], windup:300, chain:720, recover:1080, window:1700,
-  range:3.3, arc:-.2, maxStars:1}
+  range:3.3, arc:-.2, maxStars:1},
+ katana: {name:'카타나', damage:[15,15,20], knock:[10,12,18], windup:80, windups:[80,80,300], chain:250, recover:470, window:650,
+  range:2.9, arc:.15, ranges:[2.9,2.9,3.5], arcs:[.15,.15,.62], maxStars:2}
 }
 export const weaponNames = Object.keys(weapons)
+// Every account starts with these; others (the katana) are owned per account.
+export const starterWeapons = ['fist','hammer']
+
+// Per-hit values (fall back to the weapon's single value).
+export const windupFor = (weapon, hit) => { const w = weapons[weapon] || weapons.fist; return w.windups?.[hit] ?? w.windup }
+export const rangeFor = (weapon, hit) => { const w = weapons[weapon] || weapons.fist; return w.ranges?.[hit] ?? w.range }
+export const arcFor = (weapon, hit) => { const w = weapons[weapon] || weapons.fist; return w.arcs?.[hit] ?? w.arc }
 // Copies needed to add one star (two copies merge into one stronger weapon).
 export const copiesPerStar = 2
 
