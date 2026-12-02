@@ -17,9 +17,34 @@ foreach ($tool in 'git', 'gh', 'npm.cmd') {
 
 Step '1/6 저장소 상태 확인'
 $branch = (& git rev-parse --abbrev-ref HEAD).Trim()
-if ($branch -ne 'main') { Fail "지금 브랜치가 '$branch' 입니다. main에서 실행하세요: git switch main" }
 if (& git status --porcelain) { Fail '커밋 안 된 변경이 있습니다. 먼저 커밋하거나 정리하세요.' }
 Run git @('fetch', '--quiet', 'origin', 'main') 'GitHub에서 최신 내용을 받지 못했습니다.'
+# 작업 브랜치에서 실행하면: 그 브랜치를 main에 합친 뒤 배포합니다(물어본 뒤).
+if ($branch -ne 'main') {
+ $new = @(& git log --format='  - %s' "origin/main..$branch")
+ if ($new.Count -eq 0) {
+  Write-Host "지금 '$branch' 브랜치에는 main에 없는 새 작업이 없습니다. main으로 바꿔 배포합니다."
+ } else {
+  Write-Host "지금 '$branch' 브랜치입니다. main에 아직 없는 작업:"
+  $new | ForEach-Object { Write-Host $_ }
+  if (-not $Yes) {
+   $answer = Read-Host '이 작업을 main에 합치고 배포할까요? (y/n)'
+   if ($answer -notmatch '^(y|yes|ㅇ|응|네)$') { Write-Host '아무것도 바꾸지 않았습니다.'; exit 0 }
+   $Yes = $true  # 합치기로 한 것이 곧 배포 허락이라 아래에서 다시 묻지 않습니다.
+  }
+ }
+ Run git @('switch', '--quiet', 'main') 'main으로 바꾸지 못했습니다.'
+ Run git @('pull', '--ff-only', '--quiet', 'origin', 'main') 'main 받아오기 실패: 이 PC와 GitHub의 main이 서로 다르게 갈라졌습니다.'
+ if ($new.Count -gt 0) {
+  & git merge --no-edit --quiet $branch
+  if ($LASTEXITCODE -ne 0) {
+   & git merge --abort 2>$null
+   & git switch --quiet $branch
+   Fail "'$branch'를 main에 합치다 충돌이 났습니다. 원래 브랜치로 돌려놨습니다. AI에게 '충돌 해결해줘'라고 맡기세요."
+  }
+  Write-Host "'$branch'를 main에 합쳤습니다." -ForegroundColor Green
+ }
+}
 $behind = [int](& git rev-list --count HEAD..origin/main)
 $ahead = [int](& git rev-list --count origin/main..HEAD)
 if ($behind -gt 0) {
