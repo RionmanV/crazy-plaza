@@ -28,6 +28,8 @@ export class Props{
  private slots:Slot[][]=props.map(()=>[])
  private stamps:(Stamp|null)[]
  private live=new Map<number,Live>()
+ private hiddenHouse=-1
+ private houseProps=new Map<number,number[]>()
  // build(id, parent): draws prop `id` standing, in world coordinates (used when there is no stamp).
  // stamp(id): its kind (key), how to build that kind at the origin, and where it stands.
  // onKnock(id): a prop just got knocked; onLand(id): it hit the ground after tipping over (sounds).
@@ -44,6 +46,10 @@ export class Props{
   const templates=new Map<string,Part[]>(),groups=new Map<string,{key:string;cell:string;ids:number[]}>()
   const buckets=new Map<string,{material:T.Material;casts:boolean;cell:string;parts:{id:number;geometry:T.BufferGeometry}[]}>()
   for(const [id,prop] of props.entries()){
+   if(prop.house>=0){
+    const group=this.houseProps.get(prop.house)??[]
+    group.push(id);this.houseProps.set(prop.house,group)
+   }
    const s=this.stamps[id],cell=cellOf(prop.x,prop.z)
    if(s){
     if(!templates.has(s.key))templates.set(s.key,template(s.build))
@@ -92,6 +98,20 @@ export class Props{
   }
   // One group per cell, hidden as a whole when off screen (cull.ts).
   for(const {group,box} of cells.values()){addCell(group,box);freeze(group)}
+ }
+ hideHouseInterior(house:number){
+  if(this.hiddenHouse===house)return
+  for(const id of this.houseProps.get(this.hiddenHouse)??[]){
+   const live=this.live.get(id)
+   if(live)live.outer.visible=true
+   else this.show(id,true)
+  }
+  this.hiddenHouse=house
+  for(const id of this.houseProps.get(house)??[]){
+   const live=this.live.get(id)
+   if(live)live.outer.visible=false
+   else this.show(id,false)
+  }
  }
  // Hide or restore a prop where it stands (its stamp, or its vertices in a batch).
  private show(id:number,visible:boolean){
@@ -142,13 +162,13 @@ export class Props{
    const lift=prop.kind==='lamp'?.24:prop.kind==='tree'?0:prop.kind==='bench'?.34:prop.r*.55
    live.outer.position.set(prop.x+live.x,(prop.base??0)+Math.sin(live.tilt)*lift,prop.z+live.z)
    // Blinks during the last seconds before it stands back up.
-   live.outer.visible=left>propBlink/1000||Math.floor(now/110)%2===0
+   live.outer.visible=(this.hiddenHouse<0||prop.house!==this.hiddenHouse)&&(left>propBlink/1000||Math.floor(now/110)%2===0)
   }
   for(const [id,live] of this.live){
    if(seen.has(id))continue
    this.scene.remove(live.outer)
    live.outer.traverse(o=>{if(o instanceof T.Mesh&&ownGeometry(o.geometry))o.geometry.dispose()})
-   this.live.delete(id);this.show(id,true)
+   this.live.delete(id);this.show(id,this.hiddenHouse<0||props[id].house!==this.hiddenHouse)
   }
  }
 }

@@ -185,9 +185,12 @@ export class Input {
  reset(){this.stickX=this.stickY=0;this.setRun(false);this.attackReleased=false;this.attackPointer=this.climbPointer=this.descendPointer=this.toolPointer=-1;this.toolMouse=false;this.toolUses=false;this.selected=-1;document.querySelectorAll(".aiming").forEach(e=>e.classList.remove("aiming"));this.keys.clear();this.hasPointer=false;this.attacks=this.dodges=this.jumps=false}
  private stickX=0
  private stickY=0
- axis(positive:string,negative:string){
+ axis(positive:string,negative:string,driving=false){
   const keys=Number(this.keys.has(positive))-Number(this.keys.has(negative))
-  const stick={KeyD:this.stickX,KeyA:-this.stickX,KeyS:this.stickY,KeyW:-this.stickY}
+  const {stickX,stickY}=this
+  const peak=Math.max(Math.abs(stickX),Math.abs(stickY))
+  const scale=driving&&peak>0?Math.min(1,Math.hypot(stickX,stickY))/peak:1
+  const stick={KeyD:stickX*scale,KeyA:-stickX*scale,KeyS:stickY*scale,KeyW:-stickY*scale}
   return keys||(stick[positive as keyof typeof stick]??0)
  }
  get run(){return this.runOn||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')}

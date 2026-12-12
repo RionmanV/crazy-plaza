@@ -32,4 +32,5 @@ export function nearFountain(player:Position):boolean
 type Actor={hp:number;car?:number;seat?:number;sitting?:number;npc?:string;angry?:boolean;x:number;z:number;y?:number}
 export const campfires:readonly {x:number;z:number;r:number}[]
 export function chooseVehicle(player:Position,cars:readonly (Car&{id:number})[],players:readonly Actor[],open:Doors,yaw?:number,mayDrive?:(car:Car&{id:number})=>boolean):{kind:'car';id:number;seat:number}|undefined
+export function canReachOutdoorParking(player:Position,spot:import('./realty.mjs').ParkingSpot|undefined):boolean
 export function chooseInteraction(player:Position&{id?:string},players:readonly Actor[],open:Doors,yaw?:number,vehicles?:readonly (Car&{id:number})[]):{kind:'dealer'|'hall'|'parking'|'villaFixture'|'villaPole'|'seat'|'door'|'fountain'|'shop'|'gachaMachine'|'talk'|'campfire'|'marshmallow'|'tube'|'food'|'grandma'|'bell'|'kettle'|'clerk'|'npc'|'swingPush'|'assistant'|'aiduck'|'mansionLift'|'mansionFixture'|'mansionGarage'|'observatoryLift'|'apartmentLift';id:number;x:number;z:number}|undefined

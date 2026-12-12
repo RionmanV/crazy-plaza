@@ -7,7 +7,7 @@ import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSigh
 import {npcAppearance,holdsQuestItem,questItems,endingLine} from '../shared/npcs.mjs'
 import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,jetSet} from '../shared/apparel.mjs'
 import {emoteIds} from '../shared/emotes.mjs'
-import {seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
+import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
 import {clerks} from '../shared/center.mjs'
 import {dungeon,keeper,dungeonLobby,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
@@ -51,7 +51,7 @@ import {emptyGacha,gachaPurchase,machines,prizeName,publicMachines} from '../sha
 import {defaultDealer,dealerItems,nearDealer,normalizeDealer} from '../shared/dealer.mjs'
 import {havenAt,shielded} from '../shared/havens.mjs'
 import {homeAt,homeExit,lockedHomes,homeBarrier,homeOfDoor,homeSpots,spotOf,parkingBarrier} from '../shared/homes.mjs'
-import {halls,nearKeeper,realtyId,listingRealty,nearHallKeeper,homeLabel,homeIds,parkingSpots,parkingReach} from '../shared/realty.mjs'
+import {halls,nearKeeper,realtyId,listingRealty,nearHallKeeper,homeLabel,homeIds,parkingSpots} from '../shared/realty.mjs'
 import {shopPurchase,homePurchase,goodName,shopTitles,normalizeShopGoods,shopIds} from '../shared/shopgoods.mjs'
 import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/nap.mjs'
 
@@ -696,7 +696,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.callReady=time+1500
    const mine=myHome(player),spot=parkingSpots[command.parkCar.spot]
    if(!spot||spot.home!==mine?.home)reply(player,'내 집 주차칸에서만 꺼낼 수 있어요.')
-   else if(Math.hypot(player.x-spot.x,player.z-spot.z)>spot.d+parkingReach)reply(player,'내 집 주차칸 가까이에서 꺼낼 수 있어요.')
+   else if(!canReachOutdoorParking(player,spot))reply(player,'집 밖에서 주차칸에 가까이 가면 차를 꺼낼 수 있어요.')
    else if(ownedCar(player,command.parkCar.car,false,undefined,spot))reply(player,'주차칸에 차를 꺼냈어요. 여기 세워 두면 다음에 와도 그대로 있어요.')
   }
   // 내 집 app: who else may go in.

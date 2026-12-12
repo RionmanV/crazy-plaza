@@ -5,7 +5,7 @@ import {parkWave,parkSurfStep,wavePeriod,parkCurrent,waveDistance,onDiveDeck,onD
 import {wrapSwing,swingAirDrag} from '../server/shared/playground-motion.mjs'
 /// <reference types="vite/client" />
 import * as T from 'three'
-import {chooseInteraction,chooseVehicle,seats,turnCarousel,carouselSpeed,campfires,moveRides,rideState,aimCannons} from '../server/shared/plaza-interactions.mjs'
+import {canReachOutdoorParking,chooseInteraction,chooseVehicle,seats,turnCarousel,carouselSpeed,campfires,moveRides,rideState,aimCannons} from '../server/shared/plaza-interactions.mjs'
 import {fireNear,snackPop,roastName} from '../server/shared/marshmallow.mjs'
 import {FountainCoins} from './weapons/FountainCoins'
 import {RepulsorFx} from './weapons/RepulsorFx'
@@ -89,7 +89,7 @@ import {loadingProgress,loadingDone,nextPaint} from './ui/Loading'
 import type {FloorMarker} from './world/CutawayActors'
 import {hasJetSet,jetSet,apparel,headSlots} from '../server/shared/apparel.mjs'
 import {villaFixtures} from '../server/shared/villas.mjs'
-import {halls,nearHallKeeper,parkingSpots,parkingAt,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
+import {halls,nearHallKeeper,parkingSpots,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
 import {homeOfHouse} from '../server/shared/homes.mjs'
 import {weapons,isHammer,isGun,ak47Magazine,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
 
@@ -1090,7 +1090,9 @@ renderer.setAnimationLoop((now:number)=>{
  if(photoCamera.open&&playing&&!chat.isOpen){const pace=16*dt/camera.view.zoom;camera.panBy(input.axis('KeyD','KeyA')*pace,input.axis('KeyW','KeyS')*pace)}
  let useYaw:number|undefined
  motion.set(0,0,0)
- const gas=canMove?input.axis('KeyW','KeyS'):0,steer=canMove?input.axis('KeyD','KeyA'):0
+ const riding=network.cars.find(c=>c.id===self?.car)
+ const driving=!!riding&&self?.seat===0&&!isAquatic(riding)
+ const gas=canMove?input.axis('KeyW','KeyS',driving):0,steer=canMove?input.axis('KeyD','KeyA',driving):0
  // Q held (top-down view): the duck keeps facing the way it faced when Q went down, whatever the
  // mouse does; shots and skills still go toward the mouse, so you can fire up, down and to the sides.
  const facingHeld=canAct&&!camera.aiming&&input.keys.has('KeyQ')
@@ -1146,7 +1148,6 @@ renderer.setAnimationLoop((now:number)=>{
  moveRides()
  aimCannons(rides.cannons?.map(c=>c[0])??[]);cannonView.aims=rides.cannons??[]
  const seat=seats[self?.sitting??-1]
- const riding=network.cars.find(c=>c.id===self?.car)
  const honk=!!(canAct&&riding&&self?.seat===0&&hasHorn(riding)&&self.hp>0)
  const horn=honk&&input.climbHeld,hornTap=honk&&actions.jump
  // 상향등: the driver's H flicks them; boarding picks up whatever the vehicle already had.
@@ -1314,7 +1315,7 @@ renderer.setAnimationLoop((now:number)=>{
  }
  {const talking=clerks.find(c=>c.id===centerDesk.who);if(talking&&Math.hypot(pos.x-talking.x,pos.z-talking.z)>clerkReach+2.5)centerDesk.close()}
  if(shop.open&&(shop.dealer?!nearDealer(pos):shop.listed==='mart'?shops[counterNear(pos.x,pos.z,pos.y)]?.kind!=='mart':
-  shop.listed==='parking'?parkingAt(pos.x,pos.z)<0:shop.listed==='realty'?!shop.atRealty(pos.x,pos.z,pos.y):shop.listed?!nearHallKeeper(shop.listed,pos.x,pos.z,pos.y):
+  shop.listed==='parking'?!parkingSpots.some(spot=>canReachOutdoorParking(pos,spot)):shop.listed==='realty'?!shop.atRealty(pos.x,pos.z,pos.y):shop.listed?!nearHallKeeper(shop.listed,pos.x,pos.z,pos.y):
   shop.machine>=0?!canUseGacha(pos,shop.machine):counterNear(pos.x,pos.z,pos.y)!==shop.shop))shop.close()
  {const bot=assistantMenu.open?network.players.find(p=>p.id===assistantMenu.who):undefined;if(assistantMenu.open&&(!bot||(bot.car??-1)>=0||Math.hypot(pos.x-bot.x,pos.z-bot.z)>5))assistantMenu.close();else assistantMenu.update(bot)}
  {const duck=duckMenu.open?network.players.find(p=>p.id===duckMenu.who):undefined;if(duckMenu.open&&(!duck||(duck.car??-1)>=0||Math.hypot(pos.x-duck.x,pos.z-duck.z)>6))duckMenu.close();else duckMenu.update(duck)}

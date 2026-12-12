@@ -187,6 +187,10 @@ export function chooseVehicle(player,cars,players,open,yaw,mayDrive=()=>true){
  }
  return facing(player,candidates,yaw)
 }
+export function canReachOutdoorParking(player,spot){
+ return Boolean(spot)&&Math.abs(player.y??0)<.75&&houseAt(player.x,player.z)<0&&
+  Math.abs(player.x-spot.x)<spot.w+parkingReach*.6&&Math.abs(player.z-spot.z)<spot.d+.9
+}
 export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  const active=players.filter(p=>p.hp>0)
  const taken=new Set(active.map(p=>p.sitting))
@@ -246,8 +250,8 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  // 부동산 / 옷가게 / 스킬 가게: the keeper behind the counter (the window opens on the screen).
  halls.forEach((hall,id)=>{if(nearKeeper(hall,player.x,player.z,player.y)){const k=hallKeeper(hall);candidates.push({kind:'hall',id,x:k.x,z:k.z})}})
  // The homes' outdoor parking spaces (노을 마을, 솔바람 저택): the owner takes a car out there.
- if(Math.abs(player.y)<.75)parkingSpots.forEach((p,id)=>{
-  if(Math.abs(player.x-p.x)<p.w+parkingReach*.6&&Math.abs(player.z-p.z)<p.d+.9)candidates.push({kind:'parking',id,x:p.x,z:p.z})
+ parkingSpots.forEach((p,id)=>{
+  if(canReachOutdoorParking(player,p))candidates.push({kind:'parking',id,x:p.x,z:p.z})
  })
  // At a shop's counter: talk to the merchant (the trade window opens on the client).
  const shop=counterNear(player.x,player.z,player.y)

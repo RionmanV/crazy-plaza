@@ -1,4 +1,27 @@
 import test from 'node:test'
+import {createPlaza} from '../game/room.mjs'
+import {canReachOutdoorParking,chooseInteraction} from '../shared/plaza-interactions.mjs'
+import {villageHomes,parkingSpots} from '../shared/realty.mjs'
+
+test('소형주택 벽 안에서는 옆 주차칸을 조작할 수 없다',async()=>{
+ const home=villageHomes[0],id=parkingSpots.findIndex(spot=>spot.home===home.id),spot=parkingSpots[id]
+ const inside={x:home.x+2.85,y:0,z:home.z}
+ const outside={x:spot.x,y:0,z:spot.z}
+ assert.equal(canReachOutdoorParking(inside,spot),false)
+ assert.equal(canReachOutdoorParking(outside,spot),true)
+ assert.notEqual(chooseInteraction(inside,[],[])?.kind,'parking')
+ assert.deepEqual(chooseInteraction(outside,[],[]),{kind:'parking',id,x:outside.x,z:outside.z})
+ let time=2000,sequence=0
+ const room=createPlaza(()=>time)
+ const who=room.join('집주인',{uid:'owner',gear:['myCar']})
+ room.setHomes([{home:home.id,owner:'owner',guests:[]}])
+ const summon=()=>room.input(who.token,{x:0,z:0,yaw:0,weapon:'fist',sequence:sequence++,parkCar:{spot:id,car:'myCar'}})
+ room._place(who.token,inside.x,inside.z)
+ assert.ok(!summon().cars.some(car=>car.owner===who.id))
+ time+=1600
+ room._place(who.token,outside.x,outside.z)
+ assert.ok(summon().cars.some(car=>car.owner===who.id))
+})
 import {autoSteer,indoors,planRoute} from '../shared/autopilot.mjs'
 
 test('택시는 건물 안 목적지를 실외에 정하고 보행자가 서 있으면 멈춘 뒤 우회한다',()=>{

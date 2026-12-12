@@ -1,26 +1,37 @@
 import * as T from 'three'
 import {queueInterior} from './cull'
 
-// A building between the camera and the duck (when the duck is outside it) turns into a ghost:
-// its outside shell (walls, roof, windows) drawn at 20% and everything inside it not drawn, so you
-// see the duck through a faint building instead of looking into its rooms. For the houses drawn as
+// A building between the camera and the duck (when the duck is outside it) turns into a ghost: it
+// looks just as it does from outside (roof, walls, windows; nothing of the inside), only faint, at
+// 20%, so the duck shows through it. Each of its meshes gets a twin that writes only depth, drawn
+// first; then the building is drawn at 20% where it is nearest, so its back walls, rooms and
+// furniture (all behind its own front surface) do not show through. For the houses drawn as
 // separate meshes (아파트A, 솔바람 저택, 대저택, 전망대); the city's merged buildings do the same in
-// their shader (shapes.ts, cutaway). A mesh is inside when it lies wholly within the footprint
-// (less a wall's thickness) below the roof, or when it or a parent is marked userData.ghostInner.
-export type GhostBox={x:number;z:number;w:number;d:number;yaw:number;top:number}
-type Entry={objects:T.Object3D[];box:GhostBox;shell?:T.Mesh[];inner?:T.Mesh[];on:boolean}
+// their shader (shapes.ts, cutaway).
+export type GhostBox={x:number;z:number;w:number;d:number;yaw:number;top:number;house?:number}
+type Entry={objects:T.Object3D[];box:GhostBox;meshes?:T.Mesh[];twins?:(T.Mesh|null)[];on:boolean}
 const entries:Entry[]=[]
 export const ghostOpacity=.2
-const ghosts=new WeakMap<T.Material,T.Material>(),hidden=new WeakMap<T.Material,T.Material>()
+// After everything solid (both are in the transparent queue), the depth twins before the faint copy.
+const depthOrder=900,faintOrder=901
+const ghosts=new WeakMap<T.Material,T.Material>()
 function ghostOf(m:T.Material){
  let g=ghosts.get(m)
- if(!g){g=m.clone();g.transparent=true;g.opacity=ghostOpacity*m.opacity;g.depthWrite=false;ghosts.set(m,g)}
+ if(!g){
+  g=m.clone();g.transparent=true;g.opacity=ghostOpacity;g.depthWrite=false;g.depthFunc=T.LessEqualDepth
+  g.onBeforeCompile=m.onBeforeCompile
+  const cacheKey=m.customProgramCacheKey()
+  g.customProgramCacheKey=()=>cacheKey+'|ghost'
+  ghosts.set(m,g)
+ }
  return g
 }
-function hiddenOf(m:T.Material){
- let g=hidden.get(m)
- if(!g){g=m.clone();g.visible=false;hidden.set(m,g)}
- return g
+const invisibleInterior=new T.MeshBasicMaterial({visible:false})
+const depthOnly=new Map<T.Side,T.Material>()
+function depthOf(side:T.Side){
+ let m=depthOnly.get(side)
+ if(!m){m=new T.MeshBasicMaterial({colorWrite:false,depthWrite:true,transparent:true,side});depthOnly.set(side,m)}
+ return m
 }
 export function addGhost(objects:T.Object3D[],box:GhostBox){
  entries.push({objects,box,on:false})
@@ -50,35 +61,47 @@ export function fadeInteriorWalls(group:T.Object3D,faint:boolean){
  }
 }
 
-const tmp=new T.Box3(),corner=new T.Vector3()
-function classify(e:Entry){
- const {x,z,w,d,yaw,top}=e.box,c=Math.cos(yaw),s=Math.sin(yaw),shell:T.Mesh[]=[],inner:T.Mesh[]=[]
- const within=(m:T.Mesh)=>{
-  tmp.setFromObject(m)
-  if(tmp.isEmpty()||tmp.max.y>top-.35)return false
-  for(let i=0;i<8;i++){
-   corner.set(i&1?tmp.max.x:tmp.min.x,i&2?tmp.max.y:tmp.min.y,i&4?tmp.max.z:tmp.min.z)
-   const dx=corner.x-x,dz=corner.z-z
+function collect(e:Entry){
+ const meshes:T.Mesh[]=[],twins:(T.Mesh|null)[]=[]
+ const bounds=new T.Box3(),{x,z,w,d,yaw,top}=e.box,c=Math.cos(yaw),s=Math.sin(yaw)
+ const within=(mesh:T.Mesh)=>{
+  bounds.setFromObject(mesh)
+  if(bounds.isEmpty()||bounds.max.y>top-.35)return false
+  for(const px of [bounds.min.x,bounds.max.x])for(const pz of [bounds.min.z,bounds.max.z]){
+   const dx=px-x,dz=pz-z
    if(Math.abs(dx*c-dz*s)>w-.55||Math.abs(dx*s+dz*c)>d-.55)return false
   }
   return true
  }
- const visit=(o:T.Object3D,inside:boolean)=>{
-  const marked=inside||o.userData.ghostInner===true
-  if(o instanceof T.Mesh)(marked||within(o)||!(o.material instanceof T.Material)?inner:shell).push(o)
-  for(const child of o.children)visit(child,marked)
+ const visit=(object:T.Object3D,inner:boolean,shell:boolean)=>{
+  if(object.userData.ghostTwin)return
+  inner||=object.userData.ghostInner===true
+  shell||=object.userData.ghostShell===true
+  if(object instanceof T.Mesh&&object.material instanceof T.Material){
+   meshes.push(object)
+   if(inner||!shell&&within(object))twins.push(null)
+   else{
+    const material=depthOf(cutawayMaterials.get(object)?.side??object.material.side)
+    const twin=object instanceof T.InstancedMesh?new T.InstancedMesh(object.geometry,material,object.count):new T.Mesh(object.geometry,material)
+    if(twin instanceof T.InstancedMesh&&object instanceof T.InstancedMesh)twin.instanceMatrix=object.instanceMatrix
+    twin.userData.ghostTwin=true;twin.renderOrder=depthOrder;twin.visible=false;twin.frustumCulled=object.frustumCulled
+    object.add(twin);twins.push(twin)
+   }
+  }
+  for(const child of object.children)visit(child,inner,shell)
  }
- for(const o of e.objects){o.updateWorldMatrix(true,true);visit(o,false)}
- e.shell=shell;e.inner=inner
+ for(const root of e.objects){root.updateWorldMatrix(true,true);visit(root,false,false)}
+ e.meshes=meshes;e.twins=twins
 }
 function apply(e:Entry,on:boolean){
- if(!e.shell)classify(e)
- const swap=(m:T.Mesh,make:(m:T.Material)=>T.Material)=>{
-  if(on){m.userData.ghostFrom=m.material;m.material=Array.isArray(m.material)?m.material.map(make):make(cutawayMaterials.get(m)??m.material as T.Material)}
-  else if(m.userData.ghostFrom){m.material=m.userData.ghostFrom;delete m.userData.ghostFrom}
- }
- for(const m of e.shell!)swap(m,ghostOf)
- for(const m of e.inner!)swap(m,hiddenOf)
+ if(!e.meshes)collect(e)
+ e.meshes!.forEach((m,i)=>{
+  const twin=e.twins![i]
+  if(on){m.userData.ghostFrom=m.material;m.userData.ghostOrder=m.renderOrder;m.material=twin?ghostOf(cutawayMaterials.get(m)??m.material as T.Material):invisibleInterior;m.renderOrder=faintOrder}
+  else if(m.userData.ghostFrom){m.material=m.userData.ghostFrom;m.renderOrder=m.userData.ghostOrder??0;delete m.userData.ghostFrom}
+  // A mesh hidden (another storey, a closed door) keeps its twin hidden with it: the twin is its child.
+  if(twin)twin.visible=on
+ })
  e.on=on
 }
 const ray=new T.Ray(),local=new T.Vector3(),dir=new T.Vector3(),hit=new T.Vector3(),area=new T.Box3()
@@ -95,4 +118,5 @@ export function updateGhosts(x:number,y:number,z:number,toCamera:T.Vector3,enabl
   if(ray.intersectBox(area,hit)){const t=hit.distanceTo(local);if(t<nearest&&t<40){nearest=t;best=i}}
  })
  entries.forEach((e,i)=>{if((i===best)!==e.on)apply(e,i===best)})
+ return entries[best]?.box.house??-1
 }

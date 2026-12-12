@@ -26,6 +26,8 @@ const tvSun=new T.MeshBasicMaterial({color:0xffba87})
 
 // One piece of the 대저택's furniture (also used by the 솔바람 저택, Villas.ts): x, z in room units.
 export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:number;yaw:number;seats:number},x:number,z:number){
+ const furniture=new T.Group()
+ furniture.userData.ghostInner=true;room.add(furniture);room=furniture
  if(item.kind==='sofa')modernSofa(room,x,item.y,z,item.yaw,item.w,item.d,item.seats,item.y>0?0xb2b9a6:undefined)
  else if(item.kind==='bed')modernBed(room,x,item.y,z,item.yaw,item.w,item.d,item.seats)
  else if(item.kind==='chair')diningChair(room,x,item.y,z,item.yaw)
@@ -78,6 +80,7 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
 export function buildFixture(room:T.Object3D,f:{kind:string;x:number;y:number;z:number;yaw?:number},origin:{x:number;z:number},
  out:{aquariumFish:T.Group[];mirrors:{glass:Reflector;x:number;y:number;z:number}[]}){
  const g=new T.Group(),fx=new T.Group()
+ g.userData.ghostInner=true
  g.position.set(f.x-origin.x,f.y,f.z-origin.z);room.add(g);g.add(fx);fx.visible=false
  g.rotation.y=f.yaw??0
   if(f.kind==='musicBox'){

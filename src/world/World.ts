@@ -5,11 +5,11 @@ import {estates} from '../../server/shared/mansion.mjs'
 import {Mansion} from './Mansion'
 import {box,oval,cylinder,mesh,blob,xray} from '../core/shapes'
 import {merge} from './merge'
-import {showAllCells} from './cull'
+import {addMover,showAllCells} from './cull'
 import {bench,campBench,lamp} from './Furniture'
 import {City} from './City'
 import {Buildings,updateCutaway} from './Buildings'
-import {updateGhosts,ghostOpacity} from './Ghost'
+import {addGhost,fadeInteriorWalls,updateGhosts} from './Ghost'
 import {Shops} from './Shops'
 import {Jungle} from './Jungle'
 import {Plazas} from './Plazas'
@@ -52,8 +52,7 @@ export class World {
  observatory!:Observatory
  private fountainWater=new T.Group()
  private fountain!:Fountain
- // Fade of each house's cut-away (1 solid, .2 see-through) and its own materials to fade.
- private fades:{opacity:number;target:number;materials:T.MeshStandardMaterial[];meshes:T.Mesh[]}[]=[]
+ private insideHouse=-1
  private landscape!:Landscape
  private waterways!:Waterways
  private waterpark!:WaterPark
@@ -354,14 +353,17 @@ export class World {
   const {w,d,doorX,doorHalf}=house
   const left=doorX-doorHalf,right=doorX+doorHalf
   const g=new T.Group();g.position.set(x,0,z);s.add(g)
-  // Floor and the knee-high walls stay; everything above is the cut-away.
-  box(g,0xd8b98c,0,.03,0,w*2-.3,.06,d*2-.3)
-  box(g,0xd98b74,.1,.07,.35,2.3,.02,1.6)
+  const floor=new T.Group(),base=new T.Group()
+  floor.position.copy(g.position);base.position.copy(g.position)
+  floor.userData.ghostInner=true;base.userData.ghostShell=true
+  this.scene.add(floor,base);addMover(floor,5);addMover(base,5)
+  box(floor,0xd8b98c,0,.03,0,w*2-.3,.06,d*2-.3)
+  box(floor,0xd98b74,.1,.07,.35,2.3,.02,1.6)
   const segments:[number,number,number,number][]=[
    [0,-d+.1,w*2,.2],[-w+.1,0,.2,d*2],[w-.1,0,.2,d*2],
    [(-w+left)/2,d-.1,left+w,.2],[(right+w)/2,d-.1,w-right,.2]]
-  for(const [sx,sz,sw,sd] of segments)box(g,wallColor,sx,.5,sz,sw,1,sd)
-  box(g,0xc99a6b,0,.06,d-.1,w*2+.04,.12,.24)
+  for(const [sx,sz,sw,sd] of segments)box(base,wallColor,sx,.5,sz,sw,1,sd)
+  box(base,0xc99a6b,0,.06,d-.1,w*2+.04,.12,.24)
   // Furniture (bed, dresser, table, stools) is drawn by prop(), so it can be knocked about.
   // Outside: stepping stones to the door, a mailbox, a flower box.
   for(let k=0;k<3;k++)cylinder(g,0xd9cbb2,doorX+(k%2?.15:-.1),.03,d+.8+k*.8,.38,.42,.06,9)
@@ -370,7 +372,7 @@ export class World {
   box(g,0xa87051,1.3,.92,d+.12,1.5,.22,.26)
   for(let k=0;k<4;k++)oval(g,[0xf4979d,0xffd06e,0xf8e5b5,0xdac0ea][(k+index)%4],.8+k*.34,1.1,d+.12,.13,.1,.12)
 
-  const cut=new T.Group();cut.position.copy(g.position);this.scene.add(cut);this.cutaways.push(cut)
+  const cut=new T.Group();cut.userData.ghostShell=true;cut.position.copy(g.position);this.scene.add(cut);addMover(cut,6);this.cutaways.push(cut)
   for(const [sx,sz,sw,sd] of segments)box(cut,wallColor,sx,2,sz,sw,2,sd)
   box(cut,wallColor,doorX,2.55,d-.1,doorHalf*2,.9,.2)
   // Windows: front and the right side (the side the camera sees).
@@ -383,20 +385,12 @@ export class World {
   mesh(cut,new T.ExtrudeGeometry(roof,{depth:d*2+.6,bevelEnabled:false}),roofColors[roofStyle],0,3,-d-.3)
   box(cut,0xcb9476,w-1.1,4.1,-.7,.55,1.4,.6)
   box(cut,0xa86a56,0,3.02,0,w*2+.1,.08,d*2+.1)
-  // Own materials per house so one house can fade without fading every wall of that colour.
-  const own=new Map<T.Material,T.MeshStandardMaterial>(),meshes:T.Mesh[]=[]
-  cut.traverse(o=>{
-   if(!(o instanceof T.Mesh))return
-   const base=o.material as T.MeshStandardMaterial
-   if(!own.has(base))own.set(base,base.clone())
-   o.material=own.get(base)!;meshes.push(o)
-  })
-  this.fades.push({opacity:1,target:1,materials:[...own.values()],meshes})
-
   const door=new T.Group();door.position.set(x+left,0,z+d-.1);this.scene.add(door);this.doors.push(door)
   box(door,0x678d83,doorHalf,1.05,0,doorHalf*2-.04,2.1,.12)
   box(door,0x5a7c73,doorHalf,1.55,.07,doorHalf*2-.4,.7,.03)
   oval(door,0xecc782,doorHalf*2-.25,1,.1,.07,.07,.07)
+  door.userData.ghostShell=true
+  addGhost([floor,base,cut,door],{x,z,w:w+.4,d:d+.3,yaw:0,top:4.9,house:index})
  }
  private districts(s:T.Object3D){
   for(let i=0;i<13;i++){
@@ -499,16 +493,17 @@ export class World {
   if(showCutaway)xray.player.value.set(x,y,z)
   else xray.player.value.set(0,-1000,0)
   const room=updateCutaway(x,y,z,xray.toCamera.value,showCutaway)
-  updateGhosts(x,y,z,xray.toCamera.value,showCutaway)
   this.actorFloorView=showCutaway?cutawayActorView(room,x,y,z):undefined
   this.buildings.setInterior(room<shopCutBase?room:0,y,x,z)
   this.interiorLights.setRoom(room,y)
-  // Standing on the roof is not being inside.
-  const inside=y<house.wallTop-.5?houseAt(x,z):-1
-  houses.forEach(([hx,hz],i)=>{
-   const behind=x>hx-house.w-2.5&&x<hx+house.w+.5&&z>hz-house.d-4.5&&z<hz-house.d+.4
-   this.fades[i].target=!showCutaway?1:i===inside?ghostOpacity:behind?ghostOpacity:1
-  })
+  const inside=showCutaway&&y<house.wallTop-.5?houseAt(x,z):-1
+  if(this.insideHouse!==inside){
+   if(this.insideHouse>=0)fadeInteriorWalls(this.cutaways[this.insideHouse],false)
+   if(inside>=0)fadeInteriorWalls(this.cutaways[inside],true)
+   this.insideHouse=inside
+  }
+  const ghostedHouse=updateGhosts(x,y,z,xray.toCamera.value,showCutaway)
+  this.props?.hideHouseInterior(ghostedHouse)
  }
  // Where the picture is seen from and how far it reaches (main.ts: the top view around where it
  // looks, the 3D view and the 전망대 telescope much further). Things that are hidden or stop moving
@@ -551,18 +546,6 @@ export class World {
     this.fireLight.intensity=glow*35
    }
   })
-  for(const fade of this.fades){
-   if(Math.abs(fade.opacity-fade.target)<.005)continue
-   fade.opacity=this.showCutaway?T.MathUtils.damp(fade.opacity,fade.target,10,dt):1
-   if(Math.abs(fade.opacity-fade.target)<.01)fade.opacity=fade.target
-   const solid=fade.opacity>=.999
-   for(const m of fade.materials){
-    // Switching transparency changes the shader program, so the material must be rebuilt.
-    if(m.transparent===solid){m.transparent=!solid;m.depthWrite=solid;m.needsUpdate=true}
-    m.opacity=fade.opacity
-   }
-   for(const m of fade.meshes){m.castShadow=solid;m.visible=fade.opacity>.01}
-  }
  }
  bounceAt(x:number,z:number){this.landscape.bounceAt(x,z)}
  move(pos:T.Vector3,dx:number,dz:number,open?:ArrayLike<number>){

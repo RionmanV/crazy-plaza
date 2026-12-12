@@ -96,7 +96,7 @@ uniform vec2 cutDir;`)
   if(abs(vCut.x-cutA)<.5){
    if(vCutWorld.y>cutFloorA+3.25)discard;
    if(vCut.y<.5&&vCutWorld.y>cutFloorA+1.05&&camSide>.35)discard;
-  }else if(abs(vCut.x-cutB)<.5&&vCutWorld.y>cutFloorB+.15){
+  }else if(abs(vCut.x-cutB)<.5){
    vec2 rel=vCutWorld.xz-cutBArea.xy,inB=vec2(rel.x*cutBRot.x-rel.y*cutBRot.y,rel.x*cutBRot.y+rel.y*cutBRot.x);
    if(cutFade>.4&&abs(inB.x)<cutBArea.z-.6&&abs(inB.y)<cutBArea.w-.6&&vCutWorld.y<cutBTop-.4)discard;
    // 4x4 ordered dither: at full fade about a fifth of the pixels stay (frosted glass).
