@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
-import {mansion,mansionRamp,mansionParts,mansionDoors,mansionBaths,mansionLift,mansionLiftPanel,mansionFurniture,mansionBays,mansionFixtures,mansionDesk,mansionStairs,mansionBedroomWall,mansionBedroomOpenings,mansionBookcase,mansionBookcaseDoor,insideMansion,garageGround} from '../../server/shared/mansion.mjs'
+import {estates,mansion,mansionRamp,mansionParts,mansionDoors,mansionBaths,mansionLift,mansionLiftPanel,mansionFurniture,mansionBays,mansionFixtures,mansionDesk,mansionStairs,mansionBedroomWall,mansionBedroomOpenings,mansionBookcase,mansionBookcaseDoor,insideMansion,garageGround} from '../../server/shared/mansion.mjs'
 import {addGhost} from './Ghost'
 import {box,cylinder,oval,textured,mesh} from '../core/shapes'
 import {sign} from '../core/textures'
@@ -227,13 +227,14 @@ export class Mansion{
  // The bathroom mirrors: real reflections, drawn only in the U (3D) view when you stand near one
  // (each one re-draws the scene, so they stay off otherwise).
  readonly mirrors:{glass:Reflector;x:number;y:number;z:number}[]=[]
- constructor(scene:T.Scene){
-  const root=this.root;root.position.set(mansion.x,0,mansion.z);root.add(...this.levels)
+ private readonly copies:Mansion[]=[]
+ constructor(scene:T.Scene,private site=estates[0]){
+  const root=this.root;root.position.set(site.x,0,site.z);root.add(...this.levels)
   this.fronts.forEach((group,index)=>this.levels[index].add(group))
   this.ceilingDetails.forEach((group,index)=>this.levels[index+1].add(group))
   this.levels[2].add(this.studyCutaway,this.upperEastGlazing)
   scene.add(root);addMover(root,47)
-  addGhost([root],{x:mansion.x,z:mansion.z,w:mansion.w,d:mansion.d,yaw:0,top:mansion.roof+1})
+  addGhost([root],{x:site.x,z:site.z,w:mansion.w,d:mansion.d,yaw:0,top:mansion.roof+1})
   for(const p of mansionParts){
    const x=p.x-mansion.x,z=p.z-mansion.z,h=p.top-p.bottom,y=(p.bottom+p.top)/2
    const group=p.kind==='front'?this.fronts[p.level+1]:this.levels[p.level+1]
@@ -358,6 +359,7 @@ export class Mansion{
    lamp.position.set(0,y+3.2,1);root.add(lamp);this.lamps.push(lamp)
   }
   root.add(this.cabin);this.cabinDoors=this.buildCabin()
+  if(!site.index)for(const other of estates.slice(1))this.copies.push(new Mansion(scene,other))
  }
 
  private buildStairs(entry:T.Group){
@@ -491,20 +493,24 @@ export class Mansion{
  // U view near a bathroom mirror: that mirror reflects (at most the nearest one).
  // (also the 솔바람 저택s' mirrors: more). y: each mirror's floor.
  setMirrors(on:boolean,x:number,y:number,z:number,more:readonly {glass:Reflector;x:number;y:number;z:number}[]=[]){
-  const all=[...this.mirrors,...more]
+  const all=[...this.mirrors,...this.copies.flatMap(c=>c.mirrors.map(m=>({...m,x:m.x+c.site.dx,z:m.z+c.site.dz}))),...more]
   let best=-1,bestFar=6
   if(on)all.forEach((m,i)=>{const far=Math.hypot(m.x-x,m.z-z);if(Math.abs(m.y-y)<2&&far<bestFar){best=i;bestFar=far}})
   all.forEach((m,i)=>m.glass.visible=i===best)
  }
  setViewer(x:number,y:number,z:number,state:MansionState,doors:readonly number[],now:number,dt:number,showCutaway:boolean){
-  const cab=state.elevator
+  for(const c of this.copies)c.setViewer(x,y,z,state,doors,now,dt,showCutaway)
+  const {dx,dz,index,id}=this.site
+  x-=dx;z-=dz
+  const firstDoor=firstMansionDoor+index*mansionDoors.length
+  const cab=state.estateLifts?.[index]??state.elevator
   if(cab){
    this.cabin.position.y=cab.phase==='moving'?T.MathUtils.damp(this.cabin.position.y,cab.y,18,dt):cab.y
    const opening=cab.opening
    this.cabinDoors.forEach((door,i)=>door.position.x=(i?1:-1)*(.72+1.43*opening))
    this.cabinIndicators.forEach((lamp,i)=>lamp.material=i===cab.floor||cab.queue.includes(i)||cab.target===i?warm:chrome)
   }
-  const riding=state.lift&&(state.liftSite??'mansion')==='mansion'
+  const riding=state.lift&&(state.liftSite??'mansion')===id
   const cutCabin=showCutaway&&riding
   this.cabinRoof.visible=!cutCabin
   this.cabinNearWalls.forEach(wall=>{wall.visible=!cutCabin})
@@ -517,9 +523,9 @@ export class Mansion{
    lamps.forEach((lamp,i)=>lamp.material=(i===3?(cab?.queue.includes(floor)||cab?.target===floor||cab?.floor===floor&&cab.phase!=='idle'):i===cab?.floor)?warm:chrome)
   })
   this.bathDoors.forEach((door,i)=>{
-   door.position.x=T.MathUtils.damp(door.position.x,mansionBaths[i].doorX+(doors[firstMansionDoor+3+i]?2:0),10,dt)
+   door.position.x=T.MathUtils.damp(door.position.x,mansionBaths[i].doorX+(doors[firstDoor+3+i]?2:0),10,dt)
   })
-  const shelfOpen=!!doors[firstMansionDoor+mansionBookcaseDoor]
+  const shelfOpen=!!doors[firstDoor+mansionBookcaseDoor]
   this.slidingShelf.position.x=T.MathUtils.damp(this.slidingShelf.position.x,mansionBookcase.x-(shelfOpen?1.49:0),9,dt)
   this.slidingShelf.position.z=T.MathUtils.damp(this.slidingShelf.position.z,mansionBookcase.z+(shelfOpen?.37:-.18),14,dt)
   const inside=insideMansion(x,z)&&y<mansion.roof-.22,basement=inside&&garageGround(x,z)<0&&y<-.38
@@ -539,7 +545,7 @@ export class Mansion{
    fish.rotation.y=Math.atan2(Math.sin(phase)*.29,Math.cos(phase)*.89)
   })
   this.effects.forEach((effect,i)=>{
-   effect.visible=!!state.water[i]
+   effect.visible=!!state.water[index*mansionFixtures.length+i]
    const kind=mansionFixtures[i].kind
    if(kind==='readingLamp'){
     effect.visible&&=inside&&!basement&&!upstairs

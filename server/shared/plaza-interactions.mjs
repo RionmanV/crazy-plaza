@@ -10,7 +10,7 @@ import {cafeTables,chairSpots} from './boardgames.mjs'
 import {buildings} from './city.mjs'
 import {buildingParts,buildingLocalParts,toWorld,insideBuilding} from './buildings.mjs'
 import {center,clerks,clerkReach} from './center.mjs'
-import {mansionSeats,mansionInteractionPoints} from './mansion.mjs'
+import {estates,mansionSeats,mansionInteractionPoints} from './mansion.mjs'
 import {villaSeats,villaInteractionPoints} from './villas.mjs'
 import {observatoryInteractionPoints} from './observatory.mjs'
 import {apartmentSeats,apartmentInteractionPoints} from './apartments.mjs'
@@ -63,7 +63,7 @@ export const seats=[
  ...buildings.flatMap(buildingSeats),
  // 보드게임 카페 chairs: sitting at a table with a game joins it.
  ...cafeTables.flatMap((t,table)=>chairSpots(t).map(c=>({x:c.x,z:c.z,y:.5,yaw:c.yaw,reach:1.3,kind:'cafeChair',table,slot:c.slot}))),
- ...mansionSeats,...villaSeats,
+ ...estates.flatMap(e=>mansionSeats.map(e.offset)),...villaSeats,
  // 크레이지 베이: lie down on a sunbed (head at the back end), sit at the food court upstairs.
  ...sunbeds.map(b=>({x:b.x,z:b.z,y:.5,yaw:b.yaw,reach:1.75,kind:'bed',sunbed:true})),
  ...foodChairs.map(c=>({x:c.x,z:c.z,y:c.y,yaw:c.yaw,minY:c.floor-.3,reach:1.3,kind:'chair'})),

@@ -4,7 +4,7 @@
 // Also 솔바람 저택 1~3호 (shared/villas.mjs), three parking spaces each.
 import {villaHomes} from './villas.mjs'
 import {mansion} from './mansion.mjs'
-import {applyShops,storedMapLayout} from './map-layout.mjs'
+import {applyShops,storedMapLayout,houseKey} from './map-layout.mjs'
 
 // 노을 마을: the five houses on the village road and five more behind them, on a lane of their own.
 // Houses face +z (door on the front). Each one's parking space is on its east side, nose to +z.
@@ -14,12 +14,18 @@ export const villageBackHouses = villageRow.map(x => [x, villageBackZ])
 // The space is right beside the house (its east wall at x + 3).
 export const parkingOffset = 4.7
 export const parkingSpace = {w: 1.55, d: 2.9}
-export const villageHomes = [...villageRow.map(x => [x, villageFrontZ]), ...villageBackHouses].map(([x, z], i) => ({
- id: 'village' + (i + 1), number: i + 1, label: `노을 마을 ${i + 1}번지`, kind: 'house', x, z,
- parking: {x: x + parkingOffset, z, yaw: 0, ...parkingSpace}
-}))
+export const villagePlots=[...villageRow.map(x=>[x,villageFrontZ]),...villageBackHouses]
+function cottage(x,z,number){
+ return {id:'village'+number,number,label:'노을 마을 '+number+'번지',kind:'house',x,z,
+  parking:{x:x+parkingOffset,z,yaw:0,...parkingSpace}}
+}
+export const villageHomes=villagePlots.map((plot,i)=>{
+ const p=storedMapLayout.houses[houseKey(plot)]
+ return cottage(p?.x??plot[0],p?.z??plot[1],i+1)
+})
+for(const a of storedMapLayout.additions)if(a.kind==='home')villageHomes.push(cottage(a.x,a.z,a.number))
 export const mansionHome = {id: 'mansion', label: '대저택', kind: 'mansion'}
-export const homes = [...villageHomes, ...villaHomes, mansionHome]
+export const homes = [...villageHomes, ...villaHomes, mansionHome,...storedMapLayout.additions.filter(a=>a.kind==='mansion').map(a=>({id:'mansion'+a.number,kind:'mansion',label:'대저택 '+a.number+'호',x:a.x,z:a.z}))]
 export const homeIds = homes.map(h => h.id)
 export const homeLabel = id => homes.find(h => h.id === id)?.label ?? id
 // The 부동산 list and the map: each home by its size (소형주택 3호), in that size's colour.
@@ -27,12 +33,12 @@ export const homeKinds = {house: {name: '소형주택', color: '#35a865'}, villa
 export const homeKindOf = id => homes.find(h => h.id === id)?.kind ?? null
 export const homeShortName = id => {
  const h = homes.find(home => home.id === id)
- return !h ? id : h.kind === 'mansion' ? homeKinds.mansion.name : homeKinds[h.kind].name + ' ' + h.number + '호'
+ return !h ? id : h.kind === 'mansion' ? h.label : homeKinds[h.kind].name + ' ' + h.number + '호'
 }
 // Where a home stands (its middle), for the map.
 export const homeSpot = id => {
  const h = homes.find(home => home.id === id)
- return !h ? null : h.kind === 'mansion' ? {x: mansion.x, z: mansion.z} : {x: h.x, z: h.z}
+ return !h ? null : h.id === 'mansion' ? {x: mansion.x, z: mansion.z} : {x: h.x, z: h.z}
 }
 export const defaultHomePrice = {house: 10000, villa: 40000, mansion: 100000}
 export const maxGuests = 30

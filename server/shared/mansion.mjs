@@ -71,8 +71,24 @@ export const mansionFurniture=[
  ...[-11.46,-6.54,8.77].map(x=>furnishing('nightstand',x,-12.35,upper,.35,.36,0)),
 ]
 export const mansionSeats=furnitureSeats(mansionFurniture)
+// Positions for each estate, translated from the original architectural plan.
+export const estates=[{...mansion,id:'mansion'},...storedMapLayout.additions.filter(a=>a.kind==='mansion').map(a=>({...a,id:'mansion'+a.number}))].map((p,index)=>{
+ const dx=p.x-mansion.x,dz=p.z-mansion.z
+ const offset=q=>index?{...q,x:q.x+dx,z:q.z+dz}:q
+ return {id:p.id,x:p.x,z:p.z,index,dx,dz,offset,lift:offset(mansionLift),desk:offset(mansionDesk),bays:mansionBays.map(offset)}
+})
+export const estateAt=(x,z,grow=0)=>estates.find(e=>Math.abs(x-e.x)<mansion.w+grow&&Math.abs(z-e.z)<mansion.d+grow)
+export const nearGarageDesk=p=>inMansionGarage(p)&&estates.some(e=>Math.hypot(p.x-e.desk.x,p.z-e.desk.z)<2.3)
 export const insideMansion=(x,z,grow=0)=>Math.abs(x-mansion.x)<mansion.w+grow&&Math.abs(z-mansion.z)<mansion.d+grow
 export function garageGround(x,z){
+ for(const e of estates){
+  if(Math.abs(x-e.x)>18||z<e.z-14||z>e.z+29)continue
+  const y=localGarageGround(x-e.dx,z-e.dz)
+  if(y)return y
+ }
+ return 0
+}
+function localGarageGround(x,z){
  if(Math.abs(x-mansionRamp.x)<=mansionRamp.w+.001&&z>=mansionRamp.foot&&z<=mansionRamp.mouth){
   const t=(mansionRamp.mouth-z)/(mansionRamp.mouth-mansionRamp.foot),ease=.09
   const grade=t<ease?t*t/(2*ease):t>1-ease?1-ease-(1-t)**2/(2*ease):t-ease/2
@@ -81,8 +97,8 @@ export function garageGround(x,z){
  if(insideMansion(x,z,.001))return mansion.basement
  return 0
 }
-export const inMansionGarage=p=>insideMansion(p.x,p.z)&&Math.abs((p.y??0)-mansion.basement)<.8
-export const mansionClearance=(x,z,grow=0)=>insideMansion(x,z,grow+2)||Math.abs(x-mansionRamp.x)<mansionRamp.w+grow+2&&z>=mansionRamp.foot-grow&&z<=mansionRamp.mouth+grow
+export const inMansionGarage=p=>!!estateAt(p.x,p.z)&&Math.abs((p.y??0)-mansion.basement)<.8
+export const mansionClearance=(x,z,grow=0)=>estates.some(e=>insideMansion(x-e.dx,z-e.dz,grow+2)||Math.abs(x-e.dx-mansionRamp.x)<mansionRamp.w+grow+2&&z-e.dz>=mansionRamp.foot-grow&&z-e.dz<=mansionRamp.mouth+grow)
 // ShapeGeometry's second coordinate is negative world Z.
 export const mansionGroundHole=[
  [-17,-13],[17,-13],[17,13],[16.5,13],[16.5,mansionRamp.mouth-mansion.z],[6.5,mansionRamp.mouth-mansion.z],[6.5,13],[-17,13]
@@ -178,6 +194,12 @@ export const mansionSolids=[...parts,
  return [{x:f.x,z:f.z,w:f.w,d:f.d,yaw:f.yaw,bottom:f.y,top:f.y+top}]
 })]
 export function mansionInteractionPoints(player){
+ const e=estateAt(player.x,player.z,3)
+ if(!e)return []
+ return localInteractions({...player,x:player.x-e.dx,z:player.z-e.dz}).map(p=>({...e.offset(p),
+  id:p.id+e.index*(p.kind==='mansionLift'?10:p.kind==='mansionFixture'?mansionFixtures.length:1)}))
+}
+function localInteractions(player){
  const points=[]
  for(const [id,y] of mansionLevels.entries())if(Math.abs(player.y-y)<.65)
   points.push({...mansionLift,z:mansionLift.z+2.15,y,kind:'mansionLift',id,reach:1.9})

@@ -32,4 +32,4 @@ export function normalizeShopGoods(shop, list) {
 }
 export const goodName = (kind, item) => prizeName(kind, item) ?? item
 export const shopPurchase = /^shop:(mart|apparel|skills):(weapon|gear|skill):([A-Za-z0-9_]{1,40})$/
-export const homePurchase = /^home:(village(?:[1-9]|10)|villa[1-3]|mansion)$/
+export const homePurchase = /^home:(village(?:[1-9]\d?|10\d|110)|villa[1-9]|mansion[2-4]?)$/

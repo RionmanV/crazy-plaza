@@ -1,10 +1,10 @@
 import {center} from './center.mjs'
 import {dungeonBraziers,dungeonRocks} from './dungeon.mjs'
-import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,forest,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,crossroads,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
+import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,forest,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {cityObstacles,cityRegions,buildings,inCity,parkBenches,parkLamps} from './city.mjs'
 import {jungleObstacles,jungleTrees,jungleRegions,jungleArea,inJungle,jungleClear,pool,lagoon,stream,streamBox,jungleCamp} from './jungle.mjs'
 import {buildingParts,toWorld,doorHalf,wall as buildingWall} from './buildings.mjs'
-import {mansionClearance,garageGround,mansionSolids,mansionDoors} from './mansion.mjs'
+import {estates,mansionClearance,garageGround,mansionSolids,mansionDoors} from './mansion.mjs'
 import {observatoryClearance,observatorySolids,observatoryDoors} from './observatory.mjs'
 import {blobRadius} from './blob.mjs'
 import {random} from './random.mjs'
@@ -65,10 +65,10 @@ export const baseHouses = [[18,-12.5],[-48,-12],[-48.5,-49.5],[12,-52],[22,-54],
  [52,-352],[65,-352],[78,-352],[91,-352],
  // 노을 마을's back row (shared/realty.mjs: 6~10번지).
  ...villageBackHouses]
-export const protectedHouses = new Set(villageHomes.map(({x,z})=>houseKey([x,z])))
+export const protectedHouses = new Set()
 export const houses = applyHouses(baseHouses,protectedHouses,storedMapLayout)
-export const houseRoofStyles = baseHouses.map((home,i)=>protectedHouses.has(houseKey(home))?i%4:storedMapLayout.houses[houseKey(home)]?.style??i%4)
-for(const object of storedMapLayout.additions)if(object.kind==='house')houseRoofStyles.push(object.style??houseRoofStyles.length%4)
+export const houseRoofStyles = baseHouses.map((home,i)=>storedMapLayout.houses[houseKey(home)]?.style??i%4)
+for(const object of storedMapLayout.additions)if(object.kind==='house'||object.kind==='home')houseRoofStyles.push(object.style??houseRoofStyles.length%4)
 // Original districts sit where two or more winding routes meet.
 export const pond = {...landmarkPosition('pond'),r:8.1}
 export const arena = {...landmarkPosition('arena'),r:10.6}
@@ -97,7 +97,6 @@ export const regions = [
  {x:carousel.x,z:carousel.z-19,label:'회전목마 광장'},
  {x:playground.x,z:playground.z-14,label:'꼬마 놀이터'},
  {x:1,z:340,label:'노을 마을'},
- {x:crossroads.x,z:crossroads.z-12,label:'갈림길'},
  {x:maze.x,z:maze.z-maze.half-4,label:'초록 미로'},
  {x:flowerClock.x,z:flowerClock.z-20,label:'꽃시계 광장'},
  {x:waterGarden.x,z:waterGarden.z-16,label:'물빛 정원'},
@@ -115,7 +114,7 @@ const buildingPlots=[{x:-32,z:32,r:11.8},{x:72,z:43,r:18}]
 const placeRings = [{...fountainSite,r:6.6},{...pond,r:9},{...arena,r:10.5},{...market,r:9.5},...buildingPlots,...springs.map(p=>({...p,r:p.r+1.25})),
  {x:christmasTree.x,z:christmasTree.z,r:christmasTree.radius+1},
  {x:boardCafe.x,z:boardCafe.z,r:boardCafe.r+1.5},
-{...trampolinePark,r:trampolinePark.r+1},{...carousel,r:carousel.r+1},{...playground,r:playground.r+1},{...crossroads,r:crossroads.r+1},
+{...trampolinePark,r:trampolinePark.r+1},{...carousel,r:carousel.r+1},{...playground,r:playground.r+1},
  {...flowerClock,r:flowerClock.r+1},...lakes.map(l=>({...l,r:l.r+2.5}))]
 const placeRects = [stage,stepPiano,waterGarden,parkDeck,{x:botShop.x,z:botShop.z+1.5,w:botShop.w+2,d:botShop.d+3.5},{...maze,w:maze.half+1,d:maze.half+1},
  {x:dealerShop.x,z:dealerShop.z+2,w:dealerShop.w+3,d:dealerShop.d+5},{x:napCarpet.x,z:napCarpet.z,w:napCarpet.w+2,d:napCarpet.d+2},
@@ -236,7 +235,7 @@ function jungleFringe(seed){
 }
 const fringeTrees = jungleFringe(737)
 // Knockable trees: the plaza's first, then the jungle's (the client draws those as jungle trees).
-export const baseMapTrees = [...oldTrees,...bandTrees,...fringeTrees,...jungleTrees]
+export const baseMapTrees = [...oldTrees,...bandTrees,...storedMapLayout.additions.filter(a=>a.kind==='tree').map(a=>[a.x,a.z]),...fringeTrees,...jungleTrees]
 export const trees=baseMapTrees.map(([x,z])=>{const moved=sceneryAt('tree',x,z);return moved?[moved.x,moved.z]:[x,z]})
 export const firstJungleTree = trees.length - jungleTrees.length - fringeTrees.length
 const nearTree=(x,z,r)=>trees.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<r)
@@ -280,7 +279,6 @@ const plazaBenches=[
  ...anchored('pond',ring(pond,pond.r+2.2,[deg(200),deg(250),deg(130)])),
  ...anchored('trampolinePark',ring(trampolinePark,trampolinePark.r-1.6,[deg(225),deg(315),deg(135),deg(45)])),
  ...anchored('carousel',ring(carousel,carousel.r-2,[deg(60),deg(120),deg(180),deg(240),deg(300)])),
- ...anchored('crossroads',ring(crossroads,crossroads.r-1.4,[deg(135),deg(45)])),
  ...anchored('flowerClock',ring(flowerClock,flowerClock.r-1.6,[deg(45),deg(135),deg(225),deg(315)])),
  // The stage's audience: rows facing the stage.
  ...anchored('stage',[[-6,5],[0,5],[6,5],[-6,9.5],[0,9.5],[6,9.5],[-3,14],[3,14]].map(([x,z])=>[stage.x+x,stage.z+z,Math.PI])),
@@ -369,11 +367,11 @@ function houseWalls() {
 export const doors = [
  ...houses.map(([x,z]) => ({x:x + house.doorX, z:z + house.d - .1, half:house.doorHalf, yaw:0, thick:.1})),
  ...buildings.map((b,building) => {const [x,z]=toWorld(b,0,b.d-buildingWall/2);return {x,z,half:doorHalf,yaw:b.yaw,thick:buildingWall/2,building}}),
- ...mansionDoors,...observatoryDoors,...villaDoors,...apartmentDoors
+ ...estates.flatMap(e=>mansionDoors.map(e.offset)),...observatoryDoors,...villaDoors,...apartmentDoors
 ]
 export const firstBuildingDoor = houses.length
 export const firstMansionDoor=houses.length+buildings.length
-export const firstObservatoryDoor=firstMansionDoor+mansionDoors.length
+export const firstObservatoryDoor=firstMansionDoor+mansionDoors.length*estates.length
 export const firstVillaDoor=firstObservatoryDoor+observatoryDoors.length
 export const firstApartmentDoor=firstVillaDoor+villaDoors.length
 // True when a duck at (x,z) stands in the doorway, so the door must not close on it.
@@ -403,6 +401,12 @@ const outdoorProps=baseOutdoorProps.map(prop=>{
  const moved=sceneryAt(prop.kind,prop.x,prop.z)
  return moved?{...prop,x:moved.x,z:moved.z,yaw:moved.yaw??prop.yaw}:prop
 })
+for(const {kind,x,z,yaw} of storedMapLayout.additions){
+ if(kind==='bench'||kind==='lamp'){
+  const template=baseOutdoorProps.find(p=>p.kind===kind&&p.style==='plaza')
+  outdoorProps.push({...template,kind,x,z,yaw})
+ }
+}
 const firstOutdoorProp=trees.length+houses.length*furniture.length
 export const props = [
  ...trees.map(([x,z])=>({kind:'tree', x, z, r:.6, power:2, house:-1})),
@@ -464,7 +468,7 @@ export const obstacles = [
  ...cityObstacles,
  ...jungleObstacles,
  ...buildingSolids.flat().map(({x,z,w,d,top,bottom,yaw})=>({x,z,w,d,top,bottom,...(yaw?{yaw}:{})})),
- ...mansionSolids,...observatorySolids,
+ ...estates.flatMap(e=>mansionSolids.map(e.offset)),...observatorySolids,
  ...shops.flatMap(shopSolids)
 ]
 for(const o of obstacles)if(o.yaw){o.cos=Math.cos(o.yaw);o.sin=Math.sin(o.yaw)}

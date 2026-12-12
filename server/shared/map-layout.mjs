@@ -12,6 +12,8 @@ export const sceneryKey=(kind,x,z)=>`${kind}:${+x.toFixed(3)},${+z.toFixed(3)}`
 // 중형주택 (솔바람 저택) and 대저택: homes sold at 부동산. 중형주택 can be moved and added (up to
 // maxVillas, the ids the database allows); the one 대저택 can only be moved.
 export const homeTypes = {villa:{name:'중형주택'},mansion:{name:'대저택'}}
+export const decorKinds=['tree','boulder','grass','bench','lamp']
+export const maxMansions=4
 export const maxVillas = 9
 // 아파트A (shared/apartments.mjs): five storeys with a lift; placed in the editor, up to maxApartments.
 export const apartmentTypes = {apartmentA:{name:'아파트A'}}
@@ -32,7 +34,6 @@ export const landmarkTypes = {
  reedsLake:{name:'갈대 호수',x:-100,z:208,half:24},
  pond:{name:'물결 연못',x:32,z:-32,half:11},
  camp:{name:'모닥불 야영지',x:-104,z:-28,half:17},
- crossroads:{name:'갈림길',x:-4,z:-206,half:10},
  windmill:{name:'풍차',x:-13,z:-111,half:4},
  eastSpring:{name:'광장 온천',x:69,z:50.5,half:7},
  forestSpring:{name:'숲 온천',x:-92,z:-100,half:7},
@@ -62,6 +63,7 @@ export function riverMouths(layout){
 export const namedRoads = {'plaza-ring':{name:'광장 순환도로',closed:true,minWidth:8,maxWidth:20},'city-ring':{name:'도시 순환도로',closed:true},'mansion-approach':{name:'대저택 진입로'},'mansion-drive':{name:'대저택 차고 길'},'observatory-approach':{name:'전망대 길'}}
 export function namedRoad(key) {
  if(Object.hasOwn(namedRoads,key))return namedRoads[key]
+ if(/^estate-[\w-]+-(drive|approach)$/.test(key))return {name:key.endsWith('drive')?'대저택 차고 길':'대저택 진입로'}
  const street=/^city-street-([1-9]|1[0-2])$/.exec(key)
  if(street)return {name:`도시 도로 ${street[1]}`}
  const villa=/^villa([1-9])-(door|parking)$/.exec(key)
@@ -106,6 +108,17 @@ export const houseKey = ([x,z]) => `${x},${z}`
 export const vehicleKey = ({kind,x,z}) => `${kind}:${x},${z}`
 export const editableVehicle = vehicle => !vehicle.display && landVehicles.includes(vehicle.kind)
 
+export const fixedNpcIds=['grandma','bell']
+export function validNpcPosition({kind,x,z}){
+ return fixedNpcIds.includes(kind)&&[x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=mapHalfSize-6)
+}
+export function fixedNpcAt(kind,layout=storedMapLayout){
+ if(!fixedNpcIds.includes(kind))throw new Error('고정 NPC를 확인해 주세요.')
+ if(layout.npcs?.[kind])return {...layout.npcs[kind]}
+ if(kind==='grandma')return {x:15.7,z:-30.2}
+ const {x,z}=landmarkPosition('charity',layout)
+ return {x:+(x-1.45).toFixed(2),z:+(z-.2).toFixed(2)}
+}
 const emptyLayout = {version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
 export function readLayout(input, limit) {
  const record = value => value && typeof value==='object' && !Array.isArray(value)
@@ -114,6 +127,12 @@ export function readLayout(input, limit) {
  const yaw = value => Number.isFinite(value) && Math.abs(value)<=Math.PI*2
  if(input?.version!==1 || !record(input.houses) || !record(input.vehicles) || !Array.isArray(input.additions)){
   throw new Error('맵 배치 파일 형식이 올바르지 않아요.')
+ }
+ const npcs={}
+ if(input.npcs!==undefined&&!record(input.npcs))throw new Error('NPC 배치를 확인해 주세요.')
+ for(const [id,p] of Object.entries(input.npcs??{})){
+  if(!fixedNpcIds.includes(id)||!point(p))throw new Error('고정 NPC와 위치를 확인해 주세요.')
+  npcs[id]={x:p.x,z:p.z}
  }
  const style = value => value===undefined || Number.isInteger(value)&&value>=0&&value<houseStyles.length
  const shopEdits=input.shops??{}
@@ -127,7 +146,7 @@ export function readLayout(input, limit) {
   if(!/^(tree|bench|lamp|boulder|building|hydrant|bin|busStop|trafficLight):-?[\d.]+,-?[\d.]+$/.test(key)||!point(position)||position.yaw!==undefined&&!yaw(position.yaw))throw new Error('소품 위치나 방향을 확인해 주세요.')
  }
  if(!record(landmarkEdits))throw new Error('명소 배치 형식이 올바르지 않아요.')
- for(const [id,position] of Object.entries(landmarkEdits))if(id!=='skatePark'&&(!landmarkIds.includes(id)||!point(position)))throw new Error('명소 배치를 확인해 주세요.')
+ for(const [id,position] of Object.entries(landmarkEdits))if(id!=='skatePark'&&id!=='crossroads'&&(!landmarkIds.includes(id)||!point(position)))throw new Error('명소 배치를 확인해 주세요.')
  if(!record(baseRoadEdits)||Object.keys(baseRoadEdits).length>200)throw new Error('기존 도로 수정 형식이 올바르지 않아요.')
  const route = (points,most=40) => Array.isArray(points)&&points.length>=2&&points.length<=most&&
   points.every((p,i)=>Array.isArray(p)&&p.length===2&&point({x:p[0],z:p[1]})&&(i===0||Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>=.3))
@@ -163,10 +182,16 @@ export function readLayout(input, limit) {
  if(activeAdditions.length>100)throw new Error('한 배치 파일에 새 물체를 최대 100개까지 놓을 수 있어요.')
  if(activeAdditions.filter(object=>object?.kind==='villa').length>maxVillas-3)throw new Error(`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`)
  if(activeAdditions.filter(object=>object?.kind==='apartmentA').length>maxApartments)throw new Error(`아파트A는 ${maxApartments}동까지 놓을 수 있어요.`)
- const ids=new Set()
+ const ids=new Set(),numbers=new Set()
+ if(activeAdditions.filter(a=>a?.kind==='mansion').length>=maxMansions)throw new Error('대저택은 기본 건물 포함 4채까지 놓을 수 있어요.')
  for(const object of activeAdditions){
   if(!point(object)||typeof object.id!=='string'||!/^[\w-]{1,64}$/.test(object.id)||ids.has(object.id)||
-   (object.kind==='house'?!style(object.style):object.kind==='villa'||object.kind==='apartmentA'?false:!(landVehicles.includes(object.kind)||shopTypes.includes(object.kind))||!yaw(object.yaw)))throw new Error('추가한 물체의 종류, 좌표 또는 방향을 확인해 주세요.')
+   (['house','home'].includes(object.kind)?!style(object.style):['mansion','villa','apartmentA'].includes(object.kind)?false:!(decorKinds.includes(object.kind)||landVehicles.includes(object.kind)||shopTypes.includes(object.kind))||!yaw(object.yaw)))throw new Error('추가한 물체의 종류, 좌표 또는 방향을 확인해 주세요.')
+  if(object.kind==='home'||object.kind==='mansion'){
+   const n=object.number,home=object.kind==='home'
+   if(!Number.isInteger(n)||n<(home?11:2)||n>(home?110:maxMansions)||numbers.has(n))throw new Error('주택 번호가 올바르지 않거나 중복돼요.')
+   numbers.add(n)
+  }
   ids.add(object.id)
  }
  let routeLength=0
@@ -181,16 +206,22 @@ export function readLayout(input, limit) {
  if(routeLength>6000)throw new Error('추가 도로의 총 길이가 6km를 넘어요.')
  const houses=Object.fromEntries(Object.entries(input.houses).map(([key,{x,z,style}])=>[key,{x,z,style}]))
  const vehicles=Object.fromEntries(Object.entries(input.vehicles).map(([key,{x,z,yaw}])=>[key,{x,z,yaw}]))
- const additions=activeAdditions.map(({id,kind,x,z,yaw,style})=>kind==='house'?{id,kind,x,z,style}:kind==='villa'||kind==='apartmentA'?{id,kind,x,z}:{id,kind,x,z,yaw})
+ const additions=activeAdditions.map(({id,kind,x,z,yaw,style,number})=>{
+  const item={id,kind,x,z}
+  if(kind==='home'||kind==='mansion')item.number=number
+  if(kind==='house'||kind==='home')item.style=style
+  else if(!['villa','apartmentA','mansion'].includes(kind))item.yaw=yaw
+  return item
+ })
  const shops=Object.fromEntries(Object.entries(shopEdits).map(([kind,{x,z,yaw}])=>[kind,{x,z,yaw}]))
  const roads=roadEdits.map(({id,kind,width,layer,curve,closed,points})=>({id,kind,width,...(layer?{layer}:{}),...(curve?{curve:true}:{}),...(closed?{closed:true}:{}),points:points.map(([x,z])=>[x,z])}))
  const homes=Object.fromEntries(Object.entries(homeEdits).map(([id,{x,z}])=>[id,{x,z}]))
  const baseRoads=Object.fromEntries(Object.entries(baseRoadEdits).map(([key,{removed,points,width,kind,layer}])=>[key,removed?{removed:true}:{
   ...(points?{points:points.map(([x,z])=>[x,z])}:{}),...(width!==undefined?{width}:{}),...(kind?{kind}:{}),...(layer?{layer}:{})}]))
- const landmarks=Object.fromEntries(Object.entries(landmarkEdits).filter(([id])=>id!=='skatePark').map(([id,{x,z}])=>[id,{x,z}]))
+ const landmarks=Object.fromEntries(Object.entries(landmarkEdits).filter(([id])=>id!=='skatePark'&&id!=='crossroads').map(([id,{x,z}])=>[id,{x,z}]))
  const scenery=Object.fromEntries(Object.entries(sceneryEdits).map(([key,{x,z,yaw}])=>[key,{x,z,...(yaw===undefined?{}:{yaw})}]))
  const water=river?{...(river.width===undefined?{}:{width:river.width}),...(river.points===undefined?{}:{points:river.points.map(([x,z])=>[x,z])})}:undefined
- return {version:1,houses,vehicles,additions,shops,roads,homes,baseRoads,landmarks,scenery,...(water&&Object.keys(water).length?{river:water}:{})}
+ return {version:1,...(Object.keys(npcs).length?{npcs}:{}),houses,vehicles,additions,shops,roads,homes,baseRoads,landmarks,scenery,...(water&&Object.keys(water).length?{river:water}:{})}
 }
 
 export function sceneryAt(kind,x,z,layout=storedMapLayout){return layout.scenery[sceneryKey(kind,x,z)]}
@@ -201,7 +232,7 @@ export function applyHouses(base, protectedKeys, layout) {
   const edit=protectedKeys.has(key)?undefined:layout.houses[key]
   return edit?[edit.x,edit.z]:home
  })
- return positioned.concat(layout.additions.filter(object=>object.kind==='house').map(({x,z})=>[x,z]))
+ return positioned.concat(layout.additions.filter(object=>object.kind==='house'||object.kind==='home').map(({x,z})=>[x,z]))
 }
 
 export function applyVehicles(base, layout) {

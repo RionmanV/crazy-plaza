@@ -1,3 +1,4 @@
+import {gameThresholds} from './RoadPorts'
 import {compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadNormals,roadSurfaces} from './RoadSurfaces'
 import * as T from 'three'
 import {riverLevel} from '../../server/shared/world.mjs'
@@ -6,7 +7,7 @@ import {box,oval,cylinder,mesh,surface} from '../core/shapes'
 import {waterwayOutlines} from './Waterways'
 import {parkDeckOutline} from './WaterPark'
 import {waterpark} from '../../server/shared/waterpark.mjs'
-import {mansionGroundHole} from '../../server/shared/mansion.mjs'
+import {estates,mansionGroundHole} from '../../server/shared/mansion.mjs'
 import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,forest,camp,tents,windmill,windField,inCircle,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
 
 const stone = new T.IcosahedronGeometry(1,0)
@@ -85,7 +86,7 @@ export function terrainGround(parent:T.Group){
  // The river, the lakes and their banks are sunk below the grass (see Waterways).
  for(const loop of waterwayOutlines())ground.holes.push(new T.Path(loop))
  ground.holes.push(new T.Path(parkDeckOutline().getPoints()))
- ground.holes.push(new T.Path(mansionGroundHole.map(([x,z])=>new T.Vector2(x,z))))
+ for(const e of estates)ground.holes.push(new T.Path(mansionGroundHole.map(([x,z])=>new T.Vector2(x+e.dx,z-e.dz))))
  mesh(parent,new T.ShapeGeometry(ground).rotateX(-Math.PI/2),0xb4cb82,0,-.015,0).castShadow=false
 }
 // Roads that cross or join get their own height layer, with harder surfacing on top, with
@@ -173,8 +174,11 @@ export class Landscape {
   }
   // Paved roads: brick paving with a stone edging on both sides. Trails: packed dirt.
   const laid=omitRoads?[]:layRoads(),{surfaces,covers:onOther}=roadSurfaces(laid.map(({route})=>route))
+  const threshold=gameThresholds()
   for(const [i,{route,layer}] of laid.entries()){
    const y=.006+layer*.0035,surface=surfaces[i],widths=surface.widths
+   const last=route.points.length-1,flush=[0,last].map(k=>threshold(route.points[k][0],route.points[k][1]))
+   const trim=(k:number)=>flush[0]&&k<=2||flush[1]&&k>=last-1
    const cut=(k:number)=>{const a=route.points[k-1],b=route.points[k];return !!riverFlow((a[0]+b[0])/2,(a[1]+b[1])/2,true)}
    if(route.kind==='trail'){
     const outer=offsetEdge(surface,1,.38),inner=offsetEdge(surface,-1,.38)
@@ -186,22 +190,22 @@ export class Landscape {
    // City roads (the ring round the plazas and every road outside it): asphalt with white edge
    // lines and a dashed yellow centre line, left out where another road crosses.
    if(route.kind==='asphalt'){
-    const ends=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>!onOther(x,z,i)&&!cut(end?route.points.length-1:1))
+    const ends=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>!flush[end]&&!onOther(x,z,i)&&!cut(end?route.points.length-1:1))
     ribbon(staticParts,route,y,0,'asphalt',-1,1,cut,route.ring?[false,false]:ends,widths)
     // Only the marking touched by the branch is removed. The other side of a T-junction keeps its line.
     for(const side of [-1,1]){
      const edge=offsetEdge(surface,.905*side)
-     ribbon(staticParts,{...route,color:'#ece8dc'},y+.0013,0,undefined,side>0?.88:-.93,side>0?.93:-.88,k=>cut(k)||joinsRoad(edge,k,i,onOther),[false,false],widths)
+     ribbon(staticParts,{...route,color:'#ece8dc'},y+.0013,0,undefined,side>0?.88:-.93,side>0?.93:-.88,k=>cut(k)||trim(k)||joinsRoad(edge,k,i,onOther),[false,false],widths)
     }
-    ribbon(staticParts,{...route,color:'#e5bd45'},y+.0016,0,undefined,-.022,.022,k=>cut(k)||!inRoadDash(surface,k)||joinsRoad(route.points,k,i,onOther),[false,false],widths)
+    ribbon(staticParts,{...route,color:'#e5bd45'},y+.0016,0,undefined,-.022,.022,k=>cut(k)||trim(k)||!inRoadDash(surface,k)||joinsRoad(route.points,k,i,onOther),[false,false],widths)
     continue
    }
    const roundEnds=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>
-    !onOther(x,z,i)&&!cut(end?route.points.length-1:1))
+    !flush[end]&&!onOther(x,z,i)&&!cut(end?route.points.length-1:1))
    ribbon(staticParts,route,y,0,'pavers',-1,1,cut,roundEnds,widths)
    for(const side of [-1,1]){
     const edges=offsetEdge(surface,.93*side,.12)
-    ribbon(staticParts,{...route,color:'#cdb995'},y+.0013,.12,undefined,side>0?.86:-1,side>0?1:-.86,k=>cut(k)||joinsRoad(edges,k,i,onOther),[false,false],widths)
+    ribbon(staticParts,{...route,color:'#cdb995'},y+.0013,.12,undefined,side>0?.86:-1,side>0?1:-.86,k=>cut(k)||trim(k)||joinsRoad(edges,k,i,onOther),[false,false],widths)
    }
   }
   for(const bridge of bridges)bridgeDeck(staticParts,bridge)

@@ -31,7 +31,6 @@ export const playground:Circle
 export const swingFrame:{x:number;z:number;half:number;top:number;rope:number}
 export const seesaw:{x:number;z:number;half:number;pivot:number}
 export const roundabout:{x:number;z:number;r:number;ring:number;top:number}
-export const crossroads:Circle
 export const maze:{x:number;z:number;half:number;cell:number;height:number}
 export const flowerClock:Circle
 export const waterGarden:{x:number;z:number;w:number;d:number}

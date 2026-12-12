@@ -10,6 +10,7 @@ export const villageFrontZ:number,villageBackZ:number,villageLaneZ:number
 export const villageBackHouses:[number,number][]
 export const parkingOffset:number
 export const parkingSpace:{w:number;d:number}
+export const villagePlots:number[][]
 export const villageHomes:VillageHome[]
 export const mansionHome:{id:'mansion';label:string;kind:'mansion'}
 export const homes:HomeDef[]

@@ -1,9 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
+import {fixedNpcAt,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
 import {editableRoads,editRoadSpec,layPlazaRoads,plazaRoadsFor,nearestOnLines,defaultPlazaRing,riverHandles,watersFor} from '../shared/terrain.mjs'
 
 const empty={version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
+
+test('실외 고정 NPC만 이동 가능하고 구세군은 따로 배치하기 전까지 자선냄비를 따라간다',()=>{
+ const at=npcs=>readLayout({...empty,landmarks:{charity:{x:15,z:20}},npcs},mapHalfSize)
+ assert.deepEqual(fixedNpcAt('bell',at()),{x:13.55,z:19.8})
+ assert.deepEqual(fixedNpcAt('bell',at({bell:{x:51,z:30}})),{x:51,z:30})
+ assert.throws(()=>at({citizen:{x:0,z:0}}))
+ assert.throws(()=>at({grandma:{x:mapHalfSize,z:3}}))
+})
 
 test('맵 배치: 호수를 따로 움직여도 물길이 두 호수에 닿는다',()=>{
  const original=watersFor(readLayout(empty,mapHalfSize))

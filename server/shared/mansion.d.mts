@@ -1,3 +1,7 @@
+export type Estate={id:string;x:number;z:number;dx:number;dz:number;index:number;lift:typeof mansionLift;desk:typeof mansionDesk;bays:typeof mansionBays}
+export const estates:Estate[]
+export function estateAt(x:number,z:number,grow?:number):Estate|undefined
+export function nearGarageDesk(p:{x:number;z:number;y?:number}):boolean
 export const mansionMoved:boolean
 export const mansionHome:{x:number;z:number}
 export function mansionPaths(at:{x:number;z:number}):{road:number[][];drive:number[][]}

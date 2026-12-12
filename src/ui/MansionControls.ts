@@ -4,7 +4,7 @@ import {observatoryFloorNames} from '../../server/shared/observatory.mjs'
 import {apartmentFloorNames} from '../../server/shared/apartments.mjs'
 import type {LiftSite,MansionAction,MansionState} from '../net/Network'
 
-const siteFloors=(site:LiftSite)=>site==='mansion'?['지하 주차장','1층','2층']:site==='observatory'?observatoryFloorNames:apartmentFloorNames
+const siteFloors=(site:LiftSite)=>site.startsWith('mansion')?['지하 주차장','1층','2층']:site==='observatory'?observatoryFloorNames:apartmentFloorNames
 
 export class MansionControls{
  private readonly garage=document.createElement('section')

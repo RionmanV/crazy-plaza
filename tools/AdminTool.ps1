@@ -1169,8 +1169,8 @@ function Show-Npcs($data, $select = $null) {
   $rows.Add([pscustomobject]@{ Id = [int]$n.id; Name = $d.name; Attitude = $shortAttitude[$d.attitude]; State = $state; Def = $d })
  }
  $made = $rows.Count
- # 게임에 원래 있는 NPC (센터 봇·시민봇·코코아 할머니…): 목록에만 보여요.
- $kinds = @{ clerk = '센터'; citizen = '시민봇'; grandma = '할머니'; dummy = '허수아비' }
+ # 게임에 원래 있는 NPC (센터 봇·시민봇·코코아 할머니…): 야외 고정 NPC만 위치를 수정할 수 있어요.
+ $kinds = @{ clerk = '센터'; citizen = '시민봇'; grandma = '할머니'; bell = '구세군'; dummy = '허수아비' }
  foreach ($b in @($data.builtIn)) {
   if (-not $b) { continue }
   $rows.Add([pscustomobject]@{ Id = '기본'; Name = $b.name; Attitude = $kinds[$b.kind]; State = "($($b.x), $($b.z))"; Def = $null; BuiltIn = $b })
@@ -1198,6 +1198,9 @@ function Fill-Npc($id, $d) {
  $ui.NpcTitle.Text = $(if ($id) { "NPC #$id · $($d.name)" } else { '새 NPC (저장하면 만들어져요)' })
  $ui.NpcDelete.IsEnabled = [bool]$id
  $ui.NpcSave.IsEnabled = $true
+ $ui.NpcSave.Content = '저장 (광장에 바로 반영)'
+ $ui.NpcX.IsEnabled = $true; $ui.NpcZ.IsEnabled = $true; $ui.NpcWhere.IsEnabled = $true; $ui.NpcYaw.IsEnabled = $true
+ foreach ($group in $ui.NpcTitle.Parent.Children) { if ($group -is [Windows.Controls.GroupBox]) { $group.Visibility = 'Visible' } }
  $ui.NpcSize.Text = "$(if ($null -ne $d.size) { $d.size } else { 1 })"; $ui.NpcPose.SelectedValue = $(if ($d.pose) { $d.pose } else { 'stand' })
  $ui.NpcName.Text = $d.name; $ui.NpcLook.SelectedValue = $d.look; $ui.NpcEnabled.IsChecked = [bool]$d.enabled
  $ui.NpcX.Text = "$($d.x)"; $ui.NpcZ.Text = "$($d.z)"; $ui.NpcYaw.Text = "$($d.yaw)"
@@ -1217,12 +1220,15 @@ function Fill-Npc($id, $d) {
  $ui.NpcQuestNpc.SelectedValue = [int]$q.npc; $ui.NpcQuestReward.Text = "$($q.reward)"; $ui.NpcQuestDone.Text = $q.done
  Update-QuestPanels
 }
-# 기본 NPC를 고르면: 어디 있는지만 보여 주고, 저장·지우기는 막아요.
+# 실외 고정 NPC의 X와 Z만 수정합니다.
 function Show-BuiltInNpc($b) {
  Fill-Npc $null ([pscustomobject]@{ name = $b.name; look = 'robot'; enabled = $true; x = $b.x; z = $b.z; yaw = 0; attitude = 'gentle'; attackable = $true; hp = 200
   weapon = 'fist'; damage = 15; sight = 16; respawn = 10; move = 'stand'; wander = 6; pace = 0.6; lines = @(); quest = $null })
- $ui.NpcTitle.Text = "기본 NPC · $($b.name) — $($b.where) (게임에 원래 있는 NPC라 여기서 고칠 수 없어요)"
- $ui.NpcSave.IsEnabled = $false; $ui.NpcDelete.IsEnabled = $false
+ $canMove = [bool]$b.editable
+ $ui.NpcTitle.Text = "기본 NPC · $($b.name) — $($b.where)" + $(if ($canMove) { ' · X와 Z만 수정할 수 있어요.' } else { ' (읽기 전용)' })
+ foreach ($group in $ui.NpcTitle.Parent.Children) { if ($group -is [Windows.Controls.GroupBox] -and $group.Header -ne '위치') { $group.Visibility = 'Collapsed' } }
+ $ui.NpcX.IsEnabled = $canMove; $ui.NpcZ.IsEnabled = $canMove; $ui.NpcWhere.IsEnabled = $canMove; $ui.NpcYaw.IsEnabled = $false
+ $ui.NpcSave.Content = '위치 저장'; $ui.NpcSave.IsEnabled = $canMove; $ui.NpcDelete.IsEnabled = $false
 }
 function Clear-Npc {
  $script:NpcFilling = $true; $ui.NpcList.SelectedItem = $null; $script:NpcFilling = $false
@@ -1282,6 +1288,17 @@ $ui.NpcQuestGoal.Add_SelectionChanged({ Update-QuestPanels })
 $ui.NpcSave.Add_Click({
  Invoke-Safe {
   if (-not $script:Base) { throw '먼저 서버에 연결해 주세요.' }
+  $row = $ui.NpcList.SelectedItem
+  if ($row -and $row.BuiltIn) {
+   $b = $row.BuiltIn
+   if (-not $b.editable) { throw '위치를 바꿀 수 없는 NPC예요.' }
+   $point = @{ x = (Read-Number $ui.NpcX 'X'); z = (Read-Number $ui.NpcZ 'Z') }
+   $updated = Invoke-Admin POST "/npcs/fixed/$($b.kind)" $point
+   Show-Npcs $updated
+   $ui.NpcList.SelectedItem = ($ui.NpcList.ItemsSource | Where-Object { $_.BuiltIn -and $_.BuiltIn.kind -eq $b.kind } | Select-Object -First 1)
+   Show-Status "$($b.name) 위치를 저장하고 광장에 반영했어요."
+   return
+  }
   $def = Read-Npc
   $result = $(if ($script:NpcId) { Invoke-Admin POST "/npcs/$($script:NpcId)" $def } else { Invoke-Admin POST '/npcs' $def })
   Show-Npcs $result $result.id

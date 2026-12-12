@@ -22,7 +22,7 @@ import {MansionControls} from './ui/MansionControls'
 import {Phone} from './ui/Phone'
 import {PhotoCamera} from './ui/PhotoCamera'
 import {savePhoto} from './ui/PhotoAlbum'
-import {garageGround,inMansionGarage,mansion,mansionDesk,mansionFixtures,mansionBookcaseDoor,mansionMusic,mansionLift} from '../server/shared/mansion.mjs'
+import {estates,estateAt,nearGarageDesk,mansionDoors,garageGround,inMansionGarage,mansion,mansionFixtures,mansionBookcaseDoor,mansionMusic,mansionLift} from '../server/shared/mansion.mjs'
 import {apartmentLifts,apartmentOfSite} from '../server/shared/apartments.mjs'
 import {atObservatoryDeck,canSelectObservatoryFloor,observatoryScopeAt,type ObservatoryScope} from '../server/shared/observatory.mjs'
 import {nearCabinPanel} from '../server/shared/lift-cabin.mjs'
@@ -59,14 +59,14 @@ import {AskBox,CocoaAsk} from './ui/CocoaAsk'
 import {HalliGalliWindow} from './ui/HalliGalli'
 import {YachtWindow} from './ui/Yacht'
 import {cafeTables,gameNames} from '../server/shared/boardgames.mjs'
-import {bellRinger,kettle,donation} from '../server/shared/charity.mjs'
+import {kettle,donation} from '../server/shared/charity.mjs'
 import {TalkDialog} from './ui/TalkDialog'
 import {CenterDesk} from './ui/CenterDesk'
 import {center,clerks,clerkReach} from '../server/shared/center.mjs'
 import {dealerBot,nearDealer,inDealerShop} from '../server/shared/dealer.mjs'
 import {insideBuilding,storey} from '../server/shared/buildings.mjs'
 import {Drops} from './world/Drops'
-import {keepsHeld,grandma} from '../server/shared/cocoa.mjs'
+import {keepsHeld} from '../server/shared/cocoa.mjs'
 import {Chat} from './ui/Chat'
 import {FriendChat} from './ui/FriendChat'
 import {EmoteWheel} from './ui/EmoteWheel'
@@ -405,7 +405,7 @@ let aimPaused=false
 let viewingScope:ObservatoryScope|undefined
 const byLiftPanel=(at:{x:number;z:number})=>{
  const site=network.mansion.liftSite,apartment=apartmentOfSite(site)
- return site==='observatory'?canSelectObservatoryFloor(at):nearCabinPanel(at,apartment>=0?apartmentLifts[apartment]:mansionLift)
+ return site==='observatory'?canSelectObservatoryFloor(at):nearCabinPanel(at,apartment>=0?apartmentLifts[apartment]:estates.find(e=>e.id===site)?.lift??mansionLift)
 }
 const pointerWindowOpen=(includePhone=true)=>settingsDialog.open||inventory.open||skills.open||shop.open||cocoaAsk.open||donateAsk.open||kettleView.open||centerDesk.open||mansionControls.panelOpen||mansionControls.garageOpen||includePhone&&phone.open||questLog.open
 function lockViewPointer(){
@@ -1046,7 +1046,7 @@ renderer.setAnimationLoop((now:number)=>{
  const estateLift=liftConnected||network.state==='retry'?network.mansion.lift:null
  const observatoryRider=!!estateLift&&network.mansion.liftSite==='observatory'
  const nearLiftPanel=liftConnected&&!!estateLift&&byLiftPanel(self??pos)
- const nearGarage=network.state==='online'&&inMansionGarage(pos)&&Math.hypot(pos.x-mansionDesk.x,pos.z-mansionDesk.z)<2.3
+ const nearGarage=network.state==='online'&&nearGarageDesk(pos)
  mansionControls.update(estateLift===network.mansion.lift?network.mansion:{...network.mansion,lift:null},nearGarage,nearLiftPanel)
  const canMove=playing&&network.state!=='locked'&&network.state!=='replaced'&&!pickerOpen&&!settingsDialog.open&&!map.blocked&&!emoteWheel.isOpen&&!frozen&&!talkDialog.open&&!estateLift&&!mansionControls.garageOpen&&!camera.scoping&&!photoCamera.open&&!phone.typing
  // The phone open (looking at it) still lets the duck do everything: E, F, attacks, skills, jumps.
@@ -1315,8 +1315,8 @@ renderer.setAnimationLoop((now:number)=>{
   shop.machine>=0?!canUseGacha(pos,shop.machine):counterNear(pos.x,pos.z,pos.y)!==shop.shop))shop.close()
  {const bot=assistantMenu.open?network.players.find(p=>p.id===assistantMenu.who):undefined;if(assistantMenu.open&&(!bot||(bot.car??-1)>=0||Math.hypot(pos.x-bot.x,pos.z-bot.z)>5))assistantMenu.close();else assistantMenu.update(bot)}
  {const duck=duckMenu.open?network.players.find(p=>p.id===duckMenu.who):undefined;if(duckMenu.open&&(!duck||(duck.car??-1)>=0||Math.hypot(pos.x-duck.x,pos.z-duck.z)>6))duckMenu.close();else duckMenu.update(duck)}
- if(cocoaAsk.open&&(snackHeld||Math.hypot(pos.x-grandma.x,pos.z-grandma.z)>8))cocoaAsk.close()
- if(donateAsk.open&&Math.hypot(pos.x-bellRinger.x,pos.z-bellRinger.z)>8)donateAsk.close()
+ if(cocoaAsk.open&&(snackHeld||!network.players.some(p=>p.npc==='grandma'&&Math.hypot(pos.x-p.x,pos.z-p.z)<=8)))cocoaAsk.close()
+ if(donateAsk.open&&!network.players.some(p=>p.npc==='bell'&&Math.hypot(pos.x-p.x,pos.z-p.z)<=8))donateAsk.close()
  if(network.charity&&network.charity.seq!==kettleSeen){
   kettleSeen=network.charity.seq;donateAsk.close()
   kettleView.setLines(['내가 기부한 금액: '+network.charity.mine.toLocaleString('ko-KR')+'G','전체 기부 금액: '+network.charity.total.toLocaleString('ko-KR')+'G'])
@@ -1717,8 +1717,9 @@ renderer.setAnimationLoop((now:number)=>{
  }
  audio.jetRush(playing&&!document.hidden&&document.hasFocus()?rush:0)
  const pianoNotes=world.piano.update(dt,pos,playing&&alive&&!riding&&!inBus&&!seat&&!flight.flying,others)
- if(network.mansion.water[mansionMusic]&&Math.abs(pos.y-mansion.upper)<1.35&&pos.z>mansion.z+9.55&&pos.x>mansion.x+5.01&&pos.x<mansion.x+10.87){
-  const box=mansionFixtures[mansionMusic],volume=Math.max(0,1-Math.hypot(pos.x-box.x,pos.z-box.z)/6.5)
+ const estate=estateAt(pos.x,pos.z)
+ if(estate&&network.mansion.water[estate.index*mansionFixtures.length+mansionMusic]&&Math.abs(pos.y-mansion.upper)<1.35&&pos.z>estate.z+9.55&&pos.x>estate.x+5.01&&pos.x<estate.x+10.87){
+  const box=mansionFixtures[mansionMusic],volume=Math.max(0,1-Math.hypot(pos.x-box.x-estate.dx,pos.z-box.z-estate.dz)/6.5)
   const time=network.winterAt?network.winterMs+Math.max(0,now-network.winterAt):Date.now()
   const phrase=[69,76,81,76,72,79,84,79,67,74,79,74,71,76,83,76]
   const beat=Math.floor(time/310)
@@ -1817,7 +1818,7 @@ renderer.setAnimationLoop((now:number)=>{
   else if(dropping)promptText.textContent='버리기 · '+roastName(self?.snack??0)+' · '+(roastFire>=0?'굽는 중…':roasting?'불 가까이 가요':'우클릭 꾹: 굽기')+' · 좌클릭: 먹기'
   else if(riding)promptText.textContent=(specOf(riding).seats===1?vehicleName(riding.kind):isBus(riding)?'버스 '+busSeatName(self?.seat??0):seatLabel(self?.seat??0,riding))+(canBeam(riding)&&self?.seat===0?' · H 상향등':'')+(honk?' · Space 경적':riding.kind==='bicycle'?' · Shift 전력 페달':'')
   else if(target?.kind==='door'){
-   const name=target.id===firstMansionDoor+mansionBookcaseDoor?'책장':'문',home=homeOfHouse(target.id)
+   const name=estates.some(e=>target.id===firstMansionDoor+e.index*mansionDoors.length+mansionBookcaseDoor)?'책장':'문',home=homeOfHouse(target.id)
    promptText.textContent=home&&network.home?.locked.includes(home)?homeLabel(home)+' · 주인이 허락한 사람만 들어가요 🔒':name+(network.doors[target.id]?' 닫기':' 열기')
   }
   else if(target?.kind==='hall'){
@@ -1843,8 +1844,8 @@ renderer.setAnimationLoop((now:number)=>{
   else if(target?.kind==='clerk')promptText.textContent=clerks[target.id].name+'과 이야기'
   else if(target?.kind==='dealer')promptText.textContent=shop.open?'거래 닫기':'딜러봇에게 차 사기'
   else if(target?.kind==='mansionLift'||target?.kind==='observatoryLift'||target?.kind==='apartmentLift'){
-   const floor=target.kind==='apartmentLift'?target.id%10:target.id
-   const cab=target.kind==='observatoryLift'?network.mansion.observatoryElevator:target.kind==='apartmentLift'?network.mansion.apartmentElevators?.[Math.floor(target.id/10)]:network.mansion.elevator
+   const floor=target.id%10
+   const cab=target.kind==='observatoryLift'?network.mansion.observatoryElevator:target.kind==='apartmentLift'?network.mansion.apartmentElevators?.[Math.floor(target.id/10)]:network.mansion.estateLifts?.[Math.floor(target.id/10)]??network.mansion.elevator
    promptText.textContent=cab?.floor===floor&&cab.phase==='open'?'문 열림 · 걸어서 탑승':
     cab?.floor===floor&&cab.phase==='opening'?'엘리베이터 문 열리는 중':
     cab?.queue.includes(floor)||cab?.target===floor?'엘리베이터 오는 중':'엘리베이터 호출'
@@ -1857,7 +1858,7 @@ renderer.setAnimationLoop((now:number)=>{
   }
   else if(target?.kind==='villaPole')promptText.textContent=(self?.y??0)<1?'🚒 소방봉 타고 2층으로 올라가기':'🚒 소방봉 타고 1층으로 내려가기'
   else if(target?.kind==='mansionFixture'){
-   const fixture=mansionFixtures[target.id]
+   const fixture=mansionFixtures[target.id%mansionFixtures.length]
    const off=fixture.kind==='sink'||fixture.kind==='kitchen'?'물 끄기':fixture.label.replace('켜기','끄기')
    promptText.textContent=network.mansion.water[target.id]?off:fixture.label
   }

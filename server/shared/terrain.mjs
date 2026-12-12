@@ -239,7 +239,9 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
   if(join&&Math.hypot(join[0]-x,join[1]-z)>1)spec.points=[[fix(join[0]),fix(join[1])],...spec.points]
  }
  specs.push({...road(4.2,'#d6c2a8',observatoryRoadFor(layout)),key:'observatory-approach'},...cityRoadSpecs)
- const home=layout.homes?.mansion??mansionHome,paths=mansionPaths(home)
+ const sites=[layout.homes?.mansion??mansionHome,...layout.additions.filter(a=>a.kind==='mansion')]
+ for(const [i,home] of sites.entries()){
+ const prefix=i?'estate-'+home.id:'mansion',paths=mansionPaths(home)
  let approach=paths.road
  if(home.x!==mansionHome.x||home.z!==mansionHome.z){
   // Roads as edited (one taken away is not joined), the editor's own roads too.
@@ -248,7 +250,8 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
    ...(layout.roads??[]).filter(r=>r.kind!=='trail'&&r.width>=3.5).map(r=>roadPath(r.points,r.curve,3,r.closed))]
   approach=mansionApproach([home.x,home.z+mansion.d],lines)
  }
- specs.push({...road(6.3,'#c9b79f',approach),key:'mansion-approach'},{...road(5.7,'#b9b3a4',paths.drive),drive:true,key:'mansion-drive'})
+ specs.push({...road(6.3,'#c9b79f',approach),key:prefix+'-approach'},{...road(5.7,'#b9b3a4',paths.drive),drive:true,key:prefix+'-drive'})
+ }
  return specs
 }
 const routeSpecs=plazaRoadsFor(storedMapLayout)
@@ -428,7 +431,6 @@ export const playground = {...at('playground'),r:11}
 export const swingFrame = {x:playground.x-1,z:playground.z-5.5,half:2.6,top:2.75,rope:2.05}
 export const seesaw = {x:playground.x-2.5,z:playground.z+4.5,half:2,pivot:.5}
 export const roundabout = {x:playground.x+5,z:playground.z+1,r:1.75,ring:1.52,top:.3}
-export const crossroads = {...at('crossroads'),r:8.5}
 export const maze = {...at('maze'),half:24,cell:3.2,height:2.35}
 export const flowerClock = {...at('flowerClock'),r:16}
 export const waterGarden = {...at('waterGarden'),w:22,d:12}
@@ -446,7 +448,7 @@ export const baseBoulders = [
  [41,-112,2.1],[23,-83,1.4],[29,-89,2],[124,112,1.7],[120,105,1.4],[127,79,2.5],
  [-64,36,1.65],[-75,58,1.9],[-42,57,1.6],[64,101,1.8],[56,122,2.1],[37,119,1.6],[13,125,2.2]
 ]
-export const boulders=baseBoulders.map(([x,z,r])=>{const moved=sceneryAt('boulder',x,z);return moved?[moved.x,moved.z,r]:[x,z,r]})
+export const boulders=baseBoulders.map(([x,z,r])=>{const moved=sceneryAt('boulder',x,z);return moved?[moved.x,moved.z,r]:[x,z,r]}).concat(storedMapLayout.additions.filter(a=>a.kind==='boulder').map(a=>[a.x,a.z,1.4]))
 
 export const bouncePadTop = .27
 export const bouncePads = [

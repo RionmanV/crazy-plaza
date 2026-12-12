@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {storedMapLayout} from '../../server/shared/map-layout.mjs'
 import {hash,meadowPatches} from './Meadow'
 import {Mansion} from './Mansion'
 import {box,oval,cylinder,mesh,blob,xray} from '../core/shapes'
@@ -460,6 +461,15 @@ export class World {
     stamps.push({key:'rock:'+(i%3?1:0),matrix:place(x,.15,z,i,.35+hash(i)*.4,.22+hash(i+1)*.2,.3+hash(i+2)*.35),
      build:g=>mesh(g,rock,i%3?0xb3aea2:0x9d998e,0,0,0)})
    }
+  }
+  for(const p of storedMapLayout.additions)if(p.kind==='grass'){
+   stamps.push({key:'grassTuft',matrix:place(p.x,0,p.z,p.yaw,1),build:g=>{
+    for(let i=0;i<9;i++){
+     const a=i*2.4,h=.24+.09*(i%3)
+     const leaf=mesh(g,cone,i%2?0x679847:0x85b951,Math.cos(a)*.32,h*.5,Math.sin(a)*.32)
+     leaf.scale.set(.16,h,.12);leaf.rotation.z=Math.cos(a)*-.45
+    }
+   }})
   }
   return stamps
  }

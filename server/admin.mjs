@@ -17,6 +17,7 @@ import {gachaCatalog,machines,normalizeGachaEdit,publicMachines} from './shared/
 import {normalizeChiefGift} from './shared/chief-gift.mjs'
 import {dealerItems,normalizeDealer} from './shared/dealer.mjs'
 import {shopIds,shopTitles,shopCatalog,normalizeShopGoods,goodName} from './shared/shopgoods.mjs'
+import {fixedNpcAt,fixedNpcIds,validNpcPosition} from './shared/map-layout.mjs'
 import {homes as homeDefs,homeLabel} from './shared/realty.mjs'
 import {isOwnerEmail} from './game/owner.mjs'
 
@@ -38,10 +39,10 @@ export function createAdminServer({store, plaza, music, port=8090}) {
  const npcList = async () => ({
   npcs: await store.npcs(), limit: npcLimit,
   looks: npcLooks.map(({id,name})=>({id,name})), attitudes: npcAttitudes, moves: npcMoves, goals: questGoals, poses: npcPoses, items: questItems,
-  // The game's own NPCs: listed (where they are), but made in code, so not changed here.
+  // The game's own NPCs: only outdoor stationary NPCs have editable coordinates.
   builtIn: [
    ...clerks.map(c=>({name:c.name,kind:'clerk',where:'크레이지 센터 카운터',x:c.x,z:c.z})),
-   ...(plaza.builtInNpcs?.()??[]).map(n=>({...n,where:builtInWhere[n.kind]??'광장'}))
+   ...(plaza.builtInNpcs?.()??[]).map(n=>({...n,editable:fixedNpcIds.includes(n.kind),where:fixedNpcIds.includes(n.kind)?'실외 고정 NPC':builtInWhere[n.kind]??'광장'}))
   ],
   weapons: npcWeapons.map(id=>({id,name:weapons[id].name,damage:weapons[id].damage[0]}))
  })
@@ -164,7 +165,7 @@ export function createAdminServer({store, plaza, music, port=8090}) {
    return shopState()
   }
   // 부동산 (설정 탭): each home's price, whether it is for sale, its owner; taking a home back.
-  const homeState = async list => ({homes: (list ?? await store.homeList()).map(h => ({...h, label: homeLabel(h.home)}))})
+  const homeState = async list => ({homes: (list ?? await store.homeList()).filter(h=>homeDefs.some(def=>def.id===h.home)).map(h => ({...h, label: homeLabel(h.home)}))})
   if (req.method==='GET'&&path==='/homes') return homeState()
   if (req.method==='POST'&&path==='/homes') {
    const {home, price, forSale} = body ?? {}
@@ -196,6 +197,15 @@ export function createAdminServer({store, plaza, music, port=8090}) {
   // NPCs (NPC 탭): the list with the choices, create, change, delete. Every change goes to the
   // plaza at once and into the log.
   if (req.method==='GET'&&path==='/npcs') return npcList()
+  if(req.method==='POST'&&path.startsWith('/npcs/fixed/')){
+   const kind=path.slice('/npcs/fixed/'.length),{x,z}=body??{}
+   if(!validNpcPosition({kind,x,z}))throw fail(400,'실외 고정 NPC와 지도 안의 좌표를 확인해 주세요.')
+   if(!plaza.builtInNpcs?.().some(n=>n.kind===kind))throw fail(404,'해당 NPC가 광장에 없어요.')
+   const base=fixedNpcAt(kind),position={kind,x,z,baseX:base.x,baseZ:base.z}
+   await store.adminNote(null,'npc-position',position)
+   plaza.moveFixedNpc(position)
+   return npcList()
+  }
   if (req.method==='GET'&&path==='/where') {
    const at = plaza.where?.(new URL(req.url,'http://x').searchParams.get('name')?.slice(0,40) ?? '')
    if (!at) throw fail(404, '그 이름의 플레이어가 광장에 없어요')

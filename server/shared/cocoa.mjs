@@ -2,7 +2,8 @@
 // and she offers a cup of cocoa; take it and you hold the mug (weapon and tool put away, like a
 // 마시멜로). Left-click sips it (+30 health, two sips and the cup is empty); E drops it.
 // She is tough (200 health, heals 30 a second) and, knocked away, walks back to her spot.
-export const grandma = {x: 15.7, z: -30.2, yaw: .62, name: '코코아 할머니', reach: 2.6, regen: 30}
+import {fixedNpcAt} from './map-layout.mjs'
+export const grandma = {...fixedNpcAt('grandma'), yaw: .62, name: '코코아 할머니', reach: 2.6, regen: 30}
 export const cocoaSips = 2
 export const cocoaHeal = 30
 export const sipEvery = 1300         // ms between sips (one whole raise, drink and lower)

@@ -26,7 +26,7 @@
  <main class="workspace">
   <aside class="panel library">
    <h1>배치할 물체</h1>
-   <p>골라서 지도를 클릭하세요. 대저택과 명소는 눌러서 찾아가 끌어 옮겨요.</p>
+   <p>지도에 끌어 놓거나 선택 후 클릭하세요. 명소는 누르면 해당 위치로 이동해요.</p>
    <div id="palette"></div>
   </aside>
   <section class="viewport" aria-label="맵 작업 영역">
@@ -34,10 +34,11 @@
    <div class="view-buttons">
     <button id="home" type="button">광장</button>
     <button id="fit" type="button">전체 지도</button>
+    <details id="npc-picker"><summary>NPC</summary><div aria-label="실외 고정 NPC"></div></details>
     <label class="check"><input id="show-names" type="checkbox" checked> 이름 표시</label>
    </div>
    <div id="map-state" class="map-state" hidden>빨간 점선은 삭제한 기본 도로입니다</div>
-   <div class="map-help">클릭: 가장 가까운 것 고르기 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대</div>
+   <div class="map-help">끌기 · 이동　Shift + 드래그 · 묶음 선택　우클릭 · 화면 이동　휠 · 확대</div>
    <output id="map-position" class="map-position"></output>
   </section>
   <aside class="panel inspector">
@@ -45,6 +46,7 @@
    <p id="selection-empty">지도에서 건물·차량·도로를 고르세요.</p>
    <form id="selection" hidden>
     <strong id="object-name"></strong>
+    <label id="roof-row" class="field">지붕 색 <select id="roof-color"><option value="0">붉은색</option><option value="1">푸른색</option><option value="2">초록색</option><option value="3">황토색</option></select></label>
     <div class="properties">
      <label>X <input id="object-x" type="number" step="0.1"></label>
      <label>Z <input id="object-z" type="number" step="0.1"></label>
@@ -77,6 +79,8 @@
      <button id="road-delete" type="button">도로 삭제</button>
     </div>
    </section>
+   <label class="check snap"><input id="join-objects" type="checkbox" checked> 도로와 입구 맞붙이기</label>
+   <p class="note">Alt를 누르면 자유롭게 놓을 수 있어요.</p>
    <label class="check snap"><input id="snap" type="checkbox" checked> 1m 간격에 맞추기</label>
    <label class="check snap"><input id="edit-scenery" type="checkbox"> 나무·바위·소품 선택</label>
    <p class="note">확대하면 벤치와 가로등도 옮길 수 있어요. 풀과 꽃은 자동으로 배치돼요.</p>

@@ -1,5 +1,6 @@
 import {duckScale} from '../../server/shared/world.mjs'
 import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {waterDepth} from '../../server/shared/world.mjs'
 import {carSpawns,vehicles,isAquatic,aquaticY,busInside,camperInside,camperLightSwitch,camperRestSeat,camperBedSeat,hasCabin,cabinFloor,busDoorOutside,busStandFrom,type RideMotion} from '../../server/shared/cars.mjs'
 import {garageGround} from '../../server/shared/mansion.mjs'
@@ -61,7 +62,7 @@ export class Cars{
  private beams(model:Model,on:boolean){
   if(!on&&!model.beam)return
   if(!model.beam){
-   const lamps:{[k:string]:[number[],number,number]}={car:[[-.73,.73],.85,1.88],retona:[[-.88,.88],1.12,2.26],cybertruck:[[-.9,.9],.99,2.98],bike:[[0],.92,.95],bus:[[-1.1,1.1],.85,4.66],camper:[[-1.05,1.05],.85,4.18]}
+   const lamps:{[k:string]:[number[],number,number]}={car:[[-.73,.73],.85,1.88],taxi:[[-.7,.7],.86,2.3],retona:[[-.88,.88],1.12,2.26],cybertruck:[[-.9,.9],.99,2.98],bike:[[0],.92,.95],bus:[[-1.1,1.1],.85,4.66],camper:[[-1.05,1.05],.85,4.18]}
    const [xs,y,z]=lamps[model.kind]??lamps.car,beam=new T.Group()
    for(const x of xs){const c=new T.Mesh(this.cone,this.glow);c.position.set(x,y,z);c.rotation.x=.07;c.renderOrder=5;beam.add(c)}
    const pool=new T.Mesh(this.pool,this.glow);pool.position.set(0,.06,z+8);pool.scale.set(xs.length>1?3.4:2.4,1,7);pool.renderOrder=5;beam.add(pool)
@@ -95,7 +96,7 @@ export class Cars{
    const pedal=buildPedalVehicle(this.scene,kind,p)
    return {...pedal,pedal,looks:[''],turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
   }
-  return kind==='camper'?this.camper(p):kind==='bus'?this.bus(this.scene,p):kind==='bike'?this.bike(this.scene,p):kind==='retona'?this.retona(this.scene,p):kind==='cybertruck'?this.cybertruck(this.scene,p):this.car(this.scene,p,i,kind==='taxi')
+  return kind==='camper'?this.camper(p):kind==='bus'?this.bus(this.scene,p):kind==='bike'?this.bike(this.scene,p):kind==='retona'?this.retona(this.scene,p):kind==='cybertruck'?this.cybertruck(this.scene,p):kind==='taxi'?this.taxi(this.scene,p):this.car(this.scene,p,i)
  }
  private aquatic(kind:'boat'|'tube'|'dolphin'|'raft',p:{x:number;z:number;yaw:number},i:number):Model{
   const root=new T.Group(),body=new T.Group(),steering=new T.Group(),front=new T.Group()
@@ -242,6 +243,96 @@ export class Cars{
  }
  // Retona: a big four-seat off-roader. Open top with a roll bar, chunky tyres under wide
  // fender flares, round lamps behind a bull bar and a spare wheel on the tailgate.
+ // 택시: a four-door sedan (a long bonnet and boot, a cabin with six windows) in taxi yellow, a lit
+ // 'TAXI 택시' sign on the roof and a checker band along the doors. Four seats: the robot driver at
+ // the front left, the passenger beside him and two at the back (shared/cars.mjs vehicles.taxi).
+ private taxi(scene:T.Scene,p:{x:number;z:number;yaw:number}):Model{
+  const root=new T.Group(),body=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[]
+  root.add(body)
+  const paint=new T.MeshStandardMaterial({color:0xf5c518,metalness:.3,roughness:.35})
+  const trim=new T.MeshStandardMaterial({color:0x26292c,roughness:.65})
+  const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
+  const seatSkin=new T.MeshStandardMaterial({color:0x3b3f44,roughness:.85})
+  const white=new T.MeshStandardMaterial({color:0xf8f5ea,roughness:.5})
+  const glass=new T.MeshStandardMaterial({color:0x9fc9d6,transparent:true,opacity:.22,depthWrite:false,roughness:.1,side:T.DoubleSide})
+  const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,parent:T.Object3D=body)=>{
+   const mesh=new T.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=material!==glass;mesh.receiveShadow=true;parent.add(mesh);return mesh
+  }
+  const box=(w:number,h:number,d:number,x:number,y:number,z:number,m:T.Material=paint,parent:T.Object3D=body)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,parent)
+  // Underside, the body's lower half (bonnet to boot), the bonnet and boot lids.
+  box(2.1,.22,4.3,0,.42,0,trim)
+  const panel=(w:number,h:number,d:number,y:number,z:number,r:number)=>add(new RoundedBoxGeometry(w,h,d,1,r),paint,0,y,z)
+  panel(2.2,.5,4.5,.78,0,.085)
+  panel(2.12,.08,1.3,1.06,1.55,.038);panel(2.12,.08,.95,1.06,-1.75,.038)
+  // The cabin: floor, pillars, roof; glass all round.
+  box(1.96,.06,2.5,0,.56,-.2,trim)
+  // Share sill and roof edges so the glazing and pillars meet even in side view.
+  const sill=1.035,top=1.75,mid=(sill+top)/2,rise=top-sill
+  const pane=new T.BufferGeometry()
+  pane.setAttribute('position',new T.Float32BufferAttribute([
+   0,sill,-1.64, 0,sill,1.15, 0,top,.78, 0,top,-1.32
+  ],3))
+  pane.setIndex([0,1,2,0,2,3]);pane.computeVertexNormals()
+  for(const [bottom,upper] of [[1.15,.78],[-1.64,-1.32]]){
+   const length=Math.hypot(rise,upper-bottom),angle=Math.atan2(upper-bottom,rise),z=(bottom+upper)/2
+   box(2.04,length,.024,0,mid,z,glass).rotation.x=angle
+   for(const side of [-1,1])box(.1,length+.04,.105,side*1.02,mid,z).rotation.x=angle
+  }
+  for(const side of [-1,1]){
+   add(pane,glass,side*1.025,0,0)
+   box(.095,rise,.092,side*1.025,mid,-.32,trim)
+   box(.068,.048,2.82,side*1.045,sill,-.245,chrome)
+   box(.08,.055,2.14,side*1.02,top-.035,-.27,trim)
+   // Door seams, handles and a checker band down each side.
+   box(.02,.46,.02,side*1.105,.78,-.32,trim);box(.02,.46,.02,side*1.105,.78,.95,trim);box(.02,.46,.02,side*1.105,.78,-1.42,trim)
+   for(const z of [.55,-.75])box(.03,.04,.18,side*1.115,.92,z,chrome)
+   for(let j=0;j<12;j++){box(.02,.07,.2,side*1.112,.7,-1.3+j*.22,j%2?trim:white);box(.02,.07,.2,side*1.112,.63,-1.3+j*.22,j%2?white:trim)}
+   box(.14,.08,.22,side*1.16,1.18,.9,trim)
+  }
+  panel(2.16,.08,2.23,1.77,-.27,.04)
+  // Seats: two rows of two, a steering wheel and a meter on the dash.
+  const rows=[[.25,0],[-.85,2]] as const
+  for(const [z,first] of rows)for(const side of [1,-1]){
+   const x=side*.5
+   box(.78,.14,.7,x,.7,z-.1,seatSkin)
+   const back=box(.78,.66,.14,x,1.04,z-.5,seatSkin);back.rotation.x=-.12
+   box(.36,.2,.12,x,1.44,z-.56,seatSkin)
+   const rider=new T.Group();rider.position.set(x,.65,z);rider.scale.setScalar(.565);body.add(rider);riders[first+(side>0?0:1)]=rider
+  }
+  box(1.9,.2,.3,0,1.0,.86,trim)
+  const steering=add(new T.TorusGeometry(.2,.03,8,22),trim,.5,1.16,.62);steering.rotation.x=-.5
+  box(.22,.1,.12,-.1,1.15,.78,new T.MeshStandardMaterial({color:0x101010,emissive:0xff3a20,emissiveIntensity:.8}))
+  // Wheels.
+  for(const side of [-1,1])for(const z of [-1.45,1.45]){
+   const pivot=new T.Group();pivot.position.set(side*1.05,.42,z);body.add(pivot)
+   const roll=new T.Group();pivot.add(roll);wheels.push(roll);if(z>0)front.push(pivot)
+   const tire=add(new T.CylinderGeometry(.42,.42,.26,22),trim,0,0,0,roll);tire.rotation.z=Math.PI/2
+   const hub=add(new T.CylinderGeometry(.25,.25,.28,18),chrome,0,0,0,roll);hub.rotation.z=Math.PI/2
+   for(let j=0;j<5;j++){const spoke=box(.3,.035,.4,0,0,0,trim,roll);spoke.rotation.x=j*Math.PI/5}
+   box(.12,.1,1.0,side*1.12,.98,z,paint)
+  }
+  // Lamps, grille, bumpers, number plates.
+  for(const side of [-1,1]){
+   box(.46,.16,.04,side*.7,.86,2.26,new T.MeshStandardMaterial({color:0xffefc4,emissive:0x655631}))
+   box(.42,.14,.04,side*.74,.88,-2.26,new T.MeshStandardMaterial({color:0xc93532,emissive:0x50100d}))
+  }
+  box(.88,.19,.036,0,.84,2.26,trim)
+  for(const y of [.78,.84,.9])box(.81,.014,.012,0,y,2.282,chrome)
+  for(const side of [-1,1]){
+   box(.088,.15,.045,side*.976,.86,2.25,new T.MeshStandardMaterial({color:0xff9218}))
+   box(.44,.034,.049,side*.7,.96,2.252,chrome)
+   box(.15,.05,.045,side*.66,.86,-2.265,white)
+  }
+  for(const z of [-2.28,2.28])box(2.22,.14,.12,0,.5,z,chrome)
+  for(const side of [-1,1])box(.5,.12,.026,0,.65,side*2.26,white)
+  // Roof sign.
+  const sign=box(.9,.26,.36,0,1.96,-.25,new T.MeshStandardMaterial({color:0xfff6c8,emissive:0xf5c518,emissiveIntensity:.7}))
+  box(.94,.05,.4,0,1.83,-.25,trim)
+  const label=new T.Mesh(new T.PlaneGeometry(.78,.2),new T.MeshBasicMaterial({map:taxiLabel(),transparent:true}))
+  for(const side of [-1,1]){const l=label.clone();l.position.set(0,0,side*.185);l.rotation.y=side>0?0:Math.PI;sign.add(l)}
+  root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
+  return {kind:'taxi',root,body,wheels,wheelRadius:.42,front,riders,looks:['','','',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
+ }
  private retona(scene:T.Scene,p:{x:number;z:number;yaw:number}):Model{
   const root=new T.Group(),body=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[];root.add(body)
   const paint=new T.MeshStandardMaterial({color:0x56663a,metalness:.25,roughness:.55})

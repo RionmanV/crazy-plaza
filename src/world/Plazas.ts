@@ -3,7 +3,7 @@ import {box,cylinder,blob,oval,textured,flat,rect,circle,material,mesh} from '..
 import {merge} from './merge'
 import {carouselAngle,horseLift,horseRing,horseCount,horseGripZ} from '../../server/shared/plaza-interactions.mjs'
 import {sign} from '../core/textures'
-import {trampolinePark,stage,carousel,crossroads,maze,flowerClock,waterGarden,lakes,lakeDocks,river,ledges,onPath} from '../../server/shared/terrain.mjs'
+import {trampolinePark,stage,carousel,maze,flowerClock,waterGarden,lakes,lakeDocks,river,ledges,onPath} from '../../server/shared/terrain.mjs'
 // The direction (angle round a lake) the river comes in from, where the bank opens.
 const riverMouth=(l:{x:number;z:number;r:number})=>{
  let best=river.points[0],far=Infinity
@@ -23,12 +23,11 @@ export class Plazas{
  private readonly roof=new T.Group()
  private roofFade=1
  constructor(s:T.Group,scene:T.Scene){
-  for(const place of [trampolinePark,carousel,crossroads])flat(s,'pavers',circle(place.x,place.z,place.r,56),.02)
+  for(const place of [trampolinePark,carousel])flat(s,'pavers',circle(place.x,place.z,place.r,56),.02)
   for(const place of [trampolinePark,carousel])this.rim(s,place.x,place.z,place.r)
   this.trampolines(s)
   this.stage(s)
   this.carousel(s,scene)
-  this.signpost(s)
   this.maze(s)
   this.clock(s,scene)
   this.waterGarden(s,scene)
@@ -131,18 +130,6 @@ export class Plazas{
   merged.matrixAutoUpdate=true
   return merged
  }
- // A signpost at the northern crossroads.
- private signpost(s:T.Group){
-  const {x,z}=crossroads
-  cylinder(s,0x7a5a48,x,1.4,z,.1,.12,2.8,6)
-  const arms:[string,number][]=[['초록 미로',0],['꽃시계 광장',Math.PI/2]]
-  arms.forEach(([text,a],i)=>{
-   const face=sign(text,'#f1e4c6','#5b4632',256,48),edge=material(0xd9c8a4)
-   const board=new T.Mesh(new T.BoxGeometry(2.2,.4,.06),[edge,edge,edge,edge,face,face])
-   board.position.set(x+Math.cos(a)*1.1,2.4-i*.45,z+Math.sin(a)*1.1);board.rotation.y=-a;s.add(board)
-  })
- }
- // Hedges as tall as a duck can't jump, with flowers at the entrance and exit.
  private maze(s:T.Group){
   flat(s,'dirt',rect(maze.x,maze.z,maze.half+.6,maze.half+.6),.015,0xe2d2b0)
   for(const w of mazeWalls){

@@ -89,6 +89,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
  // The NPCs made in the admin program (server/admin.mjs keeps the plaza up to date after changes).
  // 화이트리스트: back on after a restart if it was on.
  if(store.whitelist)void store.whitelist().then(w=>plaza.setWhitelist(w.enabled,w.ids),()=>console.error('Whitelist load failed'))
+ if(store.fixedPositions)void store.fixedPositions().then(rows=>{for(const row of rows)plaza.moveFixedNpc(row)},()=>console.error('고정 NPC 위치를 불러오지 못했습니다.'))
  if(store.npcs)void store.npcs().then(list=>plaza.setNpcs(list),()=>console.error('NPC load failed'))
  if(store.gachaList)void store.gachaList().then(list=>plaza.setGacha(list),()=>console.error('Gacha load failed'))
  if(store.dealerList)void store.dealerList().then(list=>plaza.setDealer(list),()=>console.error('Dealer load failed'))

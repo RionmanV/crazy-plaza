@@ -13,7 +13,7 @@ import {dungeon,keeper,dungeonLobby,dungeonMonsters,monsterKinds,hunts,inDungeon
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
 import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite} from '../shared/apartments.mjs'
 import {firstApartmentDoor} from '../shared/world.mjs'
-import {mansion,mansionBays,mansionFixtures,mansionDesk,mansionLevels,mansionLift,garageGround,inMansionGarage} from '../shared/mansion.mjs'
+import {estates,estateAt,nearGarageDesk,mansionDoors,mansion,mansionBays,mansionFixtures,mansionDesk,mansionLevels,mansionLift,garageGround,inMansionGarage} from '../shared/mansion.mjs'
 import {observatory,observatoryLevels,canSelectObservatoryFloor} from '../shared/observatory.mjs'
 import {nearCabinPanel,atCabinDoor,moveInCabin} from '../shared/lift-cabin.mjs'
 import {createElevator} from './elevator.mjs'
@@ -38,6 +38,7 @@ import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFo
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,onPath,pathBoost} from '../shared/terrain.mjs'
 import {fireNear,roastTime,snackHeal} from '../shared/marshmallow.mjs'
+import {fixedNpcAt,fixedNpcIds,validNpcPosition} from '../shared/map-layout.mjs'
 import {bellRinger,donation,thanks} from '../shared/charity.mjs'
 import {cafeTables} from '../shared/boardgames.mjs'
 import {createHalliGalli} from './halligalli.mjs'
@@ -247,7 +248,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   lockedAccounts=on?new Set([...players.values()].filter(p=>p.uid&&time-p.seen<=4500).map(p=>p.uid)):null
   return on
  }
- const mansionWater=mansionFixtures.map(()=>false)
+ const mansionWater=estates.flatMap(()=>mansionFixtures.map(()=>false))
  // 솔바람 저택: what is switched on in each (fire, taps, TV, lamp, shower).
  const villaWater=villaFixtures.map(()=>false)
  function liftAt(site,position,levels,firstDoor,initialFloor,travelTime){
@@ -274,7 +275,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   return {...controller,site,position,levels}
  }
  const lifts={
-  mansion:liftAt('mansion',mansionLift,mansionLevels,firstMansionDoor,1,(from,to)=>700+Math.abs(to-from)*1050),
+  ...Object.fromEntries(estates.map(e=>[e.id, liftAt(e.id,e.lift,mansionLevels,firstMansionDoor+e.index*mansionDoors.length,1,(from,to)=>700+Math.abs(to-from)*1050)])),
   observatory:liftAt('observatory',observatory,observatoryLevels,firstObservatoryDoor,0,(from,to)=>850+Math.abs(observatoryLevels[to]-observatoryLevels[from])*98),
   // 아파트A: one lift a block (its five landing doors come first among the block's doors).
   ...Object.fromEntries(apartmentLifts.map((position,a)=>[apartmentLiftSite(a),liftAt(apartmentLiftSite(a),position,apartmentLevels,
@@ -684,7 +685,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    return snapshot(player,time)
   }
   // 내 차 (불러오기), 자율 주행 (map: M + right click), and orders for a 비서봇 (E window).
-  if(inMansionGarage(player)&&Math.hypot(player.x-mansionDesk.x,player.z-mansionDesk.z)<2.3&&!player.respawnAt&&player.car<0&&player.sitting<0&&(player.callReady??0)<=time&&
+  if(nearGarageDesk(player)&&!player.respawnAt&&player.car<0&&player.sitting<0&&(player.callReady??0)<=time&&
    typeof command.mansion?.car==='string'&&Number.isInteger(command.mansion.bay)&&mansionBays[command.mansion.bay]){
    player.callReady=time+500
    if(ownedCar(player,command.mansion.car,false,command.mansion.bay))reply(player,`${command.mansion.bay+1}번 주차칸에 차를 불렀어요.`)
@@ -901,7 +902,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const elevator=lifts.mansion.view(time),observatoryElevator=lifts.observatory.view(time)
   const lift=player.ridingLift==='mansion'?elevator:player.ridingLift==='observatory'?observatoryElevator:player.ridingLift?lifts[player.ridingLift]?.view(time)??null:null
   const apartmentElevators=apartmentLifts.map((_,a)=>lifts[apartmentLiftSite(a)].view(time))
-  const estate={water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators}:{}),lift,liftSite:player.ridingLift}
+  const estate={...(estates.length>1?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators}:{}),lift,liftSite:player.ridingLift}
   const quests=[]
   if(player.quests?.size)for(const bot of occupants){
    if(bot.npc!=='custom'||!bot.def.quest||!player.quests.has(bot.npcId))continue
@@ -1209,8 +1210,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   Object.assign(car,{gone:true,speed:0,vx:0,vz:0,spin:0,horn:false,owner:null,ownerName:null})
  }
  const freeSpot=(kind,x,z,yaw,mine=null)=>!indoors(x,z)&&!carBlocked({kind},x,z,yaw,open)&&!activeCars().some(c=>c.id!==mine&&Math.hypot(c.x-x,c.z-z)<specOf(c).l+specOf({kind}).l)
- function garageBayBusy(index,ignoreId=null){
-  const bay=mansionBays[index]
+ function garageBayBusy(player,index,ignoreId=null){
+  const bay=estateAt(player.x,player.z).bays[index]
   return activeCars().some(car=>car.id!==ignoreId&&garageGround(car.x,car.z)<-1&&
    Math.abs(car.x-bay.x)<bay.w+specOf(car).w&&Math.abs(car.z-bay.z)<bay.d+specOf(car).l)
  }
@@ -1234,9 +1235,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    spot=place
   }
   if(!spot&&!far&&inMansionGarage(player)){
-   const index=bayIndex??mansionBays.findIndex((_,i)=>!garageBayBusy(i,old))
-   const bay=mansionBays[index]
-   if(!bay||isBus({kind})||garageBayBusy(index,old)||carBlocked({kind},bay.x,bay.z,bay.yaw,open)){
+   const index=bayIndex??mansionBays.findIndex((_,i)=>!garageBayBusy(player,i,old))
+   const bay=estateAt(player.x,player.z).bays[index]
+   if(!bay||isBus({kind})||garageBayBusy(player,index,old)||carBlocked({kind},bay.x,bay.z,bay.yaw,open)){
     reply(player,'이 주차칸에 차를 둘 수 없어요. 빈 칸을 골라 주세요.')
     return null
    }
@@ -1833,7 +1834,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.interactReady=time+700
    return
   }
-  if(kind==='mansionLift'||kind==='observatoryLift'){lifts[kind==='mansionLift'?'mansion':'observatory'].request(id,time);return}
+  if(kind==='mansionLift'||kind==='observatoryLift'){lifts[kind==='mansionLift'?estates[Math.floor(id/10)].id:'observatory'].request(id%10,time);return}
   if(kind==='apartmentLift'){lifts[apartmentLiftSite(Math.floor(id/10))]?.request(id%10,time);return}
   if(kind==='mansionGarage')return
   if(kind==='swingPush'){pushSwing(playground,seats[id].ride,time);return}
@@ -2349,7 +2350,16 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   setAssistantPrice:n=>helpers?.setPrice(n),
   // Where a duck in the plaza is right now (the admin program's "위치 가져오기"), by name.
   // The NPCs the game itself plays (not made in the admin program), for the NPC 탭's list.
-  builtInNpcs:()=>[...players.values()].filter(p=>p.npc&&p.npc!=='custom'&&p.npc!=='decoy').map(p=>({name:p.name,kind:p.npc,x:+p.x.toFixed(1),z:+p.z.toFixed(1)})),
+  moveFixedNpc(position){
+   if(!validNpcPosition(position))return false
+   const {kind,x,z,baseX,baseZ}=position,base=fixedNpcAt(kind)
+   if(base.x!==baseX||base.z!==baseZ)return false
+   const npc=[...players.values()].find(p=>p.npc===kind)
+   if(!npc)return false
+   Object.assign(npc,{x,z,y:0,spawnAt:[x,z],vy:0,knockX:0,knockZ:0,moveX:0,moveZ:0,moving:false})
+   return true
+  },
+  builtInNpcs:()=>[...players.values()].filter(p=>p.npc&&p.npc!=='custom'&&p.npc!=='decoy').map(p=>({name:p.name,kind:p.npc,...(fixedNpcIds.includes(p.npc)?{x:p.spawnAt[0],z:p.spawnAt[1]}:{x:+p.x.toFixed(1),z:+p.z.toFixed(1)})})),
   where:name=>{const p=findPlayer(name,null);return p&&!p.npc?{name:p.name,x:+p.x.toFixed(1),z:+p.z.toFixed(1),yaw:Math.round(p.yaw*180/Math.PI)}:null},
   // _hurt: a test hook for one hit from a player (falls like any knock-out).
   _hurt:(id,damage,byToken)=>{const t=[...players.values()].find(p=>p.id===id);if(!t||t.respawnAt)return;hurt(t,damage,players.get(byToken));t.hit++;if(!t.hp)t.respawnAt=now()+2200},

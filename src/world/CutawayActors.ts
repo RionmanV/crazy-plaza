@@ -1,7 +1,7 @@
 import {buildings} from '../../server/shared/city.mjs'
 import {insideBuilding,storey,storeyAt} from '../../server/shared/buildings.mjs'
 import {house,houseAt} from '../../server/shared/world.mjs'
-import {mansion,garageGround,insideMansion} from '../../server/shared/mansion.mjs'
+import {mansion,garageGround,estateAt} from '../../server/shared/mansion.mjs'
 import {observatory,atObservatoryDeck} from '../../server/shared/observatory.mjs'
 import {shopCutBase} from './InteriorLighting'
 
@@ -28,14 +28,15 @@ export function cutawayActorView(room:number,x:number,y:number,z:number):ActorFl
   }
   return viewedFloor(floorAt(y),actor=>actor.y<=roof+2.2&&insideBuilding(building,actor.x,actor.z)?floorAt(actor.y):undefined)
  }
- if(insideMansion(x,z)&&y<mansion.roof-.22){
+ const estate=estateAt(x,z)
+ if(estate&&y<mansion.roof-.22){
   const floorAt=(at:Position)=>{
    if(at.y>=mansion.roof-.22)return {height:mansion.roof,name:'옥상'}
    if(at.y>=mansion.upper-.18)return {height:mansion.upper,name:'2층'}
    if(at.y<-.38&&garageGround(at.x,at.z)<0)return {height:mansion.basement,name:'지하'}
    return {height:0,name:'1층'}
   }
-  return viewedFloor(floorAt({x,y,z}),actor=>actor.y<=mansion.roof+2.2&&insideMansion(actor.x,actor.z)?floorAt(actor):undefined)
+  return viewedFloor(floorAt({x,y,z}),actor=>actor.y<=mansion.roof+2.2&&estateAt(actor.x,actor.z)===estate?floorAt(actor):undefined)
  }
  const towerLobby=(at:Position)=>at.y>=-.25&&at.y<4.55&&Math.hypot(at.x-observatory.x,at.z-observatory.z)<observatory.lobby
  const towerFloor=(at:Position):Floor|undefined=>{

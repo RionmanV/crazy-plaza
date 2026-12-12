@@ -269,7 +269,7 @@ test('five new carols join an existing customized playlist once',async t=>{
 test('admin program NPC tab: make, change and delete NPCs (checked, logged, in the plaza at once), and a visit quest',async()=>{
  const store=memoryStoreForTests()
  const finished=[]
- const plaza=createPlaza(undefined,{onQuest:{start:(uid,id)=>store.startQuest(uid,id),finish:async(uid,id,reward)=>{finished.push(id);return store.finishQuest(uid,id,reward)}}})
+ const plaza=createPlaza(undefined,{grandmaNpc:true,bellNpc:true,onQuest:{start:(uid,id)=>store.startQuest(uid,id),finish:async(uid,id,reward)=>{finished.push(id);return store.finishQuest(uid,id,reward)}}})
  await store.createSession('h1',{sub:'m1',name:'오리',email:'a@test.localhost'})
  await store.claimFirstLoginReward('m1')
  const admin=await createAdminServer({store,plaza,port:0}).start()
@@ -281,6 +281,18 @@ test('admin program NPC tab: make, change and delete NPCs (checked, logged, in t
  try{
   const empty=(await call('/npcs')).body
   assert.deepEqual(empty.npcs,[])
+  assert.deepEqual(empty.builtIn.filter(b=>b.editable).map(b=>b.kind).sort(),['bell','grandma'])
+  for(const kind of ['clerk','citizen','assistant','dummy'])assert.equal((await call('/npcs/fixed/'+kind,{x:1,z:2})).status,400)
+  assert.equal((await call('/npcs/fixed/bell',{x:900,z:1})).status,400)
+  for(const x of [30,31.75]){
+   const moved=await call('/npcs/fixed/grandma',{x,z:22})
+   assert.equal(moved.status,200)
+   assert.equal(moved.body.builtIn.find(b=>b.kind==='grandma').x,x)
+  }
+  const [saved]=await store.fixedPositions(),next=createPlaza(undefined,{grandmaNpc:true})
+  assert.equal(next.moveFixedNpc(saved),true)
+  assert.equal(next.builtInNpcs().find(n=>n.kind==='grandma').x,31.75)
+  assert.equal(next.moveFixedNpc({...saved,baseX:saved.baseX+1}),false)
   assert.ok(empty.looks.some(l=>l.id==='chief')&&empty.looks.some(l=>l.id==='fox-1'))
   assert.deepEqual(Object.keys(empty.attitudes),['gentle','neutral','hostile'])
   // The game's own NPCs are listed too (not editable here): the center's three bots at least.

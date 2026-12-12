@@ -6,12 +6,18 @@ export type Point={x:number;z:number}
 export type VehiclePosition=Point&{yaw:number}
 export type SceneryKind='tree'|'bench'|'lamp'|'boulder'|'building'|'hydrant'|'bin'|'busStop'|'trafficLight'
 export type HousePosition=Point&{style?:number}
-export type Placement=Point&({id:string;kind:'house';style?:number}|{id:string;kind:'villa'}|{id:string;kind:'apartmentA'}|{id:string;kind:LandVehicle|ShopType;yaw:number})
+export type DecorKind='tree'|'boulder'|'grass'|'bench'|'lamp'
+export const decorKinds:readonly DecorKind[]
+export const maxMansions:number
+export type Placement=Point&({id:string;kind:'home'|'mansion';number:number;style?:number}|{id:string;kind:DecorKind;yaw:number}|{id:string;kind:'house';style?:number}|{id:string;kind:'villa'}|{id:string;kind:'apartmentA'}|{id:string;kind:LandVehicle|ShopType;yaw:number})
 export type RoadLayer=-2|-1|0|1|2
 export type RoadPlacement={id:string;kind:RoadType;width:number;layer?:RoadLayer;curve?:boolean;closed?:boolean;points:[number,number][]}
-export type LandmarkId='observatory'|'stepPiano'|'trampolinePark'|'stage'|'carousel'|'playground'|'maze'|'flowerClock'|'waterGarden'|'starlightLake'|'reedsLake'|'pond'|'camp'|'crossroads'|'windmill'|'eastSpring'|'forestSpring'|'botShop'|'dealerShop'|'boardCafe'|'center'|'dungeon'|'napCarpet'|'christmasTree'|'charity'|'market'|'arena'|'fountain'
+export type LandmarkId='observatory'|'stepPiano'|'trampolinePark'|'stage'|'carousel'|'playground'|'maze'|'flowerClock'|'waterGarden'|'starlightLake'|'reedsLake'|'pond'|'camp'|'windmill'|'eastSpring'|'forestSpring'|'botShop'|'dealerShop'|'boardCafe'|'center'|'dungeon'|'napCarpet'|'christmasTree'|'charity'|'market'|'arena'|'fountain'
 export type HomeId='villa1'|'villa2'|'villa3'|'mansion'
-export type Layout={version:1;houses:Record<string,HousePosition>;vehicles:Record<string,VehiclePosition>;additions:Placement[];shops:Partial<Record<ShopType,Point&{yaw?:number}>>;roads:RoadPlacement[];homes:Partial<Record<HomeId,Point>>;baseRoads:Record<string,BaseRoadEdit>;landmarks:Partial<Record<LandmarkId,Point>>;scenery:Record<string,Point&{yaw?:number}>;river?:{width?:number;points?:[number,number][]}}
+export type FixedNpcId='bell'|'grandma'
+export const fixedNpcIds:readonly FixedNpcId[]
+export function fixedNpcAt(id:FixedNpcId,layout?:Layout):Point
+export type Layout={version:1;npcs?:Partial<Record<FixedNpcId,Point>>;houses:Record<string,HousePosition>;vehicles:Record<string,VehiclePosition>;additions:Placement[];shops:Partial<Record<ShopType,Point&{yaw?:number}>>;roads:RoadPlacement[];homes:Partial<Record<HomeId,Point>>;baseRoads:Record<string,BaseRoadEdit>;landmarks:Partial<Record<LandmarkId,Point>>;scenery:Record<string,Point&{yaw?:number}>;river?:{width?:number;points?:[number,number][]}}
 export type BaseRoadKind='paved'|'asphalt'
 export type BaseRoadEdit={removed?:true;points?:[number,number][];width?:number;kind?:BaseRoadKind;layer?:RoadLayer}
 export type Spawn=VehiclePosition&{kind:VehicleKind;display?:boolean}

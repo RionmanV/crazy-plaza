@@ -37,6 +37,7 @@ export function postgresStore(pool) {
   },
   async claimChiefGift(uid){return (await pool.query('SELECT plaza.claim_chief_gift($1) AS gift',[uid])).rows[0].gift},
   // NPCs from the admin program ([{id, def}]) and the quests an account has taken ({npcId: done}).
+  async fixedPositions(){return (await pool.query('SELECT plaza.fixed_npc_positions() AS position')).rows.map(r=>r.position)},
   async npcs() {return (await pool.query('SELECT id,def FROM plaza.list_npcs()')).rows.map(r=>({id:Number(r.id),def:r.def}))},
   async saveNpc(id,def) {const row=(await pool.query('SELECT plaza.save_npc($1,$2) AS id',[id??null,JSON.stringify(def)])).rows[0];return row.id==null?null:Number(row.id)},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
@@ -244,6 +245,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
   async setWhitelistMode(on){whitelistOn=on},
   async addWhitelist(ids){const members=new Set([...sessions.values()].filter(u=>!u.guest).map(u=>u.id));let n=0;for(const id of ids)if(members.has(id)&&!whitelisted.has(id)){whitelisted.add(id);n++}return n},
   async removeWhitelist(ids){let n=0;for(const id of ids)if(whitelisted.delete(id))n++;return n},
+  async fixedPositions(){return [...new Map(log.filter(e=>e.action==='npc-position').reverse().map(e=>[e.detail.kind,e.detail])).values()]},
   async npcs(){return [...npcList.entries()].map(([id,def])=>({id,def:structuredClone(def)}))},
   async saveNpc(id,def){
    if(id==null){if(npcList.size>=40)throw Object.assign(new Error('Too many NPCs'),{code:'22023'});id=++npcSerial}

@@ -1,6 +1,7 @@
+import {villageHomes} from '../../server/shared/realty.mjs'
 import {halfSize,maxHealth,obstacles,regions,pond,arena,market,houses,house,roads} from '../../server/shared/world.mjs'
 import {shops} from '../../server/shared/shops.mjs'
-import {river,bridges,mudPatches,terrainRegions,lakes,trampolinePark,stepPiano,stage,carousel,crossroads,maze,flowerClock,waterGarden} from '../../server/shared/terrain.mjs'
+import {river,bridges,mudPatches,terrainRegions,lakes,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden} from '../../server/shared/terrain.mjs'
 import {buildings,park} from '../../server/shared/city.mjs'
 import {stream,pool,lagoon,giantTrees,temple,jungleArea} from '../../server/shared/jungle.mjs'
 import {blobOutline} from '../../server/shared/blob.mjs'
@@ -190,6 +191,10 @@ export class MapView {
   const places=[{x:0,z:0,r:5.6},pond,arena,{...market,r:8.5}]
   places.forEach((p,i)=>{ctx.fillStyle=colors[i];ctx.beginPath();ctx.arc(p.x,p.z,p.r,0,Math.PI*2);ctx.fill()})
   ctx.fillStyle='#4d765d'
+  for(const {parking:p} of villageHomes){
+   ctx.fillStyle='#646d72';ctx.fillRect(p.x-p.w,p.z-p.d,p.w*2,p.d*2)
+   ctx.strokeStyle='#f5f6f4';ctx.lineWidth=.16;ctx.strokeRect(p.x-p.w+.15,p.z-p.d+.15,p.w*2-.3,p.d*2-.3)
+  }
   for(const [x,z] of houses){
    ctx.fillStyle='#c98a6b';ctx.fillRect(x-house.w,z-house.d,house.w*2,house.d*2)
    ctx.fillStyle='#e9cb9d';ctx.fillRect(x-house.w+.5,z-house.d+.5,house.w*2-1,house.d*2-1)
@@ -203,7 +208,6 @@ export class MapView {
    ctx.fillStyle=color;ctx.fillRect(p.x-p.w,p.z-p.d,p.w*2,p.d*2)
   }
   disc(trampolinePark,'#e1b2ac');rect(stepPiano,stepPiano.color);rect(stage,'#d9b98f');disc(carousel,'#f0c7d6')
-  disc(crossroads,'#e6d3ad')
   rect({x:maze.x,z:maze.z,w:maze.half,d:maze.half},'#7fa868')
   disc(flowerClock,'#f4b6c2');mark(flowerClock.x,flowerClock.z,flowerClock.r*.55,'#fbe08a');mark(flowerClock.x,flowerClock.z,flowerClock.r*.18,'#7a5a3a')
   rect(waterGarden,'#93d4ce')
@@ -305,6 +309,16 @@ export class MapView {
   }
   ctx.restore()
   if(full){
+   if(scale>=2){
+    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 10px system-ui'
+    for(const {parking:p} of villageHomes){
+     const [x,z]=at(p.x,p.z)
+     if(x<0||x>size||z<0||z>size)continue
+     ctx.fillStyle='#2266a1';ctx.fillRect(x-6,z-6,12,12)
+     ctx.fillStyle='#fff';ctx.fillText('P',x,z+.5)
+    }
+    ctx.restore()
+   }
    ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.lineWidth=3
    // Names that would overlap one already written are left out; zooming in brings them back.
    const taken:number[][]=[]

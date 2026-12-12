@@ -1,25 +1,26 @@
 // Fixed terrain, road geometry, plants and transparent model views are independent.
 // Changing a placement never reads or paints over pixels of an earlier layout.
+import {atFront,entrance} from '../world/RoadPorts'
 import {mapScenery,type Scenery} from './MapScenery'
 import {hash} from '../world/Meadow'
 import './map-editor.css'
-import {arena,baseHouses,halfSize,house,pond,protectedHouses,regions} from '../../server/shared/world.mjs'
-import {carousel,crossroads,flowerClock,lakes,playground,springs,trampolinePark} from '../../server/shared/terrain.mjs'
+import {arena,baseHouses,halfSize,house,pond,regions} from '../../server/shared/world.mjs'
+import {carousel,flowerClock,lakes,playground,springs,trampolinePark} from '../../server/shared/terrain.mjs'
 import {editRoadSpec,jungleRoads,lakeBank,lakeIds,layPlazaRoads,terrainRegions,nearestOnLines,plazaRoadsFor,ringRoad,riverHandles,watersFor,type RoadSpec,type Ribbon} from '../../server/shared/terrain.mjs'
 import {compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadSurfaces} from '../world/RoadSurfaces'
 import {distanceToLine} from '../../server/shared/curve.mjs'
 import {baseCarSpawns,vehicleName,vehicles} from '../../server/shared/cars.mjs'
 import {baseShops,shopKinds} from '../../server/shared/shops.mjs'
-import {baseHalls,homeKinds} from '../../server/shared/realty.mjs'
+import {baseHalls,homeKinds,villagePlots,parkingOffset,parkingSpace} from '../../server/shared/realty.mjs'
 import {baseVillaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {mansionHome} from '../../server/shared/mansion.mjs'
-import {apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,houseStyles,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
+import {fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
  riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
 
-type Kind=Placement['kind']|'mansion'|LandmarkId|SceneryKind
-type Source='houses'|'vehicles'|'shops'|'homes'|'additions'|'landmarks'|'scenery'
+type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind
+type Source='npcs'|'houses'|'vehicles'|'shops'|'homes'|'additions'|'landmarks'|'scenery'
 type MapObject={id:string;kind:Kind;x:number;z:number;yaw:number;style?:number;source:Source;locked?:boolean;number?:number;radius?:number;sprite?:string}
-type Tool=Exclude<Kind,'house'|'mansion'|LandmarkId|SceneryKind>|`house${number}`|RoadType|'loop'
+type Tool=Placement['kind']|RoadType|'loop'
 type Selection={type:'object';key:string}|{type:'road';id:string}|{type:'base';key:string}|{type:'river'}
 type BaseRoad={key:string;name?:string;width:number;color:string;points:[number,number][];kind:RoadType;drive?:boolean;closed?:boolean}
 type SavePicker=(options:{suggestedName:string;types:{description:string;accept:Record<string,string[]>}[]})=>Promise<{createWritable():Promise<{write(text:string):Promise<void>;close():Promise<void>;abort():Promise<void>}>}>
@@ -44,7 +45,7 @@ const roadNames:Record<RoadType,string>={paved:'보도블록 길',asphalt:'아�
 const roadType=(kind:string):kind is RoadType=>Object.hasOwn(roadTypes,kind)
 const shopType=(kind:string):kind is ShopType=>shopTypes.includes(kind as ShopType)
 const landmark=(kind:string):kind is LandmarkId=>Object.hasOwn(landmarkTypes,kind)
-const natureKinds:readonly LandmarkId[]=['starlightLake','reedsLake','pond','eastSpring','forestSpring','camp','crossroads','windmill']
+const natureKinds:readonly LandmarkId[]=['starlightLake','reedsLake','pond','eastSpring','forestSpring','camp','windmill']
 const facilityKinds:readonly LandmarkId[]=['botShop','dealerShop','boardCafe','center','dungeon','napCarpet','christmasTree','charity','market','arena','fountain']
 const singletonShops:readonly LandmarkId[]=['botShop','dealerShop']
 const riverName='두 호수 사이 물길'
@@ -57,20 +58,20 @@ const shopTemplates=[...baseShops,...baseHalls]
 const shopsByType=new Map(shopTemplates.map(shop=>[shop.kind,shop]))
 const shopLabels=new Map<Kind,string>([...baseShops.map(shop=>[shop.kind,shopKinds[shop.kind].name] as const),...baseHalls.map(shop=>[shop.kind,shop.label] as const)])
 const shopLabelNames=new Set(shopLabels.values())
-const nameFor=(kind:Kind,style=0)=>kind==='house'?houseStyles[style]:kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'?apartmentTypes.apartmentA.name:landmark(kind)?landmarkTypes[kind].name:
+const nameFor=(kind:Kind,style=0)=>kind==='grandma'?'코코아 할머니':kind==='bell'?'구세군':kind==='house'?'소형주택':kind==='home'?'소형주택(집)':kind==='grass'?'풀':kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'?apartmentTypes.apartmentA.name:landmark(kind)?landmarkTypes[kind].name:
  isScenery(kind)?sceneryNames[kind]:shopLabels.get(kind)??vehicleName(kind)
 // 을 or 를 after a name (a final Latin letter or digit is read as Koreans say it).
 const withObjectParticle=(name:string)=>{const c=name.charCodeAt(name.length-1);return name+(c>=0xac00&&c<=0xd7a3?(c-0xac00)%28?'을':'를':/[LMNR0136789]$/i.test(name)?'을':'를')}
 const fullName=(object:MapObject)=>(nameFor(object.kind,object.style)+(object.number?` ${object.number}호`:''))
 // The game builds these facing one way only (their rooms, doors and furniture are laid out that way).
-const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A'}
-const canTurn=(kind:Kind)=>!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
+const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A'}
+const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
 const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',villa:homeKinds.villa.color,mansion:homeKinds.mansion.color,house:'#d6a577',car:'#f19c85',retona:'#a6b979',bike:'#d8aee4',cybertruck:'#b5bfcc',bicycle:'#dbab72',scooter:'#6cc4aa',bus:'#efd070',camper:'#91bedb',mart:'#70c5b8',gacha:'#d88dac',realty:'#b69367',apparel:'#d88da7',skills:'#9c91d0'}
 const colorOf=(kind:Kind)=>colors[kind]??'#9fc5a0'
-const assetSpan:Partial<Record<Kind,number>>={apartmentA:18,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
+const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
  botShop:9,boardCafe:18,dealerShop:15,napCarpet:11,christmasTree:9,fountain:7,charity:2.5}
-const roundSize:Partial<Record<Kind,number>>={
- carousel:carousel.r,crossroads:crossroads.r,flowerClock:flowerClock.r,playground:playground.r,
+const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,
+ carousel:carousel.r,flowerClock:flowerClock.r,playground:playground.r,
  trampolinePark:trampolinePark.r,arena:arena.r,pond:pond.r+1,fountain:5.6,market:8.5,camp:15,
  starlightLake:lakes[0].r+lakeBank,reedsLake:lakes[1].r+lakeBank,eastSpring:springs[0].r+.8,forestSpring:springs[1].r+.8,
  christmasTree:8,observatory:10
@@ -88,7 +89,8 @@ function dimensions(kind:Kind){
  if(kind==='center')return [8,6.5] as const
  if(kind==='napCarpet')return [6.5,8.8] as const
  if(kind==='dungeon')return [26,26] as const
- if(kind==='house')return [house.w,house.d] as const
+ if(kind==='grass')return [.6,.6] as const
+ if(kind==='house'||kind==='home')return [house.w,house.d] as const
  if(kind==='villa')return [villaSize.w,villaSize.d] as const
  if(kind==='apartmentA')return [16,10] as const
  if(kind==='mansion')return [17,13] as const
@@ -113,7 +115,7 @@ indexScenery(mapScenery())
 
 // Moving a road or building can change which trees, flowers and roadside furniture the
 // game generates. Recompute only after an edit settles, never during pointer movement.
-const sceneryKeyFor=({vehicles,additions,...rest}:Layout)=>JSON.stringify({...rest,additions:additions.filter(a=>!isVehicle(a.kind))})
+const sceneryKeyFor=({vehicles,additions,npcs,...rest}:Layout)=>JSON.stringify({...rest,additions:additions.filter(a=>!isVehicle(a.kind))})
 let indexedKey=sceneryKeyFor(storedMapLayout),requestedKey=indexedKey,sceneryTimer=0,worker:Worker|undefined
 function scheduleScenery(){
  const key=sceneryKeyFor(layout)
@@ -166,12 +168,14 @@ function asset(name:string){
 }
 
 // ---- The layout: as edited, and as last written to the project file ----
+const numbers=new Map(villagePlots.map((plot,i)=>[houseKey(plot),i+1]))
 const baseObjects:MapObject[]=[
- ...baseHouses.map((home,i)=>({id:houseKey(home),kind:'house' as const,x:home[0],z:home[1],yaw:0,style:i%4,source:'houses' as const,locked:protectedHouses.has(houseKey(home))})),
+ ...baseHouses.map((home,i):MapObject=>({id:houseKey(home),kind:numbers.has(houseKey(home))?'home':'house',number:numbers.get(houseKey(home)),x:home[0],z:home[1],yaw:0,style:i%4,source:'houses'})),
  ...baseCarSpawns.filter(editableVehicle).map(car=>({...car,id:vehicleKey(car),source:'vehicles' as const})),
  ...shopTemplates.map(shop=>({id:shop.kind,kind:shop.kind,x:shop.x,z:shop.z,yaw:'yaw'in shop?shop.yaw??0:0,source:'shops' as const})),
  ...baseVillaSpots.map((spot,i)=>({id:'villa'+(i+1),kind:'villa' as const,x:spot.x,z:spot.z,yaw:0,source:'homes' as const,number:i+1})),
  {id:'mansion',kind:'mansion',x:mansionHome.x,z:mansionHome.z,yaw:0,source:'homes'},
+ ...fixedNpcIds.map(id=>({id,kind:id,...fixedNpcAt(id),yaw:0,source:'npcs' as const})),
  ...landmarkIds.map(id=>({id,kind:id,x:landmarkTypes[id].x,z:landmarkTypes[id].z,yaw:0,source:'landmarks' as const})),
 ]
 let applied:Layout=structuredClone(storedMapLayout),appliedText=JSON.stringify(applied)
@@ -186,7 +190,7 @@ try{
 const objectKey=(object:{source:Source;id:string})=>object.source+':'+object.id
 function objectsOf(from:Layout){
  let villas=baseVillaSpots.length
- const editOf=(base:MapObject):{x?:number;z?:number;yaw?:number;style?:number}=>base.source==='houses'?from.houses[base.id]??{}:
+ const editOf=(base:MapObject):{x?:number;z?:number;yaw?:number;style?:number}=>base.source==='npcs'?fixedNpcAt(base.id as FixedNpcId,from):base.source==='houses'?from.houses[base.id]??{}:
   base.source==='shops'?from.shops[base.kind as ShopType]??{}:base.source==='homes'?from.homes[base.id as HomeId]??{}:
   base.source==='landmarks'?from.landmarks[base.id as LandmarkId]??{}:from.vehicles[base.id]??{}
  return [...baseObjects.map(base=>{
@@ -194,7 +198,7 @@ function objectsOf(from:Layout){
   return {...base,x:edit.x??base.x,z:edit.z??base.z,yaw:edit.yaw??base.yaw,style:edit.style??base.style}
  }),...from.additions.map((object,i):MapObject=>({...object,yaw:'yaw'in object?object.yaw:0,
   style:'style'in object?object.style:object.kind==='house'?(baseHouses.length+from.additions.slice(0,i).filter(item=>item.kind==='house').length)%4:undefined,
-  number:object.kind==='villa'?++villas:undefined,source:'additions'}))]
+  number:object.kind==='villa'?++villas:'number'in object?object.number:undefined,source:'additions'}))]
 }
 // The game's own roads for a layout: plaza roads (their ends follow moved landmarks; a moved
 // building's paths follow it) and the ring road, each before the layout's own edit.
@@ -269,7 +273,7 @@ function travel(from:string[],to:string[],message:string){
  const state=from.pop()
  if(!state)return
  to.push(JSON.stringify(layout));layout=JSON.parse(state);committed=state
- rebuild();activePoint=-1
+ box=undefined;rebuild();activePoint=-1
  if(selection?.type==='object'&&!selectedObject()||selection?.type==='road'&&!selectedRoad()||selection?.type==='base'&&!selectedBase())selection=undefined
  saveDraft();status.textContent=message;refresh();scheduleApply()
 }
@@ -377,7 +381,7 @@ autoApply.onchange=()=>{try{localStorage.setItem(autoKey,autoApply.checked?'1':'
 applyButton.onclick=()=>{if(draftingRoad)finishRoad();void apply()}
 
 // ---- Editable road surfaces and the lines a new road point can join ----
-let joinLines:{owner:string;points:number[][]}[]=[]
+let joinLines:{owner:string;points:number[][];width:number}[]=[]
 let roadPreview:ReturnType<typeof roadSurfaces>
 const roadShape=(road:BaseRoad|undefined,from:Layout)=>{const spec=road&&roadSpec(road,from);return spec&&road?{spec,ribbons:ribbonsOf(road,spec,from)}:undefined}
 function roadsChanged(){
@@ -386,13 +390,60 @@ function roadsChanged(){
  const ordered=[...edited,...added].reverse().sort((a,b)=>compareSurfaces(a.ribbon,b.ribbon))
  roadPreview=roadSurfaces(ordered.map(({ribbon})=>ribbon))
  joinLines=[
-  ...[...added,...edited].map(({owner,ribbon})=>({owner,points:ribbon.points})),
+  ...[...added,...edited].map(({owner,ribbon})=>({owner,points:ribbon.points,width:ribbon.width})),
  ]
+}
+const joinObjects=get<HTMLInputElement>('join-objects')
+function ports(o:MapObject){
+ const entry=entrance(o.kind,dimensions(o.kind)[1])
+ if(!entry)return []
+ const result=[atFront(o,o.yaw,entry)]
+ if(o.kind==='home')result.push({x:o.x+parkingOffset,z:o.z+parkingSpace.d})
+ return result
+}
+function alignObject(o:MapObject,p:Point,free:boolean){
+ snapMark=undefined
+ if(free||!joinObjects.checked)return rounded(p)
+ let best=Math.min(3,Math.max(.55,14/scale)),out=rounded(p)
+ for(const port of ports({...o,...p})){
+  const consider=(x:number,z:number,bonus=0)=>{
+   const d=Math.hypot(x-port.x,z-port.z)-bonus
+   if(d>=best)return
+   best=d;out={x:+(p.x+x-port.x).toFixed(2),z:+(p.z+z-port.z).toFixed(2)};snapMark={x,z}
+  }
+  for(const line of joinLines){
+   if(/^base:(villa|estate-|mansion-|hall-)/.test(line.owner))continue
+   const end=line.points.at(-1)!
+   consider(line.points[0][0],line.points[0][1],.35);consider(end[0],end[1],.35)
+   const q=nearestOnLines(port.x,port.z,[line.points])
+   if(!q)continue
+   const dx=q[0]-port.x,dz=q[1]-port.z,len=Math.hypot(dx,dz)
+   if(len>.01&&(dx*Math.sin(o.yaw)+dz*Math.cos(o.yaw))/len>.82){
+    const t=(line.width/2-.08)/len
+    consider(q[0]-dx*t,q[1]-dz*t)
+   }
+  }
+ }
+ return out
 }
 // Where a road point at (sx,sy) joins another road: one of its ends, else the nearest point on it.
 function joinAt(sx:number,sy:number,own?:string):Point|undefined{
  const position=world(sx,sy)
  let best:Point|undefined,bestGap=snapReach
+ if(joinObjects.checked){
+  for(const object of objects){
+   const candidates=ports(object),r=roundSize[object.kind]
+   if(r&&!['pond','starlightLake','reedsLake','eastSpring','forestSpring'].includes(object.kind)){
+    const a=Math.atan2(position.z-object.z,position.x-object.x)
+    candidates.push({x:object.x+Math.cos(a)*(r-.65),z:object.z+Math.sin(a)*(r-.65)})
+   }
+   for(const p of candidates){
+    const gap=Math.hypot(p.x-position.x,p.z-position.z)*scale
+    if(gap<bestGap&&gap<4*scale){best=p;bestGap=gap}
+   }
+  }
+  if(best)return best
+ }
  const ends=[...layout.roads.filter(road=>'road:'+road.id!==own&&!road.closed).flatMap(road=>[road.points[0],road.points.at(-1)!]),
   ...liveRoads.filter(road=>'base:'+road.key!==own&&!road.closed&&!layout.baseRoads[road.key]?.removed).flatMap(road=>{const points=layout.baseRoads[road.key]?.points??road.points;return [points[0],points.at(-1)!]})]
  for(const [x,z] of ends){const [px,py]=screen(x,z),gap=Math.hypot(px-sx,py-sy);if(gap<bestGap+4){bestGap=gap-4;best={x,z}}}
@@ -430,7 +481,7 @@ function styledRoad(points:readonly (readonly number[])[],roadWidth:number,kind:
 }
 function paintRoads(min:Point,max:Point){
  if(!roadPreview)return
- const {surfaces,covers}=roadPreview
+ const {surfaces,covers}=roadPreview,thresholds=objects.flatMap(ports)
  for(const [index,surface] of surfaces.entries()){
   const {road}=surface
   if(!road.points.some(([x,z])=>x>=min.x-20&&x<=max.x+20&&z>=min.z-20&&z<=max.z+20))continue
@@ -441,10 +492,11 @@ function paintRoads(min:Point,max:Point){
   }
   ctx.closePath();ctx.fillStyle=road.kind==='asphalt'?'#545b60':road.color;ctx.fill()
   if(road.width*scale<4)continue
+  const flush=[road.points[0],road.points.at(-1)!].map(([x,z])=>thresholds.some(p=>Math.abs(p.x-x)<.08&&Math.abs(p.z-z)<.08))
   const marking=(points:number[][],color:string,w:number,dashed=false)=>{
    ctx.beginPath()
    for(let i=1;i<points.length;i++){
-    if(dashed&&!inRoadDash(surface,i)||joinsRoad(points,i,index,covers))continue
+    if(flush[0]&&i<=2||flush[1]&&i>=points.length-2||dashed&&!inRoadDash(surface,i)||joinsRoad(points,i,index,covers))continue
     const [ax,az]=points[i-1],[bx,bz]=points[i]
     ctx.moveTo(...screen(ax,az));ctx.lineTo(...screen(bx,bz))
    }
@@ -489,10 +541,25 @@ function disc(x:number,y:number,r:number,color:string){
 }
 const spanOf=(kind:Kind)=>assetSpan[kind]??(landmark(kind)?landmarkTypes[kind].half:4)
 function drawLook(object:MapObject,x:number,z:number){
- const kind=object.kind,sprite=asset((kind==='house'?'house'+(object.style??0):kind)+'-top'),span=spanOf(kind)*scale
+ if(object.source==='npcs'){
+  const radius=Math.max(5,.72*scale)
+  ctx.save();ctx.translate(x,z);ctx.scale(radius,radius)
+  disc(0,0,1.05,'#273b3f');disc(0,0,.93,object.kind==='bell'?'#d64238':'#80538f')
+  disc(0,.08,.71,'#ffe58a');disc(-.26,0,.115,'#392d26');disc(.26,0,.115,'#392d26')
+  ctx.scale(1,.54);disc(0,.56,.32,'#ec8426');ctx.restore();return
+ }
+ const kind=object.kind,sprite=asset((kind==='house'||kind==='home'?'house'+(object.style??0):kind)+'-top'),span=spanOf(kind)*scale
  ctx.save();ctx.translate(x,z);ctx.rotate(-object.yaw)
  if(kind==='fountain'){disc(0,0,5.6*scale,'#d4b792');disc(0,0,5.35*scale,'#f0dbb6')}
  if(kind==='pond')disc(0,0,(pond.r+.7)*scale,'#c6ae83')
+ if(kind==='home'){
+  const x=parkingOffset*scale,w=parkingSpace.w*scale,d=parkingSpace.d*scale
+  ctx.fillStyle='#5f6368';ctx.fillRect(x-w,-d,w*2,d*2)
+  ctx.beginPath();ctx.moveTo(x-w,d);ctx.lineTo(x-w,-d);ctx.lineTo(x+w,-d);ctx.lineTo(x+w,d)
+  ctx.strokeStyle='#f0ede4';ctx.lineWidth=Math.max(1,.11*scale);ctx.stroke()
+  if(scale>=3){ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold '+Math.max(8,scale)+'px system-ui';ctx.fillText('P',x,.3*scale)}
+ }
+ if(kind==='grass')for(let i=0;i<9;i++)disc(Math.cos(i*2.4)*.32*scale,Math.sin(i*2.4)*.32*scale,.16*scale,i%2?'#679847':'#85b951')
  if(sprite)ctx.drawImage(sprite,-span,-span,span*2,span*2)
  ctx.restore()
 }
@@ -593,6 +660,7 @@ function paint(){
    if(pending&&!active&&!over)ctx.setLineDash([4,3])
    ctx.beginPath()
    if(roundSize[object.kind])ctx.arc(0,0,a+2,0,2*Math.PI)
+   else if(object.kind==='home')ctx.rect(-a-2,-parkingSpace.d*scale-2,a+(parkingOffset+parkingSpace.w)*scale+4,parkingSpace.d*2*scale+4)
    else ctx.rect(-a-2,-b-2,2*a+4,2*b+4)
    ctx.strokeStyle=active?'#fff4b9':over?'#ffffffc0':'#f0c35f';ctx.lineWidth=active?2:1.5;ctx.stroke()
    if(active&&canTurn(object.kind)){
@@ -600,7 +668,7 @@ function paint(){
    }
    ctx.restore()
   }
-  if(showNames.checked&&(shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='mansion'||landmark(object.kind))&&scale>=1.5)
+  if(showNames.checked&&(object.source==='npcs'||shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='mansion'||landmark(object.kind))&&scale>=1.5)
    labels[active?'unshift':'push']({text:fullName(object),x,y:z+Math.min(b,spanOf(object.kind)*scale)+12})
  }
  paintScenery(min,max,chosen,hovered)
@@ -625,9 +693,10 @@ function paint(){
  const points=editedPoints()
  if(points)handles(points,selectedRiver())
  if(placing&&!roadType(placing)&&placing!=='loop'&&placementCursor){
-  const point=rounded(world(...placementCursor))
+  const point=placePosition(...placementCursor,freePlacement)
   ctx.globalAlpha=.74;drawLook(placementFor(placing,point,''),...screen(point.x,point.z));ctx.globalAlpha=1
  }
+ paintBox()
  if(snapMark){const [x,z]=screen(snapMark.x,snapMark.z);ctx.beginPath();ctx.arc(x,z,9,0,2*Math.PI);ctx.lineWidth=2.5;ctx.strokeStyle='#6fe3ff';ctx.stroke()}
  ctx.restore()
 }
@@ -710,14 +779,17 @@ function showSelection(){
  get('object-name').textContent=fullName(object)+(object.locked?' · 노을 마을 주택':'')
  xField.value=String(object.x);zField.value=String(object.z)
  yawField.value=String(Math.round(object.yaw/deg))
+ get('roof-row').hidden=object.kind!=='house'&&object.kind!=='home'
+ get<HTMLSelectElement>('roof-color').value=String(object.style??0)
  const turn=canTurn(object.kind)&&!object.locked
  get('rotation-row').hidden=get('turn-buttons').hidden=!turn
- get('object-note').textContent=object.locked?'주소·주차장과 연결된 집이라 옮길 수 없어요.':
+ get('object-note').textContent=object.kind==='home'?'오른쪽 전용 주차칸은 집과 함께 이동해요.':
   landmark(object.kind)?'명소는 옮길 수만 있어요. 옮기면 이어진 길의 끝도 따라가요.':
   object.kind==='mansion'?'옮기면 진입로와 차고 길이 따라오고, 진입로는 가장 가까운 길까지 이어져요. 방향은 바꿀 수 없어요.':
   object.kind==='villa'?'옮기면 현관 길과 주차장 길이 따라와요. 방향은 바꿀 수 없어요.':
   object.kind==='apartmentA'?'5층, 층마다 두 세대 · 아래쪽 가운데 현관 하나로 들어가 복도 끝에 엘리베이터와 계단(옥상까지). 엘리베이터가 한 방향으로만 움직여서 돌릴 수 없어요.':
-  isScenery(object.kind)?'원래 자리로 되돌리거나 좌표를 직접 바꿀 수 있어요.':
+  object.source==='npcs'?'실외 고정 NPC · 끌거나 X와 Z를 입력해 위치를 바꾸세요.':
+  object.source==='scenery'?'원래 자리로 되돌리거나 좌표를 직접 바꿀 수 있어요.':
   !canTurn(object.kind)?`${fixedFacing[object.kind]}은 게임 안 방·문·가구가 한 방향으로만 지어져 있어 돌릴 수 없어요.`:''
  xField.disabled=zField.disabled=yawField.disabled=!!object.locked
  reset.disabled=!!object.locked
@@ -726,7 +798,7 @@ function showSelection(){
 }
 
 // ---- Editing ----
-function move(object:MapObject,point:Point,yaw=object.yaw){
+function move(object:MapObject,point:Point,yaw=object.yaw,batch=false){
  if(object.source==='scenery'&&!layout.scenery[object.id]&&Object.keys(layout.scenery).length>=512){status.textContent='한 파일에서 소품은 512개까지 옮길 수 있어요.';return}
  object.x=clampPosition(+point.x.toFixed(2));object.z=clampPosition(+point.z.toFixed(2));object.yaw=+(((yaw%(2*Math.PI))+2*Math.PI)%(2*Math.PI)).toFixed(4)
  const {x,z}=object
@@ -734,14 +806,21 @@ function move(object:MapObject,point:Point,yaw=object.yaw){
  else if(object.source==='vehicles')layout.vehicles[object.id]={x,z,yaw:object.yaw}
  else if(object.source==='shops')layout.shops[object.kind as ShopType]={x,z,...(object.yaw?{yaw:object.yaw}:{})}
  else if(object.source==='homes')layout.homes[object.id as HomeId]={x,z}
- else if(object.source==='landmarks')layout.landmarks[object.id as LandmarkId]={x,z}
+ else if(object.source==='npcs')(layout.npcs??={})[object.id as FixedNpcId]={x,z}
+ else if(object.source==='landmarks'){
+  layout.landmarks[object.id as LandmarkId]={x,z}
+  if(object.id==='charity'&&!layout.npcs?.bell)Object.assign(objects.find(o=>o.kind==='bell')!,fixedNpcAt('bell',layout))
+ }
  else if(object.source==='scenery')layout.scenery[object.id]={x,z,...(canTurn(object.kind)?{yaw:object.yaw}:{})}
  else{
   const added=layout.additions.find(entry=>entry.id===object.id)!
-  Object.assign(added,added.kind==='house'||added.kind==='villa'||added.kind==='apartmentA'?{x,z}:{x,z,yaw:object.yaw})
+  Object.assign(added,{x,z})
+  if('yaw'in added)added.yaw=object.yaw
+  if(added.kind==='house'||added.kind==='home')added.style=object.style
  }
+ if(batch)return
  // Paths that belong to it (villas, mansion, halls, landmarks) follow as it moves.
- if(object.source!=='scenery'&&object.kind!=='house'&&!isVehicle(object.kind))rebuildRoads()
+ if(['villa','mansion','apparel','skills'].includes(object.kind)||object.source==='landmarks'||object.source==='shops')rebuildRoads()
  refresh()
 }
 function turn(degrees:number){
@@ -751,9 +830,19 @@ function turn(degrees:number){
 }
 let placementCursor:[number,number]|undefined
 function placementFor(tool:Exclude<Tool,RoadType|'loop'>,point:Point,id:string){
- const kind=tool.startsWith('house')?'house':tool as Placement['kind']
- const style=kind==='house'?Number(tool.slice(5)):undefined
+ const kind=tool
+ const style=kind==='house'||kind==='home'?0:undefined
  return {id,...point,kind,style,yaw:0,source:'additions' as const}
+}
+function nextNumber(kind:'home'|'mansion'){
+ let n=kind==='home'?11:2
+ while(layout.additions.some(a=>a.kind===kind&&a.number===n))n++
+ return n
+}
+let freePlacement=false
+function placePosition(x:number,y:number,free:boolean){
+ const p=world(x,y)
+ return placing&&!roadType(placing)&&placing!=='loop'?alignObject(placementFor(placing,p,''),p,free):rounded(p)
 }
 function placeAt(position:Point,keep=false){
  const tool=placing
@@ -762,7 +851,8 @@ function placeAt(position:Point,keep=false){
  if(tool==='villa'&&layout.additions.filter(entry=>entry.kind==='villa').length>=maxVillas-baseVillaSpots.length){status.textContent=`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`;return}
  if(tool==='apartmentA'&&layout.additions.filter(entry=>entry.kind==='apartmentA').length>=maxApartments){status.textContent=`아파트A는 ${maxApartments}동까지 놓을 수 있어요.`;return}
  const {id,x,z,kind,style}=placementFor(tool,position,crypto.randomUUID())
- layout.additions.push(kind==='house'?{id,kind,x,z,style}:kind==='villa'||kind==='apartmentA'?{id,kind,x,z}:{id,kind,x,z,yaw:0})
+ if(kind==='mansion'&&nextNumber(kind)>maxMansions){status.textContent='대저택은 최대 4채까지 설치할 수 있어요.';return}
+ layout.additions.push(kind==='home'||kind==='mansion'?{id,kind,x,z,number:nextNumber(kind),style}:kind==='house'?{id,kind,x,z,style}:kind==='villa'||kind==='apartmentA'?{id,kind,x,z}:{id,kind,x,z,yaw:0})
  rebuild();selection={type:'object',key:'additions:'+id}
  if(!keep)chooseTool(undefined)
  commit(withObjectParticle(nameFor(kind,style))+' 놓았어요. (Shift를 누른 채 클릭하면 계속 놓아요)')
@@ -775,7 +865,12 @@ function duplicateSelected(){
  if(original.kind==='villa'&&layout.additions.filter(entry=>entry.kind==='villa').length>=maxVillas-baseVillaSpots.length){status.textContent=`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`;return}
  if(layout.additions.length>=100){status.textContent='새 물체는 100개까지 놓을 수 있어요.';return}
  const [w]=dimensions(object.kind),id=crypto.randomUUID()
- layout.additions.push({...original,id,x:clampPosition(original.x+w*2+2)})
+ const copy={...original,id,x:clampPosition(original.x+w*2+(original.kind==='home'?5:2))}
+ if(copy.kind==='home'||copy.kind==='mansion'){
+  copy.number=nextNumber(copy.kind)
+  if(copy.kind==='mansion'&&copy.number>maxMansions){status.textContent='대저택은 최대 4채까지 설치할 수 있어요.';return}
+ }
+ layout.additions.push(copy)
  rebuild();selection={type:'object',key:'additions:'+id};commit(withObjectParticle(fullName(object))+' 복제했어요.')
 }
 function removeSelected(){
@@ -784,6 +879,7 @@ function removeSelected(){
   if(object.source==='additions')layout.additions=layout.additions.filter(entry=>entry.id!==object.id)
   else if(object.source==='shops')delete layout.shops[object.kind as ShopType]
   else if(object.source==='homes')delete layout.homes[object.id as HomeId]
+  else if(object.source==='npcs'){delete layout.npcs?.[object.id as FixedNpcId];if(!Object.keys(layout.npcs??{}).length)delete layout.npcs}
   else if(object.source==='landmarks')delete layout.landmarks[object.id as LandmarkId]
   else delete layout[object.source][object.id]
   rebuild();if(object.source==='additions')selection=undefined
@@ -817,7 +913,7 @@ function setPoints(points:[number,number][]){
 
 function chooseTool(kind:Tool|undefined){
  if(draftingRoad&&draftingRoad.points.length>=2&&kind!==placing)finishRoad()
- placing=kind;loopCenter=undefined;snapMark=undefined;placementCursor=undefined;roadCursor=undefined;hover=undefined
+ box=undefined;placing=kind;loopCenter=undefined;snapMark=undefined;placementCursor=undefined;roadCursor=undefined;hover=undefined
  draftingRoad=kind&&roadType(kind)?{id:crypto.randomUUID(),kind,width:kind==='asphalt'?8:kind==='trail'?3:4,...(curveDefault?{curve:true}:{}),points:[]}:undefined
  if(kind)selection=undefined
  setCursor(placing?'crosshair':'default')
@@ -876,10 +972,15 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
    const swatch=document.createElement('span');swatch.className=kind==='loop'?'swatch loop':'swatch';swatch.style.setProperty('--asset-color',kind==='river'?'#579ca3':kind==='asphalt'?'#4b4d51':roadTypes[kind==='loop'?'paved':kind])
    button.append(swatch);text.textContent=kind==='river'?riverName:kind==='loop'?'둘레길 (호숫길)':roadNames[kind]
   }else{
-   const url=imageUrl(kind+'-icon')??imageUrl(kind+'-top')
+   const url=imageUrl((kind==='home'||kind==='house'?'house0':kind)+'-icon')??imageUrl(kind+'-top')
    if(url){const image=new Image();image.alt='';image.src=url;button.append(image)}
    else{const block=document.createElement('span');block.className='block';block.style.setProperty('--asset-color',colorOf(kind as Kind));button.append(block)}
-   text.textContent=kind.startsWith('house')?nameFor('house',Number(kind.slice(5))):nameFor(kind as Kind)
+   text.textContent=nameFor(kind as Kind)
+  }
+  if(!landmark(kind)&&kind!=='river'&&!roadType(kind)&&kind!=='loop'){
+   button.draggable=true
+   button.ondragstart=event=>{chooseTool(kind);event.dataTransfer!.setData('application/x-plaza',kind);event.dataTransfer!.effectAllowed='copy'}
+   button.ondragend=()=>{if(placing===kind)chooseTool(undefined)}
   }
   button.append(text)
   button.onclick=()=>{
@@ -888,7 +989,7 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
     chooseTool(undefined);selection={type:'river'};activePoint=-1
     const points=riverHandles(layout),[x,z]=points[Math.floor(points.length/2)]
     center={x,z};scale=2.5;keepView();refresh()
-   }else if(kind==='mansion'||landmark(kind)){
+   }else if(landmark(kind)){
     chooseTool(undefined);const object=objects.find(entry=>entry.kind===kind)!
     selection={type:'object',key:objectKey(object)};center={x:object.x,z:object.z};scale=Math.max(scale,2.5);keepView()
     status.textContent=`${fullName(object)}은 하나뿐이에요. 끌거나 좌표를 입력해 옮기세요.`;refresh()
@@ -900,7 +1001,8 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
  details.append(title,grid);palette.append(details)
 }
 addGroup('도로',[...Object.keys(roadTypes) as RoadType[],'loop'],true)
-addGroup('집',['house0','house1','house2','house3','villa','apartmentA','mansion'],true)
+addGroup('집',['house','home','villa','apartmentA','mansion'],true)
+addGroup('자연과 소품',decorKinds,true)
 addGroup('상점',[...shopTypes,...singletonShops],true)
 addGroup('주요 시설',facilityKinds.filter(kind=>!singletonShops.includes(kind)),true)
 addGroup('명소',landmarkIds.filter(id=>!natureKinds.includes(id)&&!facilityKinds.includes(id)),true)
@@ -924,7 +1026,8 @@ function hitAt(sx:number,sy:number):Hit|undefined{
  for(const object of [...objects,...propsNear]){
   const dx=position.x-object.x,dz=position.z-object.z,[w,d]=(object.radius?[object.radius,object.radius]:dimensions(object.kind)),c=Math.cos(object.yaw),s=Math.sin(object.yaw)
   const r=roundSize[object.kind]??object.radius
-  const gap=(r?Math.max(0,Math.hypot(dx,dz)-r):Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-w),Math.max(0,Math.abs(dx*s+dz*c)-d)))*scale
+  const parkingGap=object.kind==='home'?Math.hypot(Math.max(0,Math.abs(dx-parkingOffset)-parkingSpace.w),Math.max(0,Math.abs(dz)-parkingSpace.d)):Infinity
+  const gap=Math.min(parkingGap,r?Math.max(0,Math.hypot(dx,dz)-r):Math.hypot(Math.max(0,Math.abs(dx*c-dz*s)-w),Math.max(0,Math.abs(dx*s+dz*c)-d)))*scale
   // Inside two at once (a car parked by a shop, a shop in a plaza): the smaller one.
   if(!best||gap<best.gap||gap===0&&best.gap===0&&w*d<bestArea){best={choice:{type:'object',key:objectKey(object)},gap,object};bestArea=w*d}
  }
@@ -1007,11 +1110,39 @@ function roadPoint(sx:number,sy:number,event:MouseEvent,own?:string){
  return joined?{x:+joined.x.toFixed(2),z:+joined.z.toFixed(2)}:rounded(world(sx,sy))
 }
 const ownRoad=()=>selection?.type==='road'?'road:'+selection.id:selection?.type==='base'?'base:'+selection.key:undefined
+type Box={a:Point;b:Point}
+let box:Box|undefined
+const within=({x,z}:Point,b:Box)=>(x-b.a.x)*(x-b.b.x)<=0&&(z-b.a.z)*(z-b.b.z)<=0
+function groupIn(b:Box){
+ const items=objects.filter(o=>within(o,b))
+ if(editScenery.checked&&scale>=1.5){
+  const lo={x:Math.min(b.a.x,b.b.x),z:Math.min(b.a.z,b.b.z)},hi={x:Math.max(b.a.x,b.b.x),z:Math.max(b.a.z,b.b.z)}
+  for(const o of nearbyScenery(lo,hi))if(within(o,b)&&!('anchor'in o&&o.anchor))items.push({...o})
+ }
+ const roads=layout.roads.filter(road=>road.points.every(([x,z])=>within({x,z},b)))
+ return {items:items.map(object=>({object,x:object.x,z:object.z})),roads:roads.map(road=>({road,points:road.points}))}
+}
+function paintBox(){
+ if(!box)return
+ const [x,y]=screen(box.a.x,box.a.z),[u,v]=screen(box.b.x,box.b.z)
+ ctx.save();ctx.fillStyle='#39edff26';ctx.strokeStyle='#a6f7ff';ctx.lineWidth=2
+ ctx.fillRect(x,y,u-x,v-y);ctx.setLineDash([6,4]);ctx.strokeRect(x,y,u-x,v-y);ctx.restore()
+}
 type Drag={pointer:number;button:number;screenX:number;screenY:number;moved:boolean}&(
- {kind:'pan';start:Point}|{kind:'object';object:MapObject;start:Point;grab:Point}|{kind:'point';index:number;before:[number,number][]}|{kind:'sketch'})
+ {kind:'select';start:Point}|({kind:'group';grab:Point;start:Box;before:string}&ReturnType<typeof groupIn>)|{kind:'pan';start:Point}|{kind:'object';object:MapObject;start:Point;grab:Point}|{kind:'point';index:number;before:[number,number][]}|{kind:'sketch'})
 let drag:Drag|undefined
-const dragging=()=>drag?.kind==='object'||drag?.kind==='point'||drag?.kind==='sketch'
+const dragging=()=>drag?.kind==='group'||drag?.kind==='select'||drag?.kind==='object'||drag?.kind==='point'||drag?.kind==='sketch'
 const setCursor=(cursor:string)=>{if(map.style.cursor!==cursor)map.style.cursor=cursor}
+map.ondragover=event=>{
+ if(!placing||!event.dataTransfer?.types.includes('application/x-plaza'))return
+ event.preventDefault();event.dataTransfer.dropEffect='copy'
+ placementCursor=[...pointer(event)];freePlacement=event.altKey;draw()
+}
+map.ondrop=event=>{
+ if(!placing||event.dataTransfer?.getData('application/x-plaza')!==placing)return
+ event.preventDefault();placeAt(placePosition(...pointer(event),event.altKey));map.focus()
+}
+map.ondragleave=()=>{placementCursor=undefined;snapMark=undefined;draw()}
 map.oncontextmenu=event=>event.preventDefault()
 map.ondblclick=event=>{
  if(placing)return
@@ -1028,6 +1159,19 @@ map.onpointerdown=event=>{
  if(event.button===1||event.button===2){
   event.preventDefault();drag={...start,kind:'pan',start:{...center}}
  }else if(event.button===0){
+  if(!placing&&event.shiftKey){
+   selection=hover=undefined;activePoint=-1;box={a:position,b:position}
+   drag={...start,kind:'select',start:position};map.setPointerCapture(event.pointerId);refresh();return
+  }
+  if(!placing&&box&&within(position,box)){
+   const group=groupIn(box)
+   if(group.items.filter(i=>i.object.source==='scenery'&&!layout.scenery[i.object.id]).length+Object.keys(layout.scenery).length>512){
+    status.textContent='나무·소품을 포함하려면 선택 범위를 줄여 주세요.';return
+   }
+   drag={...start,kind:'group',grab:position,start:box,before:JSON.stringify(layout),...group}
+   map.setPointerCapture(event.pointerId);return
+  }
+  box=undefined
   if(placing==='loop'){
    const water=loopCenter?undefined:waterAt(position)
    if(water)placeLoop(water,water.r+4)
@@ -1036,7 +1180,7 @@ map.onpointerdown=event=>{
    return
   }
   if(draftingRoad){addRoadPoint(roadPoint(screenX,screenY,event));drag={...start,kind:'sketch'}}
-  else if(placing){placeAt(rounded(position),event.shiftKey);return}
+  else if(placing){placeAt(placePosition(screenX,screenY,event.altKey),event.shiftKey);return}
   else{
    const index=pointAt(screenX,screenY),points=editedPoints()
    if(index>=0&&points){
@@ -1058,8 +1202,20 @@ map.onpointermove=event=>{
  if(drag?.pointer===event.pointerId){
   if(!drag.moved&&Math.abs(x-drag.screenX)+Math.abs(y-drag.screenY)>3){drag.moved=true;setCursor(drag.kind==='pan'?'grabbing':drag.kind==='sketch'?'crosshair':'move')}
   if(!drag.moved)return
-  if(drag.kind==='pan'){center={x:drag.start.x-(x-drag.screenX)/scale,z:drag.start.z-(y-drag.screenY)/scale};keepView();draw()}
-  else if(drag.kind==='object')move(drag.object,rounded({x:drag.start.x+position.x-drag.grab.x,z:drag.start.z+position.z-drag.grab.z}))
+  if(drag.kind==='select'){box={a:drag.start,b:position};draw()}
+  else if(drag.kind==='group'){
+   const dx=position.x-drag.grab.x,dz=position.z-drag.grab.z
+   const unit=snap.checked?1:10,deltaX=Math.round(dx*unit)/unit,deltaZ=Math.round(dz*unit)/unit
+   const offset=({x,z}:Point)=>({x:+(x+deltaX).toFixed(2),z:+(z+deltaZ).toFixed(2)})
+   const a=offset(drag.start.a),b=offset(drag.start.b)
+   if([a.x,a.z,b.x,b.z].some(n=>Math.abs(n)>halfSize-6))return
+   box={a,b}
+   for(const entry of drag.items)move(entry.object,offset(entry),entry.object.yaw,true)
+   for(const {road,points} of drag.roads)road.points=points.map(([x,z])=>{const p=offset({x,z});return [p.x,p.z]})
+   rebuildRoads();draw()
+  }
+  else if(drag.kind==='pan'){center={x:drag.start.x-(x-drag.screenX)/scale,z:drag.start.z-(y-drag.screenY)/scale};keepView();draw()}
+  else if(drag.kind==='object')move(drag.object,alignObject(drag.object,{x:drag.start.x+position.x-drag.grab.x,z:drag.start.z+position.z-drag.grab.z},event.altKey))
   else if(drag.kind==='sketch'){
    // Drawn by hand: a point every few metres along the drag.
    const last=draftingRoad?.points.at(-1),spacing=Math.max(5,30/scale)
@@ -1073,7 +1229,7 @@ map.onpointermove=event=>{
  }
  if(draftingRoad){snapMark=event.altKey?undefined:joinAt(x,y);roadCursor=snapMark??rounded(position);draw();return}
  if(placing==='loop'){roadCursor=position;const water=!loopCenter&&waterAt(position);snapMark=water?{x:water.x,z:water.z}:undefined;draw();return}
- if(placing){placementCursor=[x,y];setCursor('crosshair');draw();return}
+ if(placing){freePlacement=event.altKey;placementCursor=[x,y];setCursor('crosshair');draw();return}
  // What a click here would pick, outlined.
  const handle=pointAt(x,y)>=0,hit=handle?undefined:hitAt(x,y),next=hit?.choice
  setCursor(handle||hit?.object&&!hit.object.locked?'move':hit?'pointer':'default')
@@ -1084,13 +1240,22 @@ function finishDrag(event:PointerEvent){
  if(drag?.pointer!==event.pointerId)return
  const ended=drag;drag=undefined;setCursor(placing?'crosshair':'default')
  const cancel=event.type==='pointercancel'
- if(ended.kind==='point'){
+ if(ended.kind==='select'&&box){
+  const {items,roads}=groupIn(box)
+  if(cancel||!ended.moved||!items.length&&!roads.length){box=undefined;status.textContent='선택한 물체나 추가 도로가 없어요.'}
+  else status.textContent='물체 '+items.length+'개 · 추가 도로 '+roads.length+'개 선택. 영역 안을 끌어서 옮기세요. Esc로 해제해요.'
+  refresh()
+ }else if(ended.kind==='group'){
+  if(cancel){layout=JSON.parse(ended.before);box=ended.start;rebuild();refresh()}
+  else if(ended.moved)commit('선택 영역을 함께 옮겼어요.')
+ }else if(ended.kind==='point'){
   snapMark=undefined
   if(!ended.moved){draw();return}
   if(cancel){setPoints(ended.before);refresh();return}
   try{readLayout(layout,halfSize);if(!draftingRoad)commit(selectedRiver()?'물길 점을 옮겼어요.':'도로 점을 옮겼어요.');else refresh()}
   catch(error){setPoints(ended.before);refresh();status.textContent=error instanceof Error?error.message:'도로를 바꾸지 못했어요.'}
  }else if(ended.kind==='object'){
+  snapMark=undefined
   if(!ended.moved)return
   if(cancel){move(ended.object,ended.start);return}
   commit(fullName(ended.object)+' 위치를 바꿨어요.')
@@ -1117,12 +1282,13 @@ function onKey(event:KeyboardEvent){
  const target=event.target as HTMLElement|null
  if(target&&(target.tagName==='INPUT'||target.tagName==='SELECT'||target.tagName==='TEXTAREA'))return
  const key=event.key.toLowerCase(),ctrl=event.ctrlKey||event.metaKey
+ if(dragging())return
  if(ctrl&&key==='z'){event.preventDefault();if(event.shiftKey)redo();else undo();return}
  if(ctrl&&key==='y'){event.preventDefault();redo();return}
  if(ctrl&&key==='d'){event.preventDefault();duplicateSelected();return}
  if(ctrl&&key==='s'){event.preventDefault();void apply();return}
  if(ctrl||event.altKey)return
- if(event.key==='Escape'){if(placing){if(draftingRoad&&draftingRoad.points.length)draftingRoad.points.length=0;chooseTool(undefined)}else{selection=undefined;activePoint=-1;refresh()};return}
+ if(event.key==='Escape'){box=undefined;if(placing){if(draftingRoad&&draftingRoad.points.length)draftingRoad.points.length=0;chooseTool(undefined)}else{selection=undefined;activePoint=-1;refresh()};return}
  if(event.key==='Enter'&&draftingRoad){event.preventDefault();finishRoad();return}
  if(event.key==='Backspace'&&draftingRoad){event.preventDefault();draftingRoad.points.pop();refresh();return}
  if(event.key==='Delete'){if(activePoint<0||!removePoint(activePoint))removeSelected();return}
@@ -1140,6 +1306,12 @@ let nudgeTimer=0
 addEventListener('keydown',onKey)
 
 // ---- Panel inputs ----
+get<HTMLSelectElement>('roof-color').onchange=()=>{
+ const object=selectedObject()
+ if(!object||(object.kind!=='home'&&object.kind!=='house'))return
+ object.style=Number(get<HTMLSelectElement>('roof-color').value)
+ move(object,object);commit('지붕 색을 바꿨어요.')
+}
 form.onsubmit=event=>{event.preventDefault();const active=document.activeElement;if(active instanceof HTMLInputElement)active.blur()}
 for(const input of [xField,zField,yawField])input.onchange=()=>{
  const object=selectedObject()
@@ -1204,6 +1376,21 @@ roadLayer.onchange=()=>{
 
 // ---- View and files ----
 get('home').onclick=()=>{center={x:0,z:0};scale=3;keepView();draw()}
+const npcPicker=get('npc-picker')
+for(const id of fixedNpcIds){
+ const option=document.createElement('button')
+ option.type='button';option.textContent=nameFor(id)
+ option.onclick=()=>{
+  chooseTool(undefined)
+  const object=objects.find(o=>o.kind===id)!
+  selection={type:'object',key:objectKey(object)};activePoint=-1
+  center={x:object.x,z:object.z};scale=Math.max(scale,12)
+  npcPicker.removeAttribute('open');keepView();refresh();map.focus({preventScroll:true})
+  status.textContent=fullName(object)+' · 끌어서 옮기거나 오른쪽에서 좌표를 입력하세요.'
+ }
+ npcPicker.querySelector('div')!.append(option)
+}
+document.addEventListener('pointerdown',e=>{if(!npcPicker.contains(e.target as Node))npcPicker.removeAttribute('open')})
 get('fit').onclick=()=>{center={x:0,z:0};scale=Math.min(width,height)/(halfSize*2+20);keepView();draw()}
 get('load-file').onclick=()=>fileInput.click()
 fileInput.onchange=async()=>{
