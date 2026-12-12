@@ -121,7 +121,7 @@ const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:f
 // 휴대폰: what the phone asks the server to do, and what the server says back in each frame.
 export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}|{do:'gift';uid:string;amount:number}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
- |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}
+ |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
 export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null}

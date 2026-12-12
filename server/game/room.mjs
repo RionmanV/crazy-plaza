@@ -675,7 +675,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    reply(player,'퀘스트를 포기했어요. 주민에게 다시 말을 걸면 또 받을 수 있어요.')
   }
   // 전화 → 택시 (game/taxi.mjs).
-  if(command.phone?.do==='callTaxi'){if(taxis&&(player.phoneReady??0)<=time){player.phoneReady=time+1500;taxis.call(player,time)}}
+  if(command.phone?.do==='payTaxi'){if(taxis&&(player.phoneReady??0)<=time){player.phoneReady=time+800;taxis.payNow(player,time)}}
+  else if(command.phone?.do==='callTaxi'){if(taxis&&(player.phoneReady??0)<=time){player.phoneReady=time+1500;taxis.call(player,time)}}
   else if(command.phone)phone.act(player,command.phone,time)
   if(player.ridingLift){
    const lift=lifts[player.ridingLift]

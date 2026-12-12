@@ -142,8 +142,9 @@ export function planRoute(fromX, fromZ, toX, toZ, budget = 80000, avoid = null, 
   }
   lean.push(route[j]); i = j
  }
- lean.shift()
- lean.push([toX, toZ])
+ if(lean.length>1&&shortcut([fromX,fromZ],lean[1],Infinity,avoid,kind))lean.shift()
+ const last=lean.at(-1)
+ if(Math.hypot(last[0]-toX,last[1]-toZ)>.01&&shortcut(last,[toX,toZ],Infinity,avoid,kind))lean.push([toX,toZ])
  return lean
 }
 // A straight line from a to b whose cells cost no more than `worst` and that the body fits along.
@@ -151,7 +152,7 @@ function shortcut(a, b, worst, avoid, kind) {
  const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(d / 1.5)
  for (let k = 1; k < n; k++) {
   const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n
-  if (cellCost(toCell(x), toCell(z), avoid, kind) > worst) return false
+  if (avoid?.has(keyOf(toCell(x),toCell(z))) || cellCost(toCell(x), toCell(z), avoid, kind) > worst) return false
  }
  return lineClear(kind, a[0], a[1], b[0], b[1])
 }
@@ -190,16 +191,27 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
   }
   auto.replan = true
  }
- while (auto.i < route.length - 1 && Math.hypot(route[auto.i][0] - car.x, route[auto.i][1] - car.z) < 6) auto.i++
+ while(auto.i<route.length-1){
+  const point=route[auto.i],next=route[auto.i+1]
+  const distance=Math.hypot(point[0]-car.x,point[1]-car.z)
+  if(distance>=6||!auto.loop&&distance>1.5&&!shortcut([car.x,car.z],next,Infinity,auto.avoid,car.kind??'car'))break
+  auto.i++
+ }
  const [gx, gz] = route.at(-1), left = Math.hypot(gx - car.x, gz - car.z)
  if (left < 3.2 || auto.i >= route.length - 1 && left < 4.5) {
   return {gas: speed > .4 ? -1 : speed < -.4 ? 1 : 0, steer: 0, done: Math.abs(speed) < .5}
  }
  // Backing up out of a jam.
  if (auto.back > 0) {
-  auto.back -= dt
-  if (auto.back <= 0) auto.replan = true
-  return {gas: -1, steer: auto.backSteer, done: false}
+  const fx=Math.sin(car.yaw),fz=Math.cos(car.yaw)
+  const behind=(point,reach)=>{
+   const dx=point.x-car.x,dz=point.z-car.z,along=dx*fx+dz*fz
+   return along<0&&along>-spec.l-reach&&Math.abs(dx*fz-dz*fx)<spec.w+reach
+  }
+  const rearBlocked=bodies.some(p=>behind(p,1.2))||others.some(o=>behind(o,specOf(o).l+1))
+  auto.back=rearBlocked?0:auto.back-dt
+  if(auto.back<=0)auto.replan=true
+  return {gas:rearBlocked?0:-1,steer:rearBlocked?0:auto.backSteer,done:false}
  }
  // Aim at the next way point at least 6 m off; never past one the car cannot reach in a
  // straight line from where it is (then aim at the next way point itself).
@@ -210,7 +222,7 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  }
  if (target !== route[auto.i] && (auto.checkAt = (auto.checkAt ?? 0) - dt) <= 0) {
   auto.checkAt = .25
-  auto.clear = lineClear(car.kind ?? 'car', car.x, car.z, target[0], target[1])
+  auto.clear = auto.loop?lineClear(car.kind??'car',car.x,car.z,target[0],target[1]):shortcut([car.x,car.z],target,Infinity,auto.avoid,car.kind??'car')
  }
  if (auto.clear === false) target = route[auto.i]
  const diff = wrap(Math.atan2(target[0] - car.x, target[1] - car.z) - car.yaw)
@@ -218,9 +230,25 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  let want = Math.min(auto.top ?? spec.top, Math.abs(diff) > 1.1 ? 5 : Math.abs(diff) > .5 ? 10 : 20, 3 + left * .9)
  // Someone ahead: slow down, stop if they are close.
  const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw)
+ let pedestrian=null
  for (const b of bodies) {
   const dx = b.x - car.x, dz = b.z - car.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
-  if (along > 0 && along < spec.l + 8 && side < spec.w + 1) want = Math.min(want, along < spec.l + 3 ? 0 : 4)
+  if(along>0&&along<spec.l+8&&side<spec.w+1){
+   if(along<spec.l+3){pedestrian=b;want=0}
+   else want=Math.min(want,4)
+  }
+ }
+ auto.pedestrianWait=pedestrian&&Math.abs(speed)<.8?(auto.pedestrianWait??0)+dt:0
+ if(!auto.loop&&pedestrian&&auto.pedestrianWait>1.5){
+  auto.pedestrianWait=0
+  auto.avoid??=new Set()
+  const distance=Math.max(1,Math.hypot(pedestrian.x-car.x,pedestrian.z-car.z))
+  const sideX=(pedestrian.z-car.z)/distance,sideZ=(car.x-pedestrian.x)/distance
+  for(const offset of [-spec.w,0,spec.w]){
+   auto.avoid.add(keyOf(toCell(pedestrian.x+sideX*offset),toCell(pedestrian.z+sideZ*offset)))
+  }
+  auto.back=.75
+  auto.backSteer=0
  }
  for (const o of others) {
   if (Math.abs(o.speed ?? 0) <= 1) continue

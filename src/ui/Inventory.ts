@@ -1,13 +1,14 @@
 import {onSecondaryAction} from '../core/TouchHold'
 import {apparelIcons} from './ApparelIcons'
 import {apparel,apparelSlots,headSlots,apparelStats,normalizeApparel,type Apparel,type ApparelId} from '../../server/shared/apparel.mjs'
+import {gearNames} from '../../server/shared/gear.mjs'
 import {tools,type ToolName} from '../../server/shared/equipment.mjs'
 import type {WeaponName} from '../../server/shared/weapons.mjs'
 import {items,itemFor} from '../weapons/items'
 import {starText,type Arsenal} from '../weapons/arsenal'
 
 const slotCount=8
-type Category='weapon'|'tool'|'hat'|'top'
+type Category='weapon'|'tool'|'hat'|'top'|'misc'
 const clothingKey='crazy-plaza-clothing'
 const toolKey='crazy-plaza-tool'
 function savedClothing(){
@@ -112,6 +113,7 @@ export class Inventory {
   })
  }
  private equipSelected(){
+  if(this.category==='misc')return
   const garment=this.garments[this.selected]
   if(this.open&&garment){this.setGarment(garment);return}
   if(this.category==='tool'){
@@ -210,8 +212,24 @@ export class Inventory {
   button.onclick=()=>this.setGarment(id,true)
   this.info.append(title,info,feature,summary,button)
  }
+ private renderMisc(){
+  const stock=Array.from(this.arsenal.gear).filter(id=>!Object.hasOwn(tools,id)&&!Object.hasOwn(apparel,id))
+  const list=document.createElement('ul')
+  list.className='inventory-misc'
+  for(const id of stock){
+   const row=document.createElement('li')
+   row.textContent=gearNames[id][0]+' x 1'
+   list.append(row)
+  }
+  this.info.replaceChildren(list)
+  if(!list.children.length)this.info.textContent='보유한 기타 물품이 없어요.'
+ }
  private render(){
   this.panel.querySelectorAll('[data-bag]').forEach(tab=>tab.setAttribute('aria-pressed',String((tab as HTMLElement).dataset.bag===this.category)))
+  const misc=this.category==='misc'
+  this.grid.classList.toggle('hidden-inventory-grid',misc)
+  this.panel.querySelector<HTMLElement>('.inventory-help')!.hidden=misc
+  if(misc){this.pager.hidden=true;this.renderMisc();return}
   this.renderPager()
   if(this.category==='tool'){this.renderTools();return}
   if(this.category!=='weapon'){this.renderApparel();return}

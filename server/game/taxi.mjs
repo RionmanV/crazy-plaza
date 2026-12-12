@@ -10,6 +10,7 @@
 // Knocked out while chased, the fare on the meter is taken from their gold.
 import {taxiRules,taxiFare,taxiLoop,taxiStarts,nearestOnLoop} from '../shared/taxi.mjs'
 import {head,stop,face} from './bots.mjs'
+import {exitCar} from '../shared/cars.mjs'
 import {createFollower} from './follow.mjs'
 
 export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,stopAuto,autoOf,rifle,say,reply,pay,seatTaken}){
@@ -27,8 +28,8 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
  const byId=id=>{for(const p of players.values())if(p.id===id)return p;return null}
  // Said out loud (a speech bubble everyone near sees), to whoever it is meant for.
  const talk=(taxi,text,to=null)=>say(text,{from:taxi.driver.name,by:taxi.driver.id,to:to?.id??taxi.passenger??taxi.caller??null,bubble:true})
- function view(t){t.car.taxi={mode:t.mode,fare:t.fare,passenger:t.passenger,caller:t.caller,goal:t.goal}}
- function set(t,mode,time){t.mode=mode;t.since=time;view(t)}
+ function view(t){t.car.taxi={mode:t.mode,fare:t.fare,passenger:t.passenger,caller:t.caller,goal:t.goal,paid:!!t.paid}}
+ function set(t,mode,time){t.mode=mode;t.since=time;t.waitWarned=false;if(mode==='suspect')t.approachAt=-Infinity;view(t)}
  // Round the loop from the nearest point, a lap's worth ahead.
  function cruise(t){
   const n=taxiLoop.length,i=nearestOnLoop(t.car.x,t.car.z)
@@ -44,7 +45,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   return Math.hypot(x-p.x,z-p.z)<40?[x,z]:[p.x,p.z]
  }
  function reset(t,time){
-  t.fare=0;t.meters=0;t.passenger=null;t.caller=null;t.goal=null;t.rams=0;t.close=false
+  t.fare=0;t.meters=0;t.passenger=null;t.caller=null;t.goal=null;t.rams=0;t.close=false;t.paid=false;t.paying=null
   if(t.driver.weapon==='ak47')t.driver.weapon='fist'
   set(t,'return',time)
  }
@@ -57,7 +58,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   const t=free.reduce((a,b)=>Math.hypot(a.car.x-player.x,a.car.z-player.z)<=Math.hypot(b.car.x-player.x,b.car.z-player.z)?a:b)
   if(!drive(t,kerb(player)))return reply(player,'택시가 거기까지 갈 길을 못 찾았어요. 큰길 가까이에서 불러 주세요.')
   t.caller=player.id;t.until=time+180000;t.goalAt=time;set(t,'pickup',time)
-  talk(t,'네, 크레이지 택시입니다! 지금 바로 갈게요 🚕',player)
+  talk(t,`안녕하세요, 크레이지 택시입니다! 지금 모시러 갈게요. 미터기 기본요금은 ${taxiRules.base}G이고, 달린 거리에 따라 요금이 올라가요.`,player)
   reply(player,`🚕 ${t.driver.name}님이 오고 있어요. (${Math.round(Math.hypot(t.car.x-player.x,t.car.z-player.z))}m)`)
  }
  // A spot picked on the map by the passenger (M, right click). true when it was for a taxi.
@@ -65,11 +66,11 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   const t=taxis.find(t=>t.car.id===player.car)
   if(!t)return false
   if(player.seat===0)return false
-  if(goal===null){stopAuto(t.car);t.goal=null;view(t);talk(t,'네, 여기 세울게요.',player);return true}
+  if(goal===null){stopAuto(t.car);t.goal=null;set(t,'ride',time);talk(t,'네, 여기 세울게요.',player);return true}
   if(!Array.isArray(goal)||goal.length!==2||!goal.every(Number.isFinite))return true
   if(Math.hypot(goal[0]-t.car.x,goal[1]-t.car.z)<8){reply(player,'이미 거기 있어요.');return true}
   if(!drive(t,goal,18)){reply(player,'거기까지 가는 길을 못 찾았어요. 다른 곳을 찍어 보세요.');return true}
-  t.goal=[Math.round(goal[0]),Math.round(goal[1])];set(t,'ride',time)
+  t.goal=autoOf(t.car)?.route.at(-1)??goal;set(t,'ride',time)
   talk(t,'출발합니다! 안전벨트 매 주세요.',player)
   return true
  }
@@ -82,6 +83,52 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    else talk(t,paid>0?`${paid}G밖에 없으시네요… 다음엔 꼭 채워 주세요.`:'계정이 없으시니 이번엔 그냥 모셔다 드릴게요.',player)
   })
  }
+ function clearSeats(t){
+  for(const p of players.values())if(inSeat(p,t.car)&&p.seat>0)leaveCar(p)
+ }
+ function waitForRider(t,passenger,time,arrived){
+  const elapsed=time-t.since
+  const warnAfter=arrived?8000:12000,leaveAfter=arrived?20000:25000
+  if(t.paying)return
+  if(elapsed>=leaveAfter){
+   talk(t,arrived?'다음 손님을 모시러 가야 해서 여기서 내려 드릴게요.':'목적지가 정해지지 않아 이번 운행은 여기서 마칠게요.',passenger)
+   if(arrived&&!t.paid&&t.fare>0)charge(t,passenger,false)
+   clearSeats(t);reset(t,time)
+  }else if(elapsed>=warnAfter&&!t.waitWarned){
+   t.waitWarned=true
+   talk(t,arrived?'손님, 도착했어요. 이제 내려 주시겠어요?':'손님, 어디로 모실까요? 지도에서 목적지를 골라 주세요.',passenger)
+  }
+ }
+ // The 결제 button: the fare now. Riding, the taxi stops and they may get out; owed after running
+ // off, the driver lets it go.
+ function payNow(player,time){
+  const t=taxis.find(t=>t.passenger===player.id||player.seat>0&&inSeat(player,t.car)&&t.passenger)
+  if(!t||!t.fare)return reply(player,'낼 택시 요금이 없어요.')
+  if(t.paid)return reply(player,'이미 결제했어요. 내리셔도 돼요.')
+  if(t.paying)return reply(player,'요금을 결제하고 있어요.')
+  const riding=inSeat(player,t.car)&&player.seat>0&&(t.mode==='ride'||t.mode==='arrived')
+  if(!riding&&!(angry(t)&&t.passenger===player.id))return
+  const fare=t.fare,passengerId=t.passenger
+  const freePassenger=player.id===passengerId&&player.gold==null
+  if(!freePassenger&&(Number(player.gold)||0)<fare)return reply(player,'택시 요금을 결제할 골드가 부족해요.')
+  const payment={};t.paying=payment
+  const finished=paid=>{
+   if(t.paying!==payment)return
+   t.paying=null
+   if(!freePassenger&&paid!==fare)return reply(player,'택시 요금 결제가 완료되지 않았어요.')
+   t.paid=true
+   const passenger=byId(passengerId)
+   talk(t,freePassenger?'이번에는 무료로 모셔다 드렸어요.':passenger===player?`${fare}G 결제됐습니다. 감사합니다!`:`${player.name} 님이 택시 요금 ${fare}G를 대신 결제해 주셨어요.`,passenger??player)
+   if(passenger!==player)reply(player,`동승한 택시 요금 ${fare}G를 결제했어요.`)
+   if(passenger&&inSeat(passenger,t.car)){
+    stopAuto(t.car);set(t,'arrived',time)
+   }else{
+    clearSeats(t);reset(t,time)
+   }
+  }
+  if(freePassenger)finished(0)
+  else pay(player,fare,finished)
+ }
  function tick(time,dt){
   for(const t of taxis){
    const {car,driver}=t
@@ -89,6 +136,11 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    // Back in the driver's seat (after getting out to shoot, or the respawn).
    if(driver.car!==car.id&&t.mode!=='shoot'){
     if(seatTaken(car,0)){stop(driver);continue}
+    if(t.walkBack){
+     const door=exitCar(car,open,0)??car
+     if(Math.hypot(door.x-driver.x,door.z-driver.z)>1.6){head(driver,door.x,door.z,1.8,dt,open,time);continue}
+     t.walkBack=false
+    }
     stop(driver);board(driver,car,0)
    }
    // Its own pedals only while chasing (else the autopilot drives, or it stands).
@@ -115,7 +167,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
     if(!caller||caller.respawnAt||time>t.until){reset(t,time);continue}
     const d=Math.hypot(caller.x-car.x,caller.z-car.z)
     if(t.mode==='pickup'){
-     if((d<taxiRules.board||!autoOf(car)&&d<taxiRules.board*4)&&Math.abs(car.speed??0)<.8){stopAuto(car);t.until=time+taxiRules.wait;set(t,'wait',time);talk(t,'도착했어요! 조수석에 타세요 (F).',caller)}
+     if((d<taxiRules.board||!autoOf(car)&&d<taxiRules.board*4)&&Math.abs(car.speed??0)<.8){stopAuto(car);t.until=time+taxiRules.wait;set(t,'wait',time);talk(t,'안녕하세요, 크레이지 택시입니다! 기다려 주셔서 감사해요. 편하게 타시고, 어디로 가실지 지도에서 골라 주세요.',caller)}
      // The caller walked on: plan again to where they are now.
      else if(time-t.goalAt>4000&&!autoOf(car)?.back){t.goalAt=time;const [kx,kz]=kerb(caller);if(Math.hypot(kx-car.x,kz-car.z)>6)drive(t,[kx,kz])}
     }else if(d>taxiRules.board*5){t.goalAt=time;set(t,'pickup',time);drive(t,kerb(caller))}
@@ -125,28 +177,37 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
     if(!passenger||passenger.respawnAt&&!inSeat(passenger,car)){reset(t,time);continue}
     if(!inSeat(passenger,car)){
      stopAuto(car)
-     if(t.goal&&Math.hypot(car.x-t.goal[0],car.z-t.goal[1])<12){set(t,'arrived',time);continue}
-     set(t,'suspect',time);talk(t,'손님?',passenger);continue
+     if(t.paid){talk(t,'안녕히 가세요!',passenger);reset(t,time);continue}
+     t.sx=car.x;t.sz=car.z;set(t,'suspect',time);talk(t,'손님?',passenger);continue
     }
     // Arrived: the autopilot has stopped by the spot.
-    if(t.goal&&!autoOf(car)&&Math.hypot(car.x-t.goal[0],car.z-t.goal[1])<12){set(t,'arrived',time);talk(t,`도착했습니다. 요금은 ${t.fare}G입니다.`,passenger);charge(t,passenger,false)}
+    const route=autoOf(car)?.route
+    if(route&&t.goal)t.goal=route.at(-1)
+    if(t.goal&&!route&&Math.hypot(car.x-t.goal[0],car.z-t.goal[1])<12){set(t,'arrived',time);talk(t,`도착했습니다. ${t.fare}G입니다.`,passenger)}
+    else if(!t.goal)waitForRider(t,passenger,time,false)
     continue
    }
    if(t.mode==='arrived'){
-    // Paid on arrival; the passenger gets out (or picks somewhere else to go on).
-    if(!passenger||!inSeat(passenger,car)){reset(t,time);continue}
-    if(autoOf(car)){t.fare=taxiFare(0);t.meters=0;set(t,'ride',time)}
+    // Waiting for the 결제: out without it is running off; somewhere else picked goes on (a new
+    // meter once paid, else the same one running on).
+    if(!passenger){reset(t,time);continue}
+    if(!inSeat(passenger,car)){
+     if(t.paid||passenger.respawnAt){reset(t,time);continue}
+     t.sx=car.x;t.sz=car.z;set(t,'suspect',time);talk(t,'손님? 요금 안 내셨어요!',passenger);continue
+    }
+    if(autoOf(car)){if(t.paid){t.fare=taxiFare(0);t.meters=0;t.paid=false}set(t,'ride',time)}
+    else waitForRider(t,passenger,time,true)
     continue
    }
    if(!passenger||!players.has(passenger.token)){talk(t,'…도망갔네.');reset(t,time);continue}
    if(inSeat(passenger,car)&&t.mode!=='shoot'){set(t,'ride',time);talk(t,'아 깜짝이야. 어디로 갈까요?',passenger);continue}
-   const dx=passenger.x-car.x,dz=passenger.z-car.z,d=Math.hypot(dx,dz)
+   const dx=passenger.x-car.x,dz=passenger.z-car.z,d=t.mode==='suspect'?Math.hypot(passenger.x-(t.sx??car.x),passenger.z-(t.sz??car.z)):Math.hypot(dx,dz)
    // Knocked out while chased: the fare is taken.
    if(passenger.respawnAt){charge(t,passenger,true);reset(t,time);continue}
-   if(d>taxiRules.giveUp||time-t.since>taxiRules.chaseFor&&t.mode!=='suspect'){talk(t,'다음에 걸리면 각오해…');reset(t,time);continue}
+   if(d>taxiRules.giveUp||time-t.since>taxiRules.chaseFor&&t.mode!=='suspect'){talk(t,'다음에 걸리면 각오해…',passenger);stopAuto(car);reset(t,time);t.walkBack=driver.car!==car.id;continue}
    if(t.mode==='suspect'){
     if(d>taxiRules.chaseAt){set(t,'chase',time);t.rams=0;t.close=false;talk(t,'너 뭐야! 거기 안 서?!')}
-    else if(d>taxiRules.warnAt&&time-t.said>4000){t.said=time;talk(t,'손님? 요금 '+t.fare+'G 내셔야죠!',passenger)}
+
     continue
    }
    if(t.mode==='chase'){
@@ -182,5 +243,5 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   }
  }
  // Leaving the plaza (closing the game) counts as getting away.
- return {tick,call,go,isTaxi:car=>taxis.some(t=>t.car===car),driverOf:car=>taxis.find(t=>t.car===car)?.driver??null}
+ return {tick,call,go,payNow,isTaxi:car=>taxis.some(t=>t.car===car),driverOf:car=>taxis.find(t=>t.car===car)?.driver??null}
 }

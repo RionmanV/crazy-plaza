@@ -1,4 +1,22 @@
 import test from 'node:test'
+import {autoSteer,indoors,planRoute} from '../shared/autopilot.mjs'
+
+test('택시는 건물 안 목적지를 실외에 정하고 보행자가 서 있으면 멈춘 뒤 우회한다',()=>{
+ const [x,z]=routeHouses[0]
+ assert.ok(indoors(x,z))
+ const route=planRoute(x+14,z+12,x,z,undefined,null,'taxi')
+ assert.ok(route?.length)
+ assert.equal(indoors(...route.at(-1)),false)
+ const car={kind:'taxi',x:0,z:0,yaw:0,speed:0}
+ const auto={route:[[0,30]],i:0}
+ const body=[{x:0,z:3}]
+ assert.equal(autoSteer(car,auto,.05,body).gas,0)
+ for(let i=0;i<35;i++)autoSteer(car,auto,.05,body)
+ assert.ok(auto.avoid?.size)
+ for(let i=0;i<25;i++)autoSteer(car,auto,.05,body)
+ assert.equal(auto.replan,true)
+})
+import {houses as routeHouses} from '../shared/world.mjs'
 import assert from 'node:assert/strict'
 import {cameraClearAt,clearAt,walkTerrain,fall,grounded,jumpSpeed,obstacles,benches,lamps,roads,houses,house,props,trees,halfSize,playerRadius,groundAt,doors,firstBuildingDoor,inDoorway,regions,openGround} from '../shared/world.mjs'
 import {buildings,corners,boxesTouch,inCity,parkTrees,parkBenches,parkLamps} from '../shared/city.mjs'

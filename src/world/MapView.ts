@@ -10,6 +10,8 @@ import {trailColors} from './Landscape'
 import {wavePool,divingPool,lazyRiver,caveRiver,wallOutline,hall,splashPool,parkBridges,slideTower} from '../../server/shared/waterpark.mjs'
 type Point={id:string;x:number;z:number;yaw:number}
 export class MapView {
+ private pendingDestination:[number,number]|null=null
+ previewDestination(goal:[number,number]|null){this.pendingDestination=goal;this.updated=0}
  private readonly mini=document.querySelector<HTMLCanvasElement>('#mini-map')!
  private readonly full=document.querySelector<HTMLCanvasElement>('#full-map')!
  readonly map=document.querySelector<HTMLElement>('#map-panel')!
@@ -262,13 +264,18 @@ export class MapView {
  setDrivable(on:boolean,route:MapView['route']){
   const changed=on!==this.drivable||JSON.stringify(route)!==JSON.stringify(this.route)
   this.drivable=on;this.route=route
+  document.querySelector<HTMLElement>('#map-drive-hint')!.hidden=!on
   if(changed)this.updated=0
  }
- // The full map opened at a home (the 부동산 list).
- showHome(x:number,z:number,color:string,label:string){
-  this.shownHome={x,z,color,label}
-  this.centerX=x;this.centerZ=z;if(this.zoom<6)this.zoom=6
+ // Open the full map at a specific location.
+ focusAt(x:number,z:number){
+  this.shownHome=null
+  this.centerX=x;this.centerZ=z;this.zoom=Math.max(6,this.zoom)
   this.clampCenter();this.map.hidden=false;this.help.hidden=true;this.updated=0
+ }
+ showHome(x:number,z:number,color:string,label:string){
+  this.focusAt(x,z)
+  this.shownHome={x,z,color,label}
  }
  setMyHome(home:MapView['myHome']){
   if(JSON.stringify(home)===JSON.stringify(this.myHome))return
@@ -334,6 +341,15 @@ export class MapView {
     taken.push([lx,ly,w])
     ctx.strokeStyle='#f8efd9';ctx.strokeText(r.label,lx,ly);ctx.fillStyle='#294c40';ctx.fillText(r.label,lx,ly)
    }
+  }
+  if(full&&this.pendingDestination){
+   const [x,z]=at(...this.pendingDestination)
+   ctx.save();ctx.translate(x,z)
+   ctx.fillStyle='#ffd86b';ctx.strokeStyle='#3d2a1c';ctx.lineWidth=2
+   ctx.beginPath();ctx.arc(0,0,5,0,Math.PI*2);ctx.fill();ctx.stroke()
+   ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(0,-32);ctx.stroke()
+   ctx.beginPath();ctx.moveTo(0,-32);ctx.lineTo(19,-26);ctx.lineTo(0,-19);ctx.closePath();ctx.fill();ctx.stroke()
+   ctx.restore()
   }
   if(this.ping&&this.pingable){
    // A cyan pin with a soft ring, so it reads on grass, water and roads alike.

@@ -199,9 +199,9 @@ const touchScreen=matchMedia('(pointer: coarse)').matches
 // button that does the same ("좌클릭: 먹기" → "공격: 먹기"); a part whose key has no touch button
 // (H 상향등…) is left out.
 const touchWords:[RegExp,string][]=[
- [/좌클릭/g,'공격'],[/우클릭/g,'보조행동'],[/Space로/g,'점프로'],[/Space /g,'점프 '],[/Shift /g,'달리기 '],[/Ctrl로/g,'구르기로'],
+ [/지도(?:\(M\))?에서 우클릭/g,'지도에서 길게 누르기'],[/좌클릭/g,'공격'],[/우클릭/g,'보조행동'],[/Space로/g,'점프로'],[/Space /g,'점프 '],[/Shift /g,'달리기 '],[/Ctrl로/g,'구르기로'],
  [/(^|\s)E로/g,'$1상호작용으로'],[/(^|\s)F로/g,'$1탑승으로'],[/(^|\s)U로/g,'$1시점 버튼으로'],[/(^|\s)U 끄기/g,'$1시점 버튼으로 끄기'],[/휠:/g,'두 손가락:'],
- [/W\/S로/g,'조이스틱 위아래로'],[/A 반시계 \/ D 시계/g,'조이스틱 좌우로 돌리기'],
+ [/A\/D 방향/g,'조이스틱 좌우로 방향 조절'],[/W\/S 높이/g,'조이스틱 위아래로 높이 조절'],[/W\/S로/g,'조이스틱 위아래로'],[/A 반시계 \/ D 시계/g,'조이스틱 좌우로 돌리기'],
 ]
 const keyPart=/(^|\s|\()(Space|Shift|Ctrl|Esc|[A-OQ-Z](\/[A-Z])?|좌클릭|우클릭|휠)(로|:|\s|$)/
 const keyless=(text:string)=>touchWords.reduce((t,[from,to])=>t.replace(from,to),text).split(' · ').filter(part=>!keyPart.test(part)).join(' · ')
@@ -341,9 +341,12 @@ let interaction:'use'|'board'|undefined,castSlot=-1,vehicleSeat:number|undefined
   }
  }
 // 택시: in the passenger seat a spot picked on the map is asked about first (TaxiMeter).
-const taxiMeter=new TaxiMeter(goal=>network.autoDrive(goal))
+const taxiMeter=new TaxiMeter(goal=>network.autoDrive(goal),()=>network.phoneAction({do:'payTaxi'}),()=>map.previewDestination(null))
 let inTaxi=false
-map.onDrive=goal=>{if(inTaxi&&goal)taxiMeter.confirm(goal);else network.autoDrive(goal)}
+map.onDrive=goal=>{
+ if(inTaxi&&goal){map.previewDestination(goal);taxiMeter.confirm(goal)}
+ else network.autoDrive(goal)
+}
 const input=new Input(canvas,{
  map:()=>{phone.close(false);map.toggleMap();captureMap()},help:()=>map.toggleHelp(),beam:()=>{beamTap=true},inventory:()=>inventory.toggle(),skills:()=>skills.toggle(),quests:()=>questLog.toggle(),
  phone:()=>{if(playing&&!pickerOpen&&!chat.isOpen)phone.toggle()},
@@ -1759,7 +1762,7 @@ renderer.setAnimationLoop((now:number)=>{
    const mine=!!riding&&(self?.seat===0&&selfDriving(riding)||(driver?.npc==='assistant'&&!!driver.assistant?.mine||driver?.npc==='aiduck'&&!!driver.aiduck?.mine))
    inTaxi=riding?.kind==='taxi'&&self?.seat!==0
    map.setDrivable(mine||inTaxi,riding?.auto??null)
-   taxiMeter.update(inTaxi?riding?.taxi??null:network.cars.find(c=>c.taxi?.passenger===network.id&&(c.taxi.mode==='suspect'||c.taxi.mode==='chase'||c.taxi.mode==='shoot'))?.taxi??null)
+   taxiMeter.update(inTaxi?riding?.taxi??null:network.cars.find(c=>c.taxi?.passenger===network.id&&(c.taxi.mode==='suspect'||c.taxi.mode==='chase'||c.taxi.mode==='shoot'))?.taxi??null,inTaxi,network.id)
   }
   map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))

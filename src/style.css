@@ -101,6 +101,12 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 @media(pointer:coarse){#map-panel{place-items:center;padding:4px}#map-panel .map-card{padding:6px 8px;border-radius:14px}.map-card header{margin-bottom:4px}.map-card h2{font-size:15px}#map-panel #full-map{width:min(94vw,calc(100dvh - 64px))}}
 .map-self{color:#6b5128}
 .map-peer{color:#8b4156}
+.touch-guide{display:none}
+@media(pointer:coarse){
+ .desktop-guide{display:none}
+ .touch-guide{display:revert}
+}
+#map-drive-hint{margin:2px 0 4px;text-align:center;font-size:12px}
 .controls-card{max-width:460px}
 .controls-card dl{margin:0}
 .controls-card dl div{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;padding:11px 0;border-top:1px solid #ccb790}
@@ -295,6 +301,9 @@ body.photo-mode.photo-selfie>#emote-wheel{z-index:41}
 .side-panel .panel-close{width:30px;height:30px;padding:0;border-radius:50%;display:grid;place-items:center;font-size:15px;line-height:1;background:#f6e5b9;box-shadow:0 2px #786446}
 .side-panel .panel-close:hover{background:#ffd9c4;color:#9c402f}
 .side-panel small{display:block;margin-top:8px;font:11px/1.5 system-ui;color:#6b5a3e}
+.inventory-grid.hidden-inventory-grid{display:none}
+.inventory-misc{list-style:none;margin:0;padding:0;font-size:13px;max-height:min(38vh,280px);overflow:auto}
+.inventory-misc li{padding:4px 0}
 .inventory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
 .inventory-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:7px;font-weight:700;font-size:13px}
 .inventory-pager[hidden]{display:none}
@@ -892,8 +901,8 @@ body.photo-mode #friend-chat{display:none}
 #nap-meter[hidden]{display:none}
 #nap-meter.full{border-color:#9fd38a}
 /* Phones and tablets: below the top row of buttons (they stay free to tap). */
-@media(pointer:coarse){#nap-meter{top:60px;padding:6px 14px;font-size:13px}}
-@media(pointer:coarse) and (orientation:portrait){#nap-meter{top:168px}}
+@media(pointer:coarse){#nap-meter,aside.taxi-meter{top:60px}#nap-meter{padding:6px 14px;font-size:13px}}
+@media(pointer:coarse) and (orientation:portrait){#nap-meter,aside.taxi-meter{top:168px}}
 /* 옷가게 / 부동산: a wider window; 입어 보기 beside the buy button. */
 #shop-window.wide-shop{width:min(420px,calc(100vw - 24px));max-height:80vh;overflow:auto}
 #shop-window li.with-try{grid-template-columns:1fr auto auto auto}
@@ -929,7 +938,11 @@ body.photo-mode #friend-chat{display:none}
 .taxi-meter[data-mode=suspect],.taxi-meter[data-mode=chase],.taxi-meter[data-mode=shoot]{border-color:#e0453a;animation:taxi-alarm .6s ease-in-out infinite alternate}
 @keyframes taxi-alarm{to{box-shadow:0 0 22px #e0453acc}}
 .taxi-ask{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 22px;border-radius:18px;background:#fffaf0;color:#2b2b28;border:3px solid #f5c518;box-shadow:0 12px 36px #0007;font-size:26px;text-align:center}
+@media(pointer:coarse){
+ .taxi-ask{background:rgb(255 250 240 / 50%);border-color:rgb(245 197 24 / 50%);box-shadow:0 6px 24px #0005;text-shadow:0 1px 3px #fff}
+}
 .taxi-ask[hidden]{display:none}
+.taxi-pay{pointer-events:auto;padding:4px 10px;border:0;border-radius:9px;background:#f5c518;color:#1d1d1b;font-weight:800;font-size:13px;cursor:pointer}
 .taxi-ask b{font-size:18px}
 .taxi-ask small{font-size:13px;color:#6c6555}
 .taxi-acts{display:flex;gap:8px;margin-top:4px}

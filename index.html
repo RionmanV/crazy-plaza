@@ -96,10 +96,10 @@
 </nav>
 <section id="inventory" class="side-panel" aria-label="가방" hidden>
  <header><h2>가방</h2><button class="panel-close" aria-label="가방 닫기" title="닫기 (I)">✕</button></header>
- <div class="bag-tabs" aria-label="가방 분류"><button type="button" data-bag="weapon">무기</button><button type="button" data-bag="tool">도구</button><button type="button" data-bag="hat">모자</button><button type="button" data-bag="top">상의</button></div>
+ <div class="bag-tabs" aria-label="가방 분류"><button type="button" data-bag="weapon">무기</button><button type="button" data-bag="tool">도구</button><button type="button" data-bag="hat">모자</button><button type="button" data-bag="top">상의</button><button type="button" data-bag="misc">기타</button></div>
  <div class="inventory-grid"></div>
  <div class="inventory-info"></div>
- <small>장착 버튼·더블클릭·우클릭으로 장착 · 같은 무기 2개로 강화</small>
+ <small class="inventory-help"><span class="desktop-guide">장착 버튼·더블클릭·우클릭으로 장착</span><span class="touch-guide">장착 버튼이나 물품을 길게 눌러 장착</span> · 같은 무기 2개로 강화</small>
 </section>
 <section id="skills" class="side-panel" aria-label="스킬" hidden>
  <header><h2>스킬</h2><button class="panel-close" aria-label="스킬 닫기" title="닫기 (K)">✕</button></header>
@@ -118,7 +118,7 @@
  <header><h2>🤖 비서봇</h2><button class="panel-close" aria-label="비서봇 창 닫기" title="닫기 (E)">✕</button></header>
  <p class="assistant-status"></p>
  <div class="assistant-actions"></div>
- <small>고용한 비서봇은 따라다니고, 함께 차에 타면 운전해 줘요 · 지도(M)에서 우클릭으로 목적지</small>
+ <small>고용한 비서봇은 따라다니고, 함께 차에 타면 운전해 줘요 · <span class="desktop-guide">지도(M)에서 목적지 우클릭</span><span class="touch-guide">지도에서 목적지 길게 누르기</span></small>
 </section>
 <section id="duck-menu" class="side-panel assistant-menu" aria-label="AI 오리" hidden>
  <header><h2>🐥 AI 오리</h2><button class="panel-close" aria-label="AI 오리 창 닫기" title="닫기 (E)">✕</button></header>
@@ -128,12 +128,13 @@
 </section>
 <section id="map-panel" class="plaza-panel" aria-label="전체 지도" hidden>
  <div class="plaza-card map-card"><header><h2>광장 지도</h2><p class="map-keys"><span class="map-self">▲ 나</span><span class="map-peer">● 다른 플레이어</span><span class="map-npc">◆ NPC</span></p><button id="close-map" aria-label="지도 닫기">닫기 <kbd class="mouse-only">M</kbd></button></header>
+ <p id="map-drive-hint" hidden><span class="desktop-guide">목적지 우클릭</span><span class="touch-guide">목적지를 길게 눌러요</span></p>
  <canvas id="full-map" width="540" height="540" aria-label="광장 전체 지도"></canvas></div>
 </section>
 <section id="controls-panel" class="plaza-panel" aria-label="조작 안내" hidden>
  <div class="plaza-card controls-card"><header><h2>광장 조작 안내</h2><button id="close-controls" aria-label="조작 안내 닫기">닫기</button></header>
  <p><a href="/music/credits.html" target="_blank" rel="noopener">기본 배경음악 출처</a></p>
- <dl>
+ <dl class="desktop-guide">
   <div><dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>이동</dd></div>
   <div><dt><kbd>Shift</kbd></dt><dd>달리기</dd></div>
   <div><dt><kbd>Space</kbd></dt><dd>점프 · 경적</dd></div>
@@ -151,6 +152,17 @@
   <div><dt><kbd>H</kbd></dt><dd>상향등</dd></div>
   <div><dt><kbd>M</kbd></dt><dd>전체 지도</dd></div>
   <div><dt><kbd>/탈출</kbd></dt><dd>끼었을 때 빠져나오기 (채팅에 입력)</dd></div>
+ </dl>
+ <dl class="touch-guide">
+  <div><dt>조이스틱</dt><dd>이동 · 차량 가속과 방향 조절</dd></div>
+  <div><dt>달리기</dt><dd>달리기 켜기 · 끄기</dd></div>
+  <div><dt>점프</dt><dd>점프 · 탑승 중 경적</dd></div>
+  <div><dt>구르기</dt><dd>구르기 · 비행 중 하강 · 잠수</dd></div>
+  <div><dt>공격 / 보조행동</dt><dd>공격·먹기 / 도구 사용</dd></div>
+  <div><dt>상호작용 / 탑승</dt><dd>대화·시설 이용 / 차량 타기</dd></div>
+  <div><dt>지도</dt><dd>한 손가락으로 이동 · 두 손가락으로 확대 · 목적지 길게 누르기</dd></div>
+  <div><dt>가방 / 스킬</dt><dd>항목을 길게 눌러 장착</dd></div>
+  <div><dt>/탈출</dt><dd>끼었을 때 채팅에 입력</dd></div>
  </dl></div>
 </section>
 <script type="module" src="/src/main.ts"></script></body></html>
