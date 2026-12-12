@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {box,cylinder,oval} from '../core/shapes'
+import {queueInterior} from './cull'
 import {sign} from '../core/textures'
 import {halls,hallWall,hallHeight,hallDoorHalf,hallCounter,hallKeeper,villageHomes,type Hall} from '../../server/shared/realty.mjs'
 import {Player} from '../character/Player'
@@ -23,6 +24,7 @@ export class Halls{
  private build(s:T.Group,scene:T.Scene,hall:Hall){
   const g=new T.Group();g.position.set(hall.x,0,hall.z);g.rotation.y=hall.yaw;s.add(g)
   const see=new T.Group();see.position.set(hall.x,0,hall.z);see.rotation.y=hall.yaw;scene.add(see)
+  queueInterior([g,see],hall.x,hall.z)
   const {w,d}=hall,t=hallWall,h=hallHeight,wall=hex(hall.wall),trim=hex(hall.trim),roof=hex(hall.roof)
   // (No two faces share a plane: the floor stands a little proud of the paving, the trim bands
   // rise just past the wall tops, the corner posts stop short of the side walls' faces.)

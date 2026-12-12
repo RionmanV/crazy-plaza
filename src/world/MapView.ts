@@ -82,7 +82,15 @@ export class MapView {
   this.full.style.touchAction='none'
   // 자율 주행 to a spot (or, on its flag, stop): right click, or on a touch screen a long press
   // (0.55 s without moving). A phone may also send its own long-press menu event: only one counts.
-  let droveAt=0,hold:{id:number;x:number;y:number;timer:number}|null=null
+  const togglePin=(at:{clientX:number;clientY:number})=>{
+   if(!this.pingable)return false
+   const [wx,wz]=worldAt(at as MouseEvent)
+   const near=this.ping&&Math.hypot(this.ping.x-wx,this.ping.z-wz)*scale()/ratio()<14
+   this.ping=near?null:{x:Math.max(-halfSize,Math.min(halfSize,wx)),z:Math.max(-halfSize,Math.min(halfSize,wz))}
+   this.updated=0
+   return true
+  }
+  let droveAt=0,mobileContextUntil=0,hold:{id:number;x:number;y:number;timer:number}|null=null
   const driveAt=(at:{clientX:number;clientY:number})=>{
    if(!this.drivable||!this.onDrive||performance.now()-droveAt<800)return false
    droveAt=performance.now()
@@ -95,13 +103,14 @@ export class MapView {
   this.full.addEventListener('pointerdown',e=>{
    if(e.button!==0)return
    if(e.pointerType==='touch'){
+    mobileContextUntil=performance.now()+1200
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
     // A second finger: a pinch, not a drag (and no ping when it lifts).
     if(fingers.size>=2){letGo();drag=null;pinch=spread();this.full.setPointerCapture(e.pointerId);return}
     const id=e.pointerId,at={clientX:e.clientX,clientY:e.clientY}
     letGo()
     // Held still: drive there; the finger lifting after it is then no ping.
-    hold={id,x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>{if(hold?.id===id&&driveAt(at)){hold=null;drag=null;navigator.vibrate?.(30)}},550)}
+    hold={id,x:e.clientX,y:e.clientY,timer:window.setTimeout(()=>{if(hold?.id===id&&(this.drivable?driveAt(at):togglePin(at))){hold=null;drag=null;navigator.vibrate?.(30)}},550)}
    }
    drag={x:e.clientX,y:e.clientY,moved:0};this.full.setPointerCapture(e.pointerId);this.full.style.cursor='grabbing'
   })
@@ -128,17 +137,13 @@ export class MapView {
    if(lift(e)){drag=null;return}
    const click=drag&&drag.moved<6
    stop()
-   if(!click||!this.pingable)return
-   const [wx,wz]=worldAt(e)
-   const near=this.ping&&Math.hypot(this.ping.x-wx,this.ping.z-wz)*scale()/ratio()<14
-   this.ping=near?null:{x:Math.max(-halfSize,Math.min(halfSize,wx)),z:Math.max(-halfSize,Math.min(halfSize,wz))}
-   this.updated=0
+   if(click)togglePin(e)
   })
   this.full.addEventListener('pointercancel',e=>{letGo();lift(e);stop()})
   this.full.addEventListener('contextmenu',e=>{
    e.preventDefault()
    // A touch long press is handled by the timer above (this event may come too, or not at all).
-   if(fingers.size||hold)return
+   if(fingers.size||hold||performance.now()<mobileContextUntil)return
    driveAt(e)
   })
   this.full.style.setProperty('-webkit-touch-callout','none');this.full.style.userSelect='none'

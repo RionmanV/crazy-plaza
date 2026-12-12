@@ -72,9 +72,9 @@ export const mansionFurniture=[
 ]
 export const mansionSeats=furnitureSeats(mansionFurniture)
 // Positions for each estate, translated from the original architectural plan.
-export const estates=[{...mansion,id:'mansion'},...storedMapLayout.additions.filter(a=>a.kind==='mansion').map(a=>({...a,id:'mansion'+a.number}))].map((p,index)=>{
+export const estates=[...(storedMapLayout.removed?.includes('homes:mansion')?[]:[{...mansion,id:'mansion'}]),...storedMapLayout.additions.filter(a=>a.kind==='mansion').map(a=>({...a,id:'mansion'+a.number}))].map((p,index)=>{
  const dx=p.x-mansion.x,dz=p.z-mansion.z
- const offset=q=>index?{...q,x:q.x+dx,z:q.z+dz}:q
+ const offset=q=>p.id!=='mansion'?{...q,x:q.x+dx,z:q.z+dz}:q
  return {id:p.id,x:p.x,z:p.z,index,dx,dz,offset,lift:offset(mansionLift),desk:offset(mansionDesk),bays:mansionBays.map(offset)}
 })
 export const estateAt=(x,z,grow=0)=>estates.find(e=>Math.abs(x-e.x)<mansion.w+grow&&Math.abs(z-e.z)<mansion.d+grow)

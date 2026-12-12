@@ -137,8 +137,17 @@ export class Input {
   ui.querySelectorAll('button').forEach(b=>b.onpointerdown=e=>{e.preventDefault();if(!this.active)return;if(b.dataset.key==='run')this.setRun(!this.runOn);if(b.dataset.key==='use'||b.dataset.key==='board')handlers.use(b.dataset.key==='board');if(b.dataset.key==='emote')handlers.emote('tap');if(b.dataset.key==='jump'){this.jumps=true;this.climbPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='dodge'){this.dodges=true;this.descendPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='tool'){this.toolUses=true;this.toolPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='attack'){this.attacks=true;this.attackPointer=e.pointerId;b.setPointerCapture(e.pointerId)}})
   const stick=ui.querySelector<HTMLElement>('#joystick')!
   let finger=-1
-  const release=()=>{finger=-1;for(const k of ['KeyW','KeyA','KeyS','KeyD'])this.keys.delete(k);stick.querySelector<HTMLElement>('i')!.style.transform=''}
-  const steer=(e:PointerEvent)=>{const r=stick.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;for(const [k,on] of [['KeyA',x<-12],['KeyD',x>12],['KeyW',y<-12],['KeyS',y>12]] as const){if(on)this.keys.add(k);else this.keys.delete(k)}this.hasPointer=false;stick.querySelector<HTMLElement>('i')!.style.transform='translate('+Math.max(-35,Math.min(35,x))+'px,'+Math.max(-35,Math.min(35,y))+'px)'}
+  const release=()=>{finger=-1;this.stickX=this.stickY=0;stick.querySelector<HTMLElement>('i')!.style.transform=''}
+  const steer=(e:PointerEvent)=>{
+   const rect=stick.getBoundingClientRect()
+   const x=e.clientX-rect.left-rect.width/2,y=e.clientY-rect.top-rect.height/2
+   const distance=Math.hypot(x,y),radius=35
+   const strength=Math.max(0,Math.min(1,(distance-5)/(radius-5)))
+   this.stickX=distance?x/distance*strength:0
+   this.stickY=distance?y/distance*strength:0
+   this.hasPointer=false
+   stick.querySelector<HTMLElement>('i')!.style.transform='translate('+this.stickX*radius+'px,'+this.stickY*radius+'px)'
+  }
   stick.onpointerdown=e=>{if(finger!==-1)return;finger=e.pointerId;stick.setPointerCapture(finger);steer(e)}
   stick.onpointermove=e=>{if(e.pointerId===finger)steer(e)}
   stick.onpointerup=release;stick.onpointercancel=release;stick.onlostpointercapture=release
@@ -173,8 +182,14 @@ export class Input {
   window.addEventListener('blur',()=>this.reset())
  }
  setActive(active:boolean){this.active=active;document.querySelector<HTMLElement>("#touch-controls")!.hidden=!active;this.reset()}
- reset(){this.setRun(false);this.attackReleased=false;this.attackPointer=this.climbPointer=this.descendPointer=this.toolPointer=-1;this.toolMouse=false;this.toolUses=false;this.selected=-1;document.querySelectorAll(".aiming").forEach(e=>e.classList.remove("aiming"));this.keys.clear();this.hasPointer=false;this.attacks=this.dodges=this.jumps=false}
- axis(positive:string,negative:string){return Number(this.keys.has(positive))-Number(this.keys.has(negative))}
+ reset(){this.stickX=this.stickY=0;this.setRun(false);this.attackReleased=false;this.attackPointer=this.climbPointer=this.descendPointer=this.toolPointer=-1;this.toolMouse=false;this.toolUses=false;this.selected=-1;document.querySelectorAll(".aiming").forEach(e=>e.classList.remove("aiming"));this.keys.clear();this.hasPointer=false;this.attacks=this.dodges=this.jumps=false}
+ private stickX=0
+ private stickY=0
+ axis(positive:string,negative:string){
+  const keys=Number(this.keys.has(positive))-Number(this.keys.has(negative))
+  const stick={KeyD:this.stickX,KeyA:-this.stickX,KeyS:this.stickY,KeyW:-this.stickY}
+  return keys||(stick[positive as keyof typeof stick]??0)
+ }
  get run(){return this.runOn||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')}
  private setRun(on:boolean){this.runOn=on;this.runButton?.classList.toggle('on',on);this.runButton?.setAttribute('aria-pressed',String(on))}
  actions(){

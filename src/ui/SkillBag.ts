@@ -1,3 +1,4 @@
+import {onSecondaryAction} from '../core/TouchHold'
 import {skills,skillSlots,type SkillName} from '../../server/shared/skills.mjs'
 import {skillIcons} from '../skills/catalog'
 import type {Arsenal} from '../weapons/arsenal'
@@ -57,7 +58,8 @@ export class SkillBag {
     cell.onclick=()=>{this.selected=skill;this.render()}
     // Right-click / double-click: put it on the first free key.
     const quick=(e:Event)=>{e.preventDefault();this.selected=skill;this.quickEquip(skill)}
-    cell.addEventListener('contextmenu',quick);cell.addEventListener('dblclick',quick)
+    onSecondaryAction(cell,()=>{this.selected=skill;this.quickEquip(skill)})
+    cell.addEventListener('dblclick',quick)
    } else {cell.disabled=true;cell.setAttribute('aria-label','빈 칸')}
    this.grid.append(cell)
   }

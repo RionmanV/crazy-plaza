@@ -32,8 +32,8 @@ export const villaParkingX = [10.6, 13.8, 17]
 export const villaParkingZ = D - villaParkingSpace.d - .1
 
 const local = (v, x, z) => ({x: v.x + x, z: v.z + z})
-export const villaHomes = villaSpots.map((v, i) => ({
- id: 'villa' + (i + 1), number: i + 1, label: `솔바람 저택 ${i + 1}호`, kind: 'villa', x: v.x, z: v.z,
+export const villaHomes = villaSpots.map(v => ({
+ id: 'villa' + v.number, number: v.number, label: storedMapLayout.homeInfo?.['villa'+v.number]?.name??`솔바람 저택 ${v.number}번지`, kind: 'villa', x: v.x, z: v.z,
  parking: villaParkingX.map(px => ({...local(v, px, villaParkingZ), yaw: 0, ...villaParkingSpace}))
 }))
 export const insideVilla = (v, x, z, grow = 0) => Math.abs(x - v.x) < W + grow && Math.abs(z - v.z) < D + grow

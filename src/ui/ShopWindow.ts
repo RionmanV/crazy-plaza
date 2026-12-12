@@ -2,7 +2,7 @@ import {goods,shops,shopKinds} from '../../server/shared/shops.mjs'
 import {machines,machineNames,type GachaMachine,type GachaSide} from '../../server/shared/gacha.mjs'
 import {dealerItems,type DealerEntry} from '../../server/shared/dealer.mjs'
 import {shopTitles,shopKeepers,goodName,type ShopGood,type ShopId} from '../../server/shared/shopgoods.mjs'
-import {homeKinds,homeKindOf,homeShortName} from '../../server/shared/realty.mjs'
+import {halls,nearKeeper,listingRealty,realtyId,type Hall,homeKinds,homeKindOf,homeShortName} from '../../server/shared/realty.mjs'
 import {apparel} from '../../server/shared/apparel.mjs'
 import {ownedCars,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
 
@@ -128,8 +128,11 @@ export class ShopWindow{
   }
  }
  // 부동산: 노을 마을 1~10번지 (a house and its parking space) and the 대저택, one per account.
- showRealty(gold:string|null,trade:{id:number}|null,mine:string|null){
-  this.listed='realty';this.reset('부동산',gold,trade)
+ private realty='realty'
+ atRealty(x:number,z:number,y:number){return halls.some(h=>h.kind==='realty'&&realtyId(h)===this.realty&&nearKeeper(h,x,z,y))}
+ showRealty(gold:string|null,trade:{id:number}|null,mine:string|null,hall:Hall){
+  this.realty=realtyId(hall)
+  this.listed='realty';this.reset(hall.label,gold,trade)
   this.line.textContent='부동산 오리: 매물 장부를 펼쳐 볼게요…'
   void this.loadRealty(mine)
  }
@@ -151,7 +154,7 @@ export class ShopWindow{
    const {homes:all}=await response.json() as {homes:HomeRow[]}
    if(!this.open||this.revision!==revision)return
    // Sold homes are off the list (for everyone, the buyer too).
-   const homes=all.filter(h=>!h.ownerName)
+   const homes=all.filter(h=>!h.ownerName&&homeKindOf(h.home)&&listingRealty(h.home)===this.realty)
    this.line.textContent=mine?`부동산 오리: ${homeShortName(mine)} 주인님, 어서 오세요! 집은 한 사람당 한 채예요.`:
     '부동산 오리: 어서 오세요! 집을 누르면 지도에서 어디인지 보여 드려요.'
    this.list.replaceChildren(...homes.map(({home,price,forSale})=>{

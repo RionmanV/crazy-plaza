@@ -2455,7 +2455,7 @@ test('a marshmallow from the tub puts the weapon away, toasts only over a lit fi
  assert.ok(Math.abs(me.snack-3/roastTime)<.03,String(me.snack))
  advance(50)
  me=player(a.send({eat:true,weapon:'hammer'}),a.id)
- assert.equal(me.snack,null);assert.equal(me.eats,1);assert.ok(me.ate>.3)
+ assert.equal(me.snack,null);assert.equal(me.eats,1);assert.ok(me.ate>.2)
  advance(50)
  assert.equal(player(a.send({weapon:'hammer'}),a.id).weapon,'hammer')
 })
@@ -2475,7 +2475,7 @@ test('marshmallows turn golden while the player stays seated at either campfire'
   advance(350);room._place(a.token,seats[bench].x,seats[bench].z,seats[bench].y)
   assert.equal(player(a.send({interact:true}),a.id).sitting,bench)
   let me
-  for(let i=0;i<25;i++){advance(100);me=player(a.send({roast:true}),a.id)}
+  for(let i=0;i<50;i++){advance(100);me=player(a.send({roast:true}),a.id)}
   assert.equal(me.sitting,bench)
   assert.equal(roastStage(me.snack),'golden')
  }

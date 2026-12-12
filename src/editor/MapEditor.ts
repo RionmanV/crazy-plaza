@@ -14,7 +14,7 @@ import {baseShops,shopKinds} from '../../server/shared/shops.mjs'
 import {baseHalls,homeKinds,villagePlots,parkingOffset,parkingSpace} from '../../server/shared/realty.mjs'
 import {baseVillaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {mansionHome} from '../../server/shared/mansion.mjs'
-import {fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
+import {objectRemoved,fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
  riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
 
 type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind
@@ -62,7 +62,11 @@ const nameFor=(kind:Kind,style=0)=>kind==='grandma'?'코코아 할머니':kind==
  isScenery(kind)?sceneryNames[kind]:shopLabels.get(kind)??vehicleName(kind)
 // 을 or 를 after a name (a final Latin letter or digit is read as Koreans say it).
 const withObjectParticle=(name:string)=>{const c=name.charCodeAt(name.length-1);return name+(c>=0xac00&&c<=0xd7a3?(c-0xac00)%28?'을':'를':/[LMNR0136789]$/i.test(name)?'을':'를')}
-const fullName=(object:MapObject)=>(nameFor(object.kind,object.style)+(object.number?` ${object.number}호`:''))
+const saleId=(object:MapObject)=>object.kind==='home'?'village'+object.number:object.kind==='villa'?'villa'+object.number:
+ object.kind==='mansion'?(object.number?'mansion'+object.number:'mansion'):undefined
+const propertyId=(object:MapObject)=>object.kind==='realty'?object.id:saleId(object)
+const propertyName=(object:MapObject,from:Layout)=>object.kind==='realty'?from.realtyNames?.[object.id]:from.homeInfo?.[saleId(object)??'']?.name
+const fullName=(object:MapObject)=>propertyName(object,layout)??(nameFor(object.kind,object.style)+(object.number?` ${object.number}호`:''))
 // The game builds these facing one way only (their rooms, doors and furniture are laid out that way).
 const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A'}
 const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
@@ -189,16 +193,15 @@ try{
 
 const objectKey=(object:{source:Source;id:string})=>object.source+':'+object.id
 function objectsOf(from:Layout){
- let villas=baseVillaSpots.length
  const editOf=(base:MapObject):{x?:number;z?:number;yaw?:number;style?:number}=>base.source==='npcs'?fixedNpcAt(base.id as FixedNpcId,from):base.source==='houses'?from.houses[base.id]??{}:
   base.source==='shops'?from.shops[base.kind as ShopType]??{}:base.source==='homes'?from.homes[base.id as HomeId]??{}:
   base.source==='landmarks'?from.landmarks[base.id as LandmarkId]??{}:from.vehicles[base.id]??{}
- return [...baseObjects.map(base=>{
+ return [...baseObjects.filter(base=>!objectRemoved(from,base.source,base.id)).map(base=>{
   const edit=base.locked?{}:editOf(base)
   return {...base,x:edit.x??base.x,z:edit.z??base.z,yaw:edit.yaw??base.yaw,style:edit.style??base.style}
  }),...from.additions.map((object,i):MapObject=>({...object,yaw:'yaw'in object?object.yaw:0,
   style:'style'in object?object.style:object.kind==='house'?(baseHouses.length+from.additions.slice(0,i).filter(item=>item.kind==='house').length)%4:undefined,
-  number:object.kind==='villa'?++villas:'number'in object?object.number:undefined,source:'additions'}))]
+  number:'number'in object?object.number:undefined,source:'additions'}))]
 }
 // The game's own roads for a layout: plaza roads (their ends follow moved landmarks; a moved
 // building's paths follow it) and the ring road, each before the layout's own edit.
@@ -776,6 +779,14 @@ function showSelection(){
  if(placing==='loop'){get('selection-empty').hidden=false;get('selection-empty').textContent='둘레길: 호수를 클릭하면 호숫가를 한 바퀴 도는 길이 생겨요. 다른 곳은 가운데를 찍고 반지름만큼 떨어진 곳을 찍으세요.'}
  else get('selection-empty').textContent='지도에서 건물·명소·차량·도로·물길을 고르세요.'
  if(!object)return
+ const nameInput=get<HTMLInputElement>('property-name')
+ get('property-name-row').hidden=!propertyId(object)
+ get('listing-realty-row').hidden=!saleId(object)
+ nameInput.value=propertyName(object,layout)??''
+ nameInput.placeholder=object.kind==='home'?'노을 마을 '+object.number+'번지':nameFor(object.kind)
+ const seller=get<HTMLSelectElement>('listing-realty')
+ seller.replaceChildren(...objects.filter(o=>o.kind==='realty').map(o=>new Option(fullName(o),o.id)))
+ seller.value=layout.homeInfo?.[saleId(object)??'']?.realty??'realty'
  get('object-name').textContent=fullName(object)+(object.locked?' · 노을 마을 주택':'')
  xField.value=String(object.x);zField.value=String(object.z)
  yawField.value=String(Math.round(object.yaw/deg))
@@ -793,7 +804,7 @@ function showSelection(){
   !canTurn(object.kind)?`${fixedFacing[object.kind]}은 게임 안 방·문·가구가 한 방향으로만 지어져 있어 돌릴 수 없어요.`:''
  xField.disabled=zField.disabled=yawField.disabled=!!object.locked
  reset.disabled=!!object.locked
- reset.textContent=object.source==='additions'?'삭제':'원래 자리로'
+ reset.textContent=canDelete(object)?'삭제':'원래 자리로'
  duplicate.hidden=object.source!=='additions'
 }
 
@@ -834,8 +845,8 @@ function placementFor(tool:Exclude<Tool,RoadType|'loop'>,point:Point,id:string){
  const style=kind==='house'||kind==='home'?0:undefined
  return {id,...point,kind,style,yaw:0,source:'additions' as const}
 }
-function nextNumber(kind:'home'|'mansion'){
- let n=kind==='home'?11:2
+function nextNumber(kind:'home'|'mansion'|'villa'){
+ let n=kind==='home'?11:kind==='villa'?4:2
  while(layout.additions.some(a=>a.kind===kind&&a.number===n))n++
  return n
 }
@@ -852,7 +863,7 @@ function placeAt(position:Point,keep=false){
  if(tool==='apartmentA'&&layout.additions.filter(entry=>entry.kind==='apartmentA').length>=maxApartments){status.textContent=`아파트A는 ${maxApartments}동까지 놓을 수 있어요.`;return}
  const {id,x,z,kind,style}=placementFor(tool,position,crypto.randomUUID())
  if(kind==='mansion'&&nextNumber(kind)>maxMansions){status.textContent='대저택은 최대 4채까지 설치할 수 있어요.';return}
- layout.additions.push(kind==='home'||kind==='mansion'?{id,kind,x,z,number:nextNumber(kind),style}:kind==='house'?{id,kind,x,z,style}:kind==='villa'||kind==='apartmentA'?{id,kind,x,z}:{id,kind,x,z,yaw:0})
+ layout.additions.push(kind==='home'||kind==='mansion'?{id,kind,x,z,number:nextNumber(kind),style}:kind==='house'?{id,kind,x,z,style}:kind==='villa'?{id,kind,x,z,number:nextNumber(kind)}:kind==='apartmentA'?{id,kind,x,z}:{id,kind,x,z,yaw:0})
  rebuild();selection={type:'object',key:'additions:'+id}
  if(!keep)chooseTool(undefined)
  commit(withObjectParticle(nameFor(kind,style))+' 놓았어요. (Shift를 누른 채 클릭하면 계속 놓아요)')
@@ -866,22 +877,31 @@ function duplicateSelected(){
  if(layout.additions.length>=100){status.textContent='새 물체는 100개까지 놓을 수 있어요.';return}
  const [w]=dimensions(object.kind),id=crypto.randomUUID()
  const copy={...original,id,x:clampPosition(original.x+w*2+(original.kind==='home'?5:2))}
- if(copy.kind==='home'||copy.kind==='mansion'){
+ if(copy.kind==='home'||copy.kind==='mansion'||copy.kind==='villa'){
   copy.number=nextNumber(copy.kind)
   if(copy.kind==='mansion'&&copy.number>maxMansions){status.textContent='대저택은 최대 4채까지 설치할 수 있어요.';return}
  }
  layout.additions.push(copy)
  rebuild();selection={type:'object',key:'additions:'+id};commit(withObjectParticle(fullName(object))+' 복제했어요.')
 }
+const canDelete=(object:MapObject)=>['additions','houses','vehicles','shops','homes'].includes(object.source)
 function removeSelected(){
  const object=selectedObject(),road=selectedRoad(),base=selectedBase()
  if(object&&!object.locked){
   if(object.source==='additions')layout.additions=layout.additions.filter(entry=>entry.id!==object.id)
-  else if(object.source==='shops')delete layout.shops[object.kind as ShopType]
+  else if(canDelete(object))(layout.removed??=[]).push(objectKey(object))
+  if(object.kind==='realty'&&object.source==='additions'){
+   delete layout.realtyNames?.[object.id]
+   for(const info of Object.values(layout.homeInfo??{}))if(info.realty===object.id)delete info.realty
+  }
+  if(canDelete(object)){
+   rebuild();selection=undefined;commit(withObjectParticle(fullName(object))+' 지웠어요.');return
+  }
+  if(object.source==='shops')delete layout.shops[object.kind as ShopType]
   else if(object.source==='homes')delete layout.homes[object.id as HomeId]
   else if(object.source==='npcs'){delete layout.npcs?.[object.id as FixedNpcId];if(!Object.keys(layout.npcs??{}).length)delete layout.npcs}
   else if(object.source==='landmarks')delete layout.landmarks[object.id as LandmarkId]
-  else delete layout[object.source][object.id]
+  else if(object.source==='scenery')delete layout.scenery[object.id]
   rebuild();if(object.source==='additions')selection=undefined
   commit(object.source==='additions'?withObjectParticle(fullName(object))+' 지웠어요.':withObjectParticle(fullName(object))+' 원래 자리로 돌렸어요.')
  }else if(road){layout.roads=layout.roads.filter(entry=>entry!==road);selection=undefined;commit('도로를 지웠어요.')}
@@ -1321,6 +1341,26 @@ for(const input of [xField,zField,yawField])input.onchange=()=>{
  commit('배치 값을 바꿨어요.')
 }
 get('turn-buttons').onclick=event=>{const value=(event.target as HTMLElement).closest('button')?.dataset.turn;if(value)turn(Number(value))}
+get<HTMLInputElement>('property-name').onchange=e=>{
+ const object=selectedObject(),id=object&&propertyId(object)
+ if(!object||!id)return
+ const name=(e.target as HTMLInputElement).value.trim()
+ if(object.kind==='realty'){
+  if(name)(layout.realtyNames??={})[id]=name
+  else delete layout.realtyNames?.[id]
+ }else{
+  const info=((layout.homeInfo??={})[id]??={})
+  if(name)info.name=name
+  else delete info.name
+ }
+ commit('이름을 저장했어요.');refresh()
+}
+get<HTMLSelectElement>('listing-realty').onchange=e=>{
+ const object=selectedObject(),id=object&&saleId(object)
+ if(!id)return
+ const realty=(e.target as HTMLSelectElement).value
+ if(realty){((layout.homeInfo??={})[id]??={}).realty=realty;commit('판매 부동산을 저장했어요.')}
+}
 reset.onclick=removeSelected
 duplicate.onclick=duplicateSelected
 get('undo').onclick=undo

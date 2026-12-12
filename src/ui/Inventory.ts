@@ -1,3 +1,4 @@
+import {onSecondaryAction} from '../core/TouchHold'
 import {apparelIcons} from './ApparelIcons'
 import {apparel,apparelSlots,headSlots,apparelStats,normalizeApparel,type Apparel,type ApparelId} from '../../server/shared/apparel.mjs'
 import {tools,type ToolName} from '../../server/shared/equipment.mjs'
@@ -71,7 +72,7 @@ export class Inventory {
    const at=()=>this.page*slotCount+i
    slot.addEventListener('click',()=>this.select(at()))
    slot.addEventListener('dblclick',()=>{this.select(at());this.equipSelected()})
-   slot.addEventListener('contextmenu',e=>{e.preventDefault();this.select(at());this.equipSelected()})
+   onSecondaryAction(slot,()=>{this.select(at());this.equipSelected()})
    this.grid.append(slot);this.slots.push(slot)
   }
   this.pager.className='inventory-pager'

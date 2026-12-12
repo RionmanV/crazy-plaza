@@ -49,9 +49,9 @@ import {timeOfDay,timeWords,dayLength} from '../shared/daytime.mjs'
 import {goods,shops,counterNear,canUseGacha} from '../shared/shops.mjs'
 import {emptyGacha,gachaPurchase,machines,prizeName,publicMachines} from '../shared/gacha.mjs'
 import {defaultDealer,dealerItems,nearDealer,normalizeDealer} from '../shared/dealer.mjs'
-import {shielded} from '../shared/havens.mjs'
+import {havenAt,shielded} from '../shared/havens.mjs'
 import {homeAt,homeExit,lockedHomes,homeBarrier,homeOfDoor,homeSpots,spotOf,parkingBarrier} from '../shared/homes.mjs'
-import {nearHallKeeper,homeLabel,homeIds,parkingSpots,parkingReach} from '../shared/realty.mjs'
+import {halls,nearKeeper,realtyId,listingRealty,nearHallKeeper,homeLabel,homeIds,parkingSpots,parkingReach} from '../shared/realty.mjs'
 import {shopPurchase,homePurchase,goodName,shopTitles,normalizeShopGoods,shopIds} from '../shared/shopgoods.mjs'
 import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/nap.mjs'
 
@@ -108,16 +108,16 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const paint=[],coins=[],bladeHits=[]
  // 마시멜로 and cocoa cups dropped on the ground (E while holding one); gone after dropLife.
  const drops=[]
- const hooks=createHooks(players,open)
+ const hooks=createHooks(players,open,guarded)
  // 욘두 화살: hits land like any other weapon hit (the client shows and sounds them).
  const arrows=createArrows(players,(attacker,target,damage,time,weapon)=>{
   if(guarded(target,attacker))return
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
   if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
- })
+ },guarded)
  // 장난감 도구 (gadgets.mjs). A 분신 인형 is a still duck the server plays (npc 'decoy') wearing
  // its owner's look and name; every screen draws it as that duck.
- const toys=createGadgets({players,open,knocked,
+ const toys=createGadgets({players,open,knocked,guarded,protectedAt:havenAt,
   makeDecoy:(owner,{x,y,z,yaw})=>{
    const d=addNpc('decoy',owner.name,x,z,yaw)
    Object.assign(d,{y,appearance:owner.appearance,clothing:owner.clothing,weapon:owner.weapon,stars:{...owner.stars},maxHp:owner.maxHp,hp:owner.maxHp,defense:owner.defense})
@@ -797,12 +797,13 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(rolling&&!player.rolling)player.roller={yaw:player.yaw,speed:0}
    player.rolling=rolling
    player.flightUp=command.flightUp===true;player.flightDown=command.flightDown===true
-   if(!player.jetBall&&command.toolUse===true&&player.tool==='hook'&&player.car<0&&!rolling&&player.hookReady<=time)hooks.fire(player,time)
-   if(!player.jetBall&&command.toolUse===true&&player.tool==='arrow')arrows.aim(player,command.arrowTarget,time)
+   const toolAllowed=!havenAt(player.x,player.z)
+   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&player.tool==='hook'&&player.car<0&&!rolling&&player.hookReady<=time)hooks.fire(player,time)
+   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&player.tool==='arrow')arrows.aim(player,command.arrowTarget,time)
    // Right button held on empty ground: steer the arrow there (harmless, ignores the cooldown).
-   if(player.tool==='arrow'){if(!player.jetBall&&command.arrowSteer!==undefined)arrows.steer(player,command.arrowSteer,time);else arrows.release(player,time)}
-   if(!player.jetBall&&command.toolUse===true&&Object.hasOwn(gadgets,player.tool)&&!rolling)toys.use(player,player.tool,command,time)
-   toys.hold(player,command.toolHeld===true,time)
+   if(player.tool==='arrow'){if(toolAllowed&&!player.jetBall&&command.arrowSteer!==undefined)arrows.steer(player,command.arrowSteer,time);else arrows.release(player,time)}
+   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&Object.hasOwn(gadgets,player.tool)&&!rolling)toys.use(player,player.tool,command,time)
+   toys.hold(player,toolAllowed&&command.toolHeld===true,time)
    // In deep water Space kicks up towards the surface and Ctrl dives.
    if(swimming&&jump)player.vy=Math.max(player.vy,3.4)
    if(swimming&&command.dodge===true)player.vy=Math.min(player.vy,-3.6)
@@ -891,7 +892,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const {id,from,by,to,text,system,bubble,channel,uids,names,expires}=chat[i]
    if(Array.isArray(to)?!to.includes(player.id):to&&to!==player.id&&!bubble)continue
    const peer=channel==='friend'?uids.find(uid=>uid!==player.uid)??uids[0]:undefined
-   news.push({id,from,by,text,system,remaining:expires-time,...(typeof to==='string'&&to!==player.id?{bubbleOnly:true}:{}),
+   news.push({id,from,by,text,system,remaining:expires-time,...((bubble&&to!==player.id||typeof to==='string'&&to!==player.id)?{bubbleOnly:true}:{}),
     ...(channel?{channel}:{}),...(peer?{peer,peerName:names[peer]}:{})})
    player.chatSent=Math.max(player.chatSent,id)
   }
@@ -899,10 +900,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const wallTime=clock()
   const occupants=[...players.values()]
   const playerCount=occupants.filter(p=>!p.npc&&time-p.seen<=4500).length
-  const elevator=lifts.mansion.view(time),observatoryElevator=lifts.observatory.view(time)
+  const elevator=(lifts.mansion??lifts[estates[0]?.id]??lifts.observatory).view(time),observatoryElevator=lifts.observatory.view(time)
   const lift=player.ridingLift==='mansion'?elevator:player.ridingLift==='observatory'?observatoryElevator:player.ridingLift?lifts[player.ridingLift]?.view(time)??null:null
   const apartmentElevators=apartmentLifts.map((_,a)=>lifts[apartmentLiftSite(a)].view(time))
-  const estate={...(estates.length>1?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators}:{}),lift,liftSite:player.ridingLift}
+  const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators}:{}),lift,liftSite:player.ridingLift}
   const quests=[]
   if(player.quests?.size)for(const bot of occupants){
    if(bot.npc!=='custom'||!bot.def.quest||!player.quests.has(bot.npcId))continue
@@ -1544,7 +1545,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const trade=(ok,text)=>{player.trade={id:++tradeId,ok,text}}
   if(player.buyReady>time)return
   player.buyReady=time+700
-  if(!nearHallKeeper('realty',player.x,player.z,player.y))return trade(false,'부동산 오리 앞에서만 살 수 있어요.')
+  if(!halls.some(h=>h.kind==='realty'&&realtyId(h)===listingRealty(home)&&nearKeeper(h,player.x,player.z,player.y)))
+   return trade(false,'이 집을 판매하는 부동산에서 계약할 수 있어요.')
   const state=homeStates.get(home),label=homeLabel(home)
   if(!state||!state.forSale)return trade(false,'지금은 팔지 않는 집이에요.')
   if(!player.uid||!onBuyHome)return trade(false,'집을 사려면 계정으로 입장해야 해요.')

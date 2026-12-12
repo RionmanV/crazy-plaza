@@ -5,7 +5,7 @@ import {groundAt} from '../shared/world.mjs'
 const chest = .8
 const steerLinger = 3000   // after letting go it still flies on to the last point for up to this long
 
-export function createArrows(players, strike) {
+export function createArrows(players, strike, guarded=()=>false) {
  const arrows = new Map()   // owner player -> arrow
  // Never through the ground: skim along it instead.
  const floor = a => {
@@ -72,7 +72,7 @@ export function createArrows(players, strike) {
     arrow.ox = owner.x; arrow.oy = owner.y; arrow.oz = owner.z
    }
    const target = arrow.target
-   if (target && (!alive(target) || time > arrow.until || !alive(owner))) {arrow.target = null; arrow.homing = true}
+   if (target && (!alive(target) || guarded(target,owner) || time > arrow.until || !alive(owner))) {arrow.target = null; arrow.homing = true}
    const s = arrow.steer
    if (s) {
     const d = Math.hypot(s.x - arrow.x, s.y - arrow.y, s.z - arrow.z)
@@ -104,6 +104,7 @@ export function createArrows(players, strike) {
    floor(arrow)
    // A dodging duck lets it fly straight through (then it loops back round).
    if (target.dodgeEnd > time || segmentDistance(x, y, z, arrow.x, arrow.y, arrow.z, target.x, ty, target.z) > arrowHitRadius) continue
+   if(guarded(target,owner))continue
    strike(owner, target, arrowDamage, time, 'arrow')
    const speed = Math.hypot(arrow.vx, arrow.vz) || 1
    target.knockX = arrow.vx / speed * 9; target.knockZ = arrow.vz / speed * 9

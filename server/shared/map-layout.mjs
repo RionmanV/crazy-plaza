@@ -134,6 +134,16 @@ export function readLayout(input, limit) {
   if(!fixedNpcIds.includes(id)||!point(p))throw new Error('고정 NPC와 위치를 확인해 주세요.')
   npcs[id]={x:p.x,z:p.z}
  }
+ const removed=input.removed??[]
+ if(!Array.isArray(removed)||removed.length>512||removed.some(key=>typeof key!=='string'||!/^(houses|vehicles|shops|homes):[\w.,:-]{1,100}$/.test(key)))throw new Error('삭제한 물체 목록을 확인해 주세요.')
+ const validName=name=>typeof name==='string'&&name.trim().length>0&&name.trim().length<=32
+ const homeInfo=input.homeInfo??{},realtyNames=input.realtyNames??{}
+ const realties=new Set(['realty',...input.additions.filter(a=>a?.kind==='realty').map(a=>a.id)])
+ if(!record(homeInfo)||!record(realtyNames)||Object.keys(homeInfo).length>250)throw new Error('집과 부동산 설정을 확인해 주세요.')
+ for(const [id,info] of Object.entries(homeInfo)){
+  if(!/^(village|villa|mansion)[0-9]*$/.test(id)||!record(info)||info.name!==undefined&&!validName(info.name)||info.realty!==undefined&&!realties.has(info.realty))throw new Error('집 이름과 판매 부동산을 확인해 주세요.')
+ }
+ for(const [id,name] of Object.entries(realtyNames))if(!realties.has(id)||!validName(name))throw new Error('부동산 이름을 확인해 주세요.')
  const style = value => value===undefined || Number.isInteger(value)&&value>=0&&value<houseStyles.length
  const shopEdits=input.shops??{}
  const roadEdits=input.roads??[]
@@ -206,9 +216,17 @@ export function readLayout(input, limit) {
  if(routeLength>6000)throw new Error('추가 도로의 총 길이가 6km를 넘어요.')
  const houses=Object.fromEntries(Object.entries(input.houses).map(([key,{x,z,style}])=>[key,{x,z,style}]))
  const vehicles=Object.fromEntries(Object.entries(input.vehicles).map(([key,{x,z,yaw}])=>[key,{x,z,yaw}]))
+ const villaNumbers=new Set(activeAdditions.filter(a=>a.kind==='villa'&&a.number!==undefined).map(a=>a.number))
+ const explicitVillas=activeAdditions.filter(a=>a.kind==='villa'&&a.number!==undefined)
+ if(villaNumbers.size!==explicitVillas.length||[...villaNumbers].some(n=>!Number.isInteger(n)||n<4||n>maxVillas))throw new Error('중형주택 번호를 확인해 주세요.')
  const additions=activeAdditions.map(({id,kind,x,z,yaw,style,number})=>{
   const item={id,kind,x,z}
   if(kind==='home'||kind==='mansion')item.number=number
+  if(kind==='villa'){
+   let slot=number??4
+   if(number===undefined)while(villaNumbers.has(slot))slot++
+   villaNumbers.add(slot);item.number=slot
+  }
   if(kind==='house'||kind==='home')item.style=style
   else if(!['villa','apartmentA','mansion'].includes(kind))item.yaw=yaw
   return item
@@ -221,13 +239,14 @@ export function readLayout(input, limit) {
  const landmarks=Object.fromEntries(Object.entries(landmarkEdits).filter(([id])=>id!=='skatePark'&&id!=='crossroads').map(([id,{x,z}])=>[id,{x,z}]))
  const scenery=Object.fromEntries(Object.entries(sceneryEdits).map(([key,{x,z,yaw}])=>[key,{x,z,...(yaw===undefined?{}:{yaw})}]))
  const water=river?{...(river.width===undefined?{}:{width:river.width}),...(river.points===undefined?{}:{points:river.points.map(([x,z])=>[x,z])})}:undefined
- return {version:1,...(Object.keys(npcs).length?{npcs}:{}),houses,vehicles,additions,shops,roads,homes,baseRoads,landmarks,scenery,...(water&&Object.keys(water).length?{river:water}:{})}
+ return {version:1,...(removed.length?{removed:[...new Set(removed)]}:{}),...(Object.keys(homeInfo).length?{homeInfo:Object.fromEntries(Object.entries(homeInfo).map(([id,{name,realty}])=>[id,{...(name?{name:name.trim()}:{}),...(realty?{realty}:{})}]))}:{}),...(Object.keys(realtyNames).length?{realtyNames:Object.fromEntries(Object.entries(realtyNames).map(([id,name])=>[id,name.trim()]))}:{}),...(Object.keys(npcs).length?{npcs}:{}),houses,vehicles,additions,shops,roads,homes,baseRoads,landmarks,scenery,...(water&&Object.keys(water).length?{river:water}:{})}
 }
 
 export function sceneryAt(kind,x,z,layout=storedMapLayout){return layout.scenery[sceneryKey(kind,x,z)]}
 
+export const objectRemoved=(layout,source,id)=>layout.removed?.includes(source+':'+id)??false
 export function applyHouses(base, protectedKeys, layout) {
- const positioned=base.map(home=>{
+ const positioned=base.filter(home=>!objectRemoved(layout,"houses",houseKey(home))).map(home=>{
   const key=houseKey(home)
   const edit=protectedKeys.has(key)?undefined:layout.houses[key]
   return edit?[edit.x,edit.z]:home
@@ -236,7 +255,7 @@ export function applyHouses(base, protectedKeys, layout) {
 }
 
 export function applyVehicles(base, layout) {
- const positioned=base.map(vehicle=>{
+ const positioned=base.filter(vehicle=>!editableVehicle(vehicle)||!objectRemoved(layout,"vehicles",vehicleKey(vehicle))).map(vehicle=>{
   const edit=editableVehicle(vehicle)?layout.vehicles[vehicleKey(vehicle)]:undefined
   return edit?{...vehicle,x:edit.x,z:edit.z,yaw:edit.yaw}:vehicle
  })
@@ -245,18 +264,20 @@ export function applyVehicles(base, layout) {
 
 export function applyShops(base, layout, rotatable=false){
  const place=(shop,edit)=>({...shop,x:edit.x,z:edit.z,...(rotatable&&edit.yaw!==undefined?{yaw:edit.yaw}:{})})
- return base.map(shop=>layout.shops[shop.kind]?place(shop,layout.shops[shop.kind]):shop).concat(
+ const named=(shop,id)=>shop.kind==='realty'?{...shop,id,label:layout.realtyNames?.[id]??shop.label}:shop
+ return base.filter(shop=>!objectRemoved(layout,'shops',shop.kind)).map(shop=>named(layout.shops[shop.kind]?place(shop,layout.shops[shop.kind]):shop,shop.kind)).concat(
   layout.additions.flatMap(object=>{
    const template=base.find(shop=>shop.kind===object.kind)
-   return template?[place(template,object)]:[]
+   return template?[named(place(template,object),object.id)]:[]
   }))
 }
 
 // The villa spots: the three on 솔바람 길 (each maybe moved), then the ones added in the editor.
 export function applyVillas(base, layout) {
- return base.map((spot,i)=>layout.homes['villa'+(i+1)]??spot)
-  .concat(layout.additions.filter(object=>object.kind==='villa').map(({x,z})=>({x,z})))
-  .slice(0,maxVillas).map(({x,z})=>({x,z}))
+ return base.flatMap((spot,i)=>{
+  const number=i+1,id='villa'+number
+  return objectRemoved(layout,'homes',id)?[]:[{...(layout.homes[id]??spot),number}]
+ }).concat(layout.additions.filter(object=>object.kind==='villa').map(({x,z,number})=>({x,z,number})))
 }
 // Tests run on the game's own map, whatever the editor has saved (server/tests/default-map.mjs).
 const useDefault = globalThis.process?.env?.CRAZY_PLAZA_DEFAULT_MAP === '1'

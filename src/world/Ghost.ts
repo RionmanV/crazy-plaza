@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {queueInterior} from './cull'
 
 // A building between the camera and the duck (when the duck is outside it) turns into a ghost:
 // its outside shell (walls, roof, windows) drawn at 20% and everything inside it not drawn, so you
@@ -21,7 +22,33 @@ function hiddenOf(m:T.Material){
  if(!g){g=m.clone();g.visible=false;hidden.set(m,g)}
  return g
 }
-export function addGhost(objects:T.Object3D[],box:GhostBox){entries.push({objects,box,on:false})}
+export function addGhost(objects:T.Object3D[],box:GhostBox){
+ entries.push({objects,box,on:false})
+ queueInterior(objects,box.x,box.z)
+}
+
+const cutawayMeshes=new WeakMap<T.Object3D,T.Mesh[]>()
+const cutawayMaterials=new WeakMap<T.Mesh,T.Material>()
+const cutawayState=new WeakMap<T.Object3D,boolean>()
+export function fadeInteriorWalls(group:T.Object3D,faint:boolean){
+ if((cutawayState.get(group)??false)===faint)return
+ cutawayState.set(group,faint)
+ let meshes=cutawayMeshes.get(group)
+ if(!meshes){
+  meshes=[]
+  group.traverse(object=>{if(object instanceof T.Mesh&&object.material instanceof T.Material&&!object.userData.ghostTwin)meshes!.push(object)})
+  cutawayMeshes.set(group,meshes)
+ }
+ for(const mesh of meshes){
+  const current=(mesh.userData.ghostFrom??mesh.material) as T.Material
+  const original=cutawayMaterials.get(mesh)??current
+  if(faint)cutawayMaterials.set(mesh,original)
+  else cutawayMaterials.delete(mesh)
+  const material=faint?ghostOf(original):original
+  if(mesh.userData.ghostFrom)mesh.userData.ghostFrom=material
+  else mesh.material=material
+ }
+}
 
 const tmp=new T.Box3(),corner=new T.Vector3()
 function classify(e:Entry){
@@ -47,7 +74,7 @@ function classify(e:Entry){
 function apply(e:Entry,on:boolean){
  if(!e.shell)classify(e)
  const swap=(m:T.Mesh,make:(m:T.Material)=>T.Material)=>{
-  if(on){m.userData.ghostFrom=m.material;m.material=Array.isArray(m.material)?m.material.map(make):make(m.material as T.Material)}
+  if(on){m.userData.ghostFrom=m.material;m.material=Array.isArray(m.material)?m.material.map(make):make(cutawayMaterials.get(m)??m.material as T.Material)}
   else if(m.userData.ghostFrom){m.material=m.userData.ghostFrom;delete m.userData.ghostFrom}
  }
  for(const m of e.shell!)swap(m,ghostOf)

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {box,cylinder,oval,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
 import {merge} from './merge'
-import {addGhost} from './Ghost'
+import {addGhost,fadeInteriorWalls} from './Ghost'
 import type {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {furnish,buildFixture} from './Mansion'
 import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
@@ -294,7 +294,7 @@ export class Apartments{
    // In a flat the hall beyond its door shows too, dimmed (like a room you are not in).
    const seen=(k:number,a:number)=>inside&&(cut?k===floor&&(a===area||a===1)||a===1&&area===1&&k<floor:k===floor)
    block.frame.forEach((g,k)=>g.visible=!inside||!cut||k<=floor)
-   block.near.forEach((g,k)=>g.visible=!inside||!cut||k<floor)
+   block.near.forEach((g,k)=>{g.visible=!inside||!cut||k<=floor;fadeInteriorWalls(g,inside&&cut&&k===floor)})
    block.rooms.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
    block.live.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
    block.caps.forEach((row,k)=>row.forEach((g,a)=>g.visible=inside&&cut&&k===floor&&a!==area&&a!==1))

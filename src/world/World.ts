@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {storedMapLayout} from '../../server/shared/map-layout.mjs'
 import {hash,meadowPatches} from './Meadow'
+import {estates} from '../../server/shared/mansion.mjs'
 import {Mansion} from './Mansion'
 import {box,oval,cylinder,mesh,blob,xray} from '../core/shapes'
 import {merge} from './merge'
@@ -47,7 +48,7 @@ const cone=new T.ConeGeometry(1,1,7),yAxis=new T.Vector3(0,1,0)
 const rock=new T.IcosahedronGeometry(1,0)
 
 export class World {
- mansion!:Mansion
+ mansion?:Mansion
  observatory!:Observatory
  private fountainWater=new T.Group()
  private fountain!:Fountain
@@ -121,7 +122,7 @@ export class World {
   await step(.52,'빌딩을 올리는 중…')
   this.buildings=new Buildings(scene)
   await step(.66,'저택과 가게를 꾸미는 중…')
-  this.mansion=new Mansion(scene)
+  this.mansion=estates.length?new Mansion(scene):undefined
   this.observatory=new Observatory(scene)
   this.shops=new Shops(scene)
   new BoardCafe(s)
@@ -506,7 +507,7 @@ export class World {
   const inside=y<house.wallTop-.5?houseAt(x,z):-1
   houses.forEach(([hx,hz],i)=>{
    const behind=x>hx-house.w-2.5&&x<hx+house.w+.5&&z>hz-house.d-4.5&&z<hz-house.d+.4
-   this.fades[i].target=!showCutaway?1:i===inside?0:behind?ghostOpacity:1
+   this.fades[i].target=!showCutaway?1:i===inside?ghostOpacity:behind?ghostOpacity:1
   })
  }
  // Where the picture is seen from and how far it reaches (main.ts: the top view around where it

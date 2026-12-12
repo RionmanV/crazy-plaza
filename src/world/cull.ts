@@ -64,6 +64,32 @@ warmCamera.up.set(0,0,-1)
 let renderTime=6,warmDone=false
 // Above the tallest tower, so a cell's whole column is in the warming view.
 const warmTop=600
+type Interior={objects:T.Object3D[];x:number;z:number;index:number;meshes?:T.Mesh[]}
+const interiors:Interior[]=[]
+export function queueInterior(objects:T.Object3D[],x:number,z:number){interiors.push({objects,x,z,index:0})}
+
+const interiorScene=new T.Scene()
+const interiorCamera=new T.OrthographicCamera(-1,1,1,-1,.1,100)
+function warmInterior(renderer:T.WebGLRenderer,job:Interior){
+ if(!job.meshes){
+  job.meshes=[]
+  for(const root of job.objects){
+   root.updateWorldMatrix(true,true)
+   root.traverse(object=>{if(object instanceof T.Mesh&&!object.userData.ghostTwin)job.meshes!.push(object)})
+  }
+ }
+ // Upload a limited number of meshes per frame. Furnishings behind walls or in hidden rooms
+ // share their actual geometry and textures with these temporary meshes.
+ for(const source of job.meshes.slice(job.index,job.index+24)){
+  if(source instanceof T.InstancedMesh)continue
+  const mesh=new T.Mesh(source.geometry,source.material)
+  mesh.matrix.copy(source.matrixWorld);mesh.matrixAutoUpdate=false;mesh.frustumCulled=false
+  interiorScene.add(mesh)
+ }
+ interiorCamera.position.set(job.x,55,job.z+2);interiorCamera.lookAt(job.x,0,job.z)
+ try{renderer.render(interiorScene,interiorCamera)}finally{interiorScene.clear()}
+ job.index+=24
+}
 export function onWarm(callback:()=>void){if(warmDone)callback();else warmWaiters.push(callback)}
 // While the loading screen is up nobody is playing yet: each frame may spend `ms` warming, late or not.
 let rush=0
@@ -81,7 +107,7 @@ export function warmedNear(point:T.Vector3,radius:number){
 // frameStart: when this frame's work began; gap: time since the frame before; interval: the time
 // a frame may take (from the frame limit). Nothing happens when the frames are already late.
 export function warmCells(renderer:T.WebGLRenderer,scene:T.Scene,near:T.Vector3,frameStart:number,gap:number,interval:number){
- if(warmDone||document.hidden||!rush&&gap>interval*1.25)return
+ if((warmDone&&!interiors.length)||document.hidden||!rush&&gap>interval*1.25)return
  const budget=rush||Math.min(4,interval-(performance.now()-frameStart)-renderTime-2)
  if(budget<=0)return
  const start=performance.now()
@@ -91,6 +117,16 @@ export function warmCells(renderer:T.WebGLRenderer,scene:T.Scene,near:T.Vector3,
  try{
   renderer.shadowMap.needsUpdate=false
   renderer.setScissorTest(true);renderer.setScissor(0,0,1,1);renderer.setViewport(0,0,1,1)
+  let interior:Interior|undefined,distance=65
+  if(!rush)for(const job of interiors){
+   const gap=Math.hypot(job.x-near.x,job.z-near.z)
+   if(gap<distance){distance=gap;interior=job}
+  }
+  if(interior){
+   warmInterior(renderer,interior)
+   if(interior.index>=interior.meshes!.length)interiors.splice(interiors.indexOf(interior),1)
+  }
+  if(warmDone||performance.now()-start>=budget)return
   do{
    let best:Cell|null=null,bestDistance=Infinity
    for(const cell of cells){

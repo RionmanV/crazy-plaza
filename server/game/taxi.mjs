@@ -26,7 +26,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
  })
  const byId=id=>{for(const p of players.values())if(p.id===id)return p;return null}
  // Said out loud (a speech bubble everyone near sees), to whoever it is meant for.
- const talk=(taxi,text,_to=null)=>say(text,{from:taxi.driver.name,by:taxi.driver.id,bubble:true})
+ const talk=(taxi,text,to=null)=>say(text,{from:taxi.driver.name,by:taxi.driver.id,to:to?.id??taxi.passenger??taxi.caller??null,bubble:true})
  function view(t){t.car.taxi={mode:t.mode,fare:t.fare,passenger:t.passenger,caller:t.caller,goal:t.goal}}
  function set(t,mode,time){t.mode=mode;t.since=time;view(t)}
  // Round the loop from the nearest point, a lap's worth ahead.

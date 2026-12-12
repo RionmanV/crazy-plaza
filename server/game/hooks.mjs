@@ -2,7 +2,7 @@ import {hookRange,hookCooldown} from '../shared/equipment.mjs'
 import {moveAcross} from '../shared/world.mjs'
 import {flightClear} from '../shared/flight.mjs'
 
-export function createHooks(players,doors){
+export function createHooks(players,doors,guarded=()=>false){
  const hooks=[]
  let nextId=0
  const valid=(p,time)=>players.get(p.token)===p&&!p.respawnAt&&p.car<0&&!p.waveRide&&p.dodgeEnd<=time
@@ -22,7 +22,7 @@ export function createHooks(players,doors){
      if(!flightClear(x,z,hook.y,doors)){hook.phase='return';break}
      hook.x=x;hook.z=z;hook.distance+=step
      for(const target of players.values()){
-      if(target===source||!valid(target,time)||Math.abs(target.y+.72-hook.y)>1||Math.hypot(target.x-x,target.z-z)>1.15)continue
+      if(target===source||guarded(target,source)||!valid(target,time)||Math.abs(target.y+.72-hook.y)>1||Math.hypot(target.x-x,target.z-z)>1.15)continue
       hook.victim=target;hook.phase='pull'
       if(target.sitting>=0){target.sitting=-1;target.warped++}
       break
@@ -33,7 +33,7 @@ export function createHooks(players,doors){
     continue
    }
    const victim=hook.victim
-   if(hook.phase==='pull'&&valid(victim,time)&&Math.abs(victim.y-source.y)<1.8){
+   if(hook.phase==='pull'&&valid(victim,time)&&!guarded(victim,source)&&Math.abs(victim.y-source.y)<1.8){
     const dx=source.x-victim.x,dz=source.z-victim.z,distance=Math.hypot(dx,dz)
     const step=Math.min(30*dt,Math.max(0,distance-1.35))
     if(step>.001){

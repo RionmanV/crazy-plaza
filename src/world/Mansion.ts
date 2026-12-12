@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {estates,mansion,mansionRamp,mansionParts,mansionDoors,mansionBaths,mansionLift,mansionLiftPanel,mansionFurniture,mansionBays,mansionFixtures,mansionDesk,mansionStairs,mansionBedroomWall,mansionBedroomOpenings,mansionBookcase,mansionBookcaseDoor,insideMansion,garageGround} from '../../server/shared/mansion.mjs'
-import {addGhost} from './Ghost'
+import {addGhost,fadeInteriorWalls} from './Ghost'
 import {box,cylinder,oval,textured,mesh} from '../core/shapes'
 import {sign} from '../core/textures'
 import {diningChair,modernBed,modernSofa} from './Furniture'
@@ -223,7 +223,6 @@ export class Mansion{
  private readonly cabinNearWalls:T.Mesh[]=[]
  private readonly slidingShelf=new T.Group()
  private readonly studyCutaway=new T.Group()
- private readonly ceilingDetails=[new T.Group(),new T.Group()]
  // The bathroom mirrors: real reflections, drawn only in the U (3D) view when you stand near one
  // (each one re-draws the scene, so they stay off otherwise).
  readonly mirrors:{glass:Reflector;x:number;y:number;z:number}[]=[]
@@ -231,7 +230,6 @@ export class Mansion{
  constructor(scene:T.Scene,private site=estates[0]){
   const root=this.root;root.position.set(site.x,0,site.z);root.add(...this.levels)
   this.fronts.forEach((group,index)=>this.levels[index].add(group))
-  this.ceilingDetails.forEach((group,index)=>this.levels[index+1].add(group))
   this.levels[2].add(this.studyCutaway,this.upperEastGlazing)
   scene.add(root);addMover(root,47)
   addGhost([root],{x:site.x,z:site.z,w:mansion.w,d:mansion.d,yaw:0,top:mansion.roof+1})
@@ -332,10 +330,6 @@ export class Mansion{
   box(entry,0xf2dcc0,-10.15,2.24,-3.16,2.48,.95,.05)
   for(const [x,y,w,h,color] of [[-10.73,2.15,.47,.36,0x7c8c76],[-10.16,2.38,.31,.38,0xc38269],[-9.69,2.17,.44,.41,0xd6a26e]]){
    oval(entry,color,x,y,-3.115,w,h,.032)
-  }
-  for(const [x,y,z] of [[-8,0,4.2],[7.4,0,3],[0,0,10],[-11,0,-7],[-8,4.2,-7],[7,4.2,-6],[9,4.2,4],[-13,4.2,6]]){
-   const room=this.ceilingDetails[y>0?1:0]
-   box(room,graphite,x,y+3.78,z,2.44,.1,.37);box(room,warm,x,y+3.71,z,2.21,.055,.19)
   }
   this.buildLibrary()
   for(const y of [0,mansion.upper])for(const x of [-12,11]){
@@ -453,9 +447,6 @@ export class Mansion{
    const plaque=new T.Mesh(new T.PlaneGeometry(1.06,.75),sign(String(i+1),'#566873','#fff1bc',160,110))
    plaque.rotation.x=-Math.PI/2;plaque.position.set(x,y+.043,z+Math.cos(bay.yaw)*2.75);garage.add(plaque)
   }
-  for(const x of [-14,-6,3,12])for(const z of [-4,5]){
-   box(garage,graphite,x,y+3.69,z,3.2,.13,.29);box(garage,warm,x,y+3.6,z,2.98,.062,.15)
-  }
   const deskX=mansionDesk.x-mansion.x
   box(garage,graphite,deskX-1,y+.61,0,1.52,1.22,.62)
   box(garage,chrome,deskX-1,y+1.3,0,1.56,.14,.66)
@@ -530,13 +521,11 @@ export class Mansion{
   this.slidingShelf.position.z=T.MathUtils.damp(this.slidingShelf.position.z,mansionBookcase.z+(shelfOpen?.37:-.18),14,dt)
   const inside=insideMansion(x,z)&&y<mansion.roof-.22,basement=inside&&garageGround(x,z)<0&&y<-.38
   const upstairs=inside&&y>=mansion.upper-.18
-  this.studyCutaway.visible=!showCutaway||!(upstairs&&z>mansion.z+mansionBookcase.z&&z<mansion.z+13&&x>mansion.x+5.01&&x<mansion.x+10.87)
-  this.ceilingDetails[0].visible=!showCutaway||!inside||upstairs
-  this.ceilingDetails[1].visible=!showCutaway||!upstairs
+  fadeInteriorWalls(this.studyCutaway,showCutaway&&upstairs&&z>mansion.z+mansionBookcase.z&&z<mansion.z+13&&x>mansion.x+5.01&&x<mansion.x+10.87)
   this.levels[1].visible=!showCutaway||!basement
   this.levels[2].visible=!showCutaway||!basement&&(!inside||upstairs)
   this.levels[3].visible=!showCutaway||!inside&&!basement
-  this.fronts[1].visible=this.fronts[2].visible=!showCutaway||!inside
+  for(const front of this.fronts.slice(1,3))fadeInteriorWalls(front,showCutaway&&inside)
   this.upperEastGlazing.visible=!showCutaway||!upstairs
   this.lamps.forEach((light,i)=>light.intensity=inside&&i===(basement?0:y>=mansion.upper-.18?2:1)?47:0)
   this.aquariumFish.forEach((fish,i)=>{

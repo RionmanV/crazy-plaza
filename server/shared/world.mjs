@@ -20,7 +20,7 @@ import {apartmentSolids,apartmentDoors} from './apartments.mjs'
 import {napCarpet} from './nap.mjs'
 import {parkCurrent,parkDepth,parkDeck,diveDeck,diveSteps,parkBridges,parkBridgeRails,parkBridgeSteps,onLadder,climbSpeed,parkSolids} from './waterpark.mjs'
 import {shops,shopSolids,shopAt,shopKinds} from './shops.mjs'
-import {applyHouses,houseKey,landmarkPosition,storedMapLayout,sceneryAt,sceneryKey} from './map-layout.mjs'
+import {applyHouses,objectRemoved,houseKey,landmarkPosition,storedMapLayout,sceneryAt,sceneryKey} from './map-layout.mjs'
 import {riverBankBounds} from './terrain.mjs'
 export {halfSize,roads}
 export const maxHealth=200
@@ -67,7 +67,7 @@ export const baseHouses = [[18,-12.5],[-48,-12],[-48.5,-49.5],[12,-52],[22,-54],
  ...villageBackHouses]
 export const protectedHouses = new Set()
 export const houses = applyHouses(baseHouses,protectedHouses,storedMapLayout)
-export const houseRoofStyles = baseHouses.map((home,i)=>storedMapLayout.houses[houseKey(home)]?.style??i%4)
+export const houseRoofStyles = baseHouses.flatMap((home,i)=>objectRemoved(storedMapLayout,'houses',houseKey(home))?[]:[storedMapLayout.houses[houseKey(home)]?.style??i%4])
 for(const object of storedMapLayout.additions)if(object.kind==='house'||object.kind==='home')houseRoofStyles.push(object.style??houseRoofStyles.length%4)
 // Original districts sit where two or more winding routes meet.
 export const pond = {...landmarkPosition('pond'),r:8.1}

@@ -21,7 +21,7 @@ import {propsNear,knockProp} from '../shared/props.mjs'
 
 const {rewind,decoy,magnet,banana,portal}=gadgets
 const colors=['blue','orange']
-export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
+export function createGadgets({players,open,knocked,makeDecoy,dropDecoy,guarded=()=>false,protectedAt=()=>false}){
  const bananas=[]
  const events=[]
  const decoys=new Map()   // owner -> decoy duck
@@ -46,7 +46,7 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
  function useRewind(p,time){
   const trail=p.rewindTrail
   const past=rewindPast(trail,time)
-  if(!past||!able(p))return false
+  if(!past||!able(p)||protectedAt(past.x,past.z))return false
   const path=trail.filter(e=>e.t>=past.t).filter((_,i,all)=>i%3===0||i===all.length-1).map(e=>[r3(e.x),r3(e.y),r3(e.z)])
   path.push([r3(p.x),r3(p.y),r3(p.z)])
   Object.assign(p,{x:past.x,y:past.y,z:past.z,vy:0,knockX:0,knockZ:0,fling:null,hp:Math.min(p.maxHp,Math.max(p.hp,past.hp))})
@@ -87,8 +87,9 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
  function blast(p,time){
   p.magnet=null
   rest(p,'magnet',time,magnet.cooldown)
+  if(protectedAt(p.x,p.z))return
   for(const t of players.values()){
-   if(t===p||!live(t)||t.car>=0||t.bus>=0||t.npc==='dummy')continue
+   if(guarded(t,p)||t===p||!live(t)||t.car>=0||t.bus>=0||t.npc==='dummy')continue
    const dx=t.x-p.x,dz=t.z-p.z,far=Math.hypot(dx,dz)
    if(far>magnet.blastRange||Math.abs(t.y-p.y)>2.5)continue
    if(t.npc==='decoy'){pop(t,time);continue}
@@ -105,9 +106,10 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
  function holdMagnet(p,held,time,dt){
   const m=p.magnet
   if(!m)return
+  if(protectedAt(p.x,p.z)){p.magnet=null;return}
   if(!able(p)||p.tool!=='magnet'||!held||time-m.start>=magnet.hold){blast(p,time);return}
   for(const t of players.values()){
-   if(t===p||!live(t)||t.car>=0||t.bus>=0||t.sitting>=0||t.npc==='dummy'||t.npc==='decoy')continue
+   if(guarded(t,p)||t===p||!live(t)||t.car>=0||t.bus>=0||t.sitting>=0||t.npc==='dummy'||t.npc==='decoy')continue
    const dx=p.x-t.x,dz=p.z-t.z,far=Math.hypot(dx,dz)
    if(far>magnet.range||far<1.2||Math.abs(t.y-p.y)>2.5)continue
    const pull=magnet.pull*(.55+.45*(1-far/magnet.range))
@@ -243,13 +245,13 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
     // Thrown or flung: keep the push until landing (or until it runs out).
     if(p.fling){
      const ground=groundAt(p.x,p.z,p.y+.05,open)
-     if(time>=p.fling.until||!live(p)||p.y<=ground+.02&&(p.vy??0)<=0&&time-p.fling.start>150)p.fling=null
+     if(protectedAt(p.x,p.z)||time>=p.fling.until||!live(p)||p.y<=ground+.02&&(p.vy??0)<=0&&time-p.fling.start>150)p.fling=null
      else{p.knockX=p.fling.x;p.knockZ=p.fling.z}
     }
     // Slipping on a banana: a slide that dies away over banana.spin.
     if(p.slip){
      const k=1-(time-p.slip.start)/banana.spin
-     if(k<=0||!live(p))p.slip=null
+     if(protectedAt(p.x,p.z)||k<=0||!live(p))p.slip=null
      else{p.knockX=p.slip.x*banana.slip*k;p.knockZ=p.slip.z*banana.slip*k}
     }
    }
@@ -265,6 +267,7 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
     if(time>=b.until){bananas.splice(i,1);continue}
     for(const t of players.values()){
      if(!live(t)||t.car>=0||t.bus>=0||t.sitting>=0||t.flying||t.slip||t.npc==='dummy'||t.npc==='decoy')continue
+     if(guarded(t,b.owner))continue
      if(t===b.owner&&time<b.safe)continue
      if(Math.abs(t.y-b.y)>.4||Math.hypot(t.x-b.x,t.z-b.z)>banana.radius)continue
      slip(t,b,time);bananas.splice(i,1);break
@@ -274,9 +277,10 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy}){
    for(const owner of players.values()){
     if(!owner.portals)continue
     const {blue,orange}=owner.portals
-    if(!blue||!orange)continue
+    if(!blue||!orange||protectedAt(blue.x,blue.z)||protectedAt(orange.x,orange.z))continue
     for(const p of players.values()){
      if(!live(p)||p.car>=0||p.bus>=0||p.sitting>=0||p.npc==='dummy'||p.npc==='decoy'||(p.portalGap??0)>time)continue
+     if(protectedAt(p.x,p.z))continue
      if(inside(p,blue))pass(p,blue,orange,time)
      else if(inside(p,orange))pass(p,orange,blue,time)
     }

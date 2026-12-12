@@ -219,10 +219,10 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
   return dx||dz?{...spec,points:spec.points.map(([x,z])=>[+(x+dx).toFixed(2),+(z+dz).toFixed(2)])}:spec
  })
  const fix=v=>+v.toFixed(2)
- applyVillas(baseVillaSpots,layout).forEach((v,i)=>{
+ applyVillas(baseVillaSpots,layout).forEach(v=>{
   const end=onVillaStreet(v)?villaStreet[2][1]-2.6:v.z+villaSize.d+4
-  specs.push({...road(2.4,'#dcc6a2',[[fix(v.x+villaDoorsLocal[0].x),fix(v.z+villaSize.d+.2)],[fix(v.x+villaDoorsLocal[0].x),fix(end)]]),key:`villa${i+1}-door`},
-   {...road(villaParkingX[2]-villaParkingX[0]+villaParkingSpace.w*2,'#cfc2a8',[[fix(v.x+villaParkingX[1]),fix(v.z+villaParkingZ+villaParkingSpace.d)],[fix(v.x+villaParkingX[1]),fix(end)]]),key:`villa${i+1}-parking`})
+  specs.push({...road(2.4,'#dcc6a2',[[fix(v.x+villaDoorsLocal[0].x),fix(v.z+villaSize.d+.2)],[fix(v.x+villaDoorsLocal[0].x),fix(end)]]),key:`villa${v.number}-door`},
+   {...road(villaParkingX[2]-villaParkingX[0]+villaParkingSpace.w*2,'#cfc2a8',[[fix(v.x+villaParkingX[1]),fix(v.z+villaParkingZ+villaParkingSpace.d)],[fix(v.x+villaParkingX[1]),fix(end)]]),key:`villa${v.number}-parking`})
  })
  const count=new Map()
  for(const h of applyShops(baseHalls,layout,true).filter(h=>h.kind!=='realty')){
@@ -239,9 +239,9 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
   if(join&&Math.hypot(join[0]-x,join[1]-z)>1)spec.points=[[fix(join[0]),fix(join[1])],...spec.points]
  }
  specs.push({...road(4.2,'#d6c2a8',observatoryRoadFor(layout)),key:'observatory-approach'},...cityRoadSpecs)
- const sites=[layout.homes?.mansion??mansionHome,...layout.additions.filter(a=>a.kind==='mansion')]
- for(const [i,home] of sites.entries()){
- const prefix=i?'estate-'+home.id:'mansion',paths=mansionPaths(home)
+ const sites=[...(layout.removed?.includes('homes:mansion')?[]:[{...mansionHome,...layout.homes?.mansion,id:'mansion'}]),...layout.additions.filter(a=>a.kind==='mansion')]
+ for(const home of sites){
+ const prefix=home.id!=='mansion'?'estate-'+home.id:'mansion',paths=mansionPaths(home)
  let approach=paths.road
  if(home.x!==mansionHome.x||home.z!==mansionHome.z){
   // Roads as edited (one taken away is not joined), the editor's own roads too.

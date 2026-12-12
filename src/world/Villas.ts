@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {addGhost} from './Ghost'
+import {addGhost,fadeInteriorWalls} from './Ghost'
 import {box,cylinder,oval} from '../core/shapes'
 import {sign} from '../core/textures'
 import {villaSpots,villaParts,villaSize,villaFurniture,villaFixtures,villaDoors,villaPole,villaHomes,villaAt,villaLevel,villaAttic,type VillaPart} from '../../server/shared/villas.mjs'
@@ -153,7 +153,7 @@ export class Villas{
    const inAttic=inside&&level===2&&x-villa.root.position.x>villaAttic.left&&x-villa.root.position.x<villaAttic.right&&z-villa.root.position.z<villaAttic.front
    villa.levels.forEach((l,k)=>{
     l.all.visible=!inside||k<=level||k===3&&level===2&&!inAttic
-    l.near.visible=!inside||k<level
+    fadeInteriorWalls(l.near,inside&&k===level)
    })
    for(const d of villa.doors)d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?-Math.PI/2:0,10,dt)
   })

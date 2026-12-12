@@ -1,9 +1,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {fixedNpcAt,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
+import {applyVehicles,applyShops,fixedNpcAt,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
 import {editableRoads,editRoadSpec,layPlazaRoads,plazaRoadsFor,nearestOnLines,defaultPlazaRing,riverHandles,watersFor} from '../shared/terrain.mjs'
 
 const empty={version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
+
+test('기본 차량은 삭제되고 집의 판매처와 부동산 간판 이름은 배치 파일에 유지된다',()=>{
+ const baseCar={kind:'car',x:10,z:20,yaw:0}
+ const layout=readLayout({...empty,removed:['vehicles:car:10,20'],additions:[{id:'north',kind:'realty',x:35,z:42,yaw:0}],
+  realtyNames:{north:'북쪽 부동산'},homeInfo:{village1:{name:'북쪽 1번지',realty:'north'}}},mapHalfSize)
+ assert.deepEqual(applyVehicles([baseCar],layout),[])
+ assert.deepEqual(readLayout(layout,mapHalfSize).homeInfo.village1,{name:'북쪽 1번지',realty:'north'})
+ assert.equal(applyShops([{kind:'realty',label:'부동산',x:2,z:2,yaw:0}],layout,true)[1].label,'북쪽 부동산')
+})
 
 test('실외 고정 NPC만 이동 가능하고 구세군은 따로 배치하기 전까지 자선냄비를 따라간다',()=>{
  const at=npcs=>readLayout({...empty,landmarks:{charity:{x:15,z:20}},npcs},mapHalfSize)

@@ -1113,7 +1113,7 @@ renderer.setAnimationLoop((now:number)=>{
  document.body.classList.toggle('q-aiming',!qMark.hidden)
  if(!qMark.hidden){qMark.style.left=((qMarkAt.x+1)*innerWidth/2)+'px';qMark.style.top=((1-qMarkAt.y)*innerHeight/2)+'px'}
  if(canMove||playing&&liftConnected&&estateLift&&!mansionControls.panelOpen&&!chat.isOpen&&!phone.typing){
-  motion.copy(right).multiplyScalar(input.axis('KeyD','KeyA')).addScaledVector(up,input.axis('KeyS','KeyW')).normalize()
+  motion.copy(right).multiplyScalar(input.axis('KeyD','KeyA')).addScaledVector(up,input.axis('KeyS','KeyW')).clampLength(0,1)
   if(!phone.open&&pointing()){
    const cabin=inBus?network.cars.find(c=>c.id===busId):undefined
    if(cabin?.kind==='camper')useYaw=camera.aimYaw(aimPointer(),cameraFocus.set(pos.x,pos.y+.38,pos.z))
@@ -1280,7 +1280,7 @@ renderer.setAnimationLoop((now:number)=>{
    }
    else if(target?.kind==='hall'){
     const hall=halls[target.id]
-    if(hall.kind==='realty')shop.showRealty(network.gold,network.trade,network.home?.mine?.id??null)
+    if(hall.kind==='realty')shop.showRealty(network.gold,network.trade,network.home?.mine?.id??null,hall)
     else shop.showListed(hall.kind,network.gold,network.trade,owned())
     interacting=false
    }
@@ -1311,7 +1311,7 @@ renderer.setAnimationLoop((now:number)=>{
  }
  {const talking=clerks.find(c=>c.id===centerDesk.who);if(talking&&Math.hypot(pos.x-talking.x,pos.z-talking.z)>clerkReach+2.5)centerDesk.close()}
  if(shop.open&&(shop.dealer?!nearDealer(pos):shop.listed==='mart'?shops[counterNear(pos.x,pos.z,pos.y)]?.kind!=='mart':
-  shop.listed==='parking'?parkingAt(pos.x,pos.z)<0:shop.listed?!nearHallKeeper(shop.listed,pos.x,pos.z,pos.y):
+  shop.listed==='parking'?parkingAt(pos.x,pos.z)<0:shop.listed==='realty'?!shop.atRealty(pos.x,pos.z,pos.y):shop.listed?!nearHallKeeper(shop.listed,pos.x,pos.z,pos.y):
   shop.machine>=0?!canUseGacha(pos,shop.machine):counterNear(pos.x,pos.z,pos.y)!==shop.shop))shop.close()
  {const bot=assistantMenu.open?network.players.find(p=>p.id===assistantMenu.who):undefined;if(assistantMenu.open&&(!bot||(bot.car??-1)>=0||Math.hypot(pos.x-bot.x,pos.z-bot.z)>5))assistantMenu.close();else assistantMenu.update(bot)}
  {const duck=duckMenu.open?network.players.find(p=>p.id===duckMenu.who):undefined;if(duckMenu.open&&(!duck||(duck.car??-1)>=0||Math.hypot(pos.x-duck.x,pos.z-duck.z)>6))duckMenu.close();else duckMenu.update(duck)}
@@ -1736,8 +1736,8 @@ renderer.setAnimationLoop((now:number)=>{
   const hours=((day%1)+1)%1*24,text=(dayNight.night>.5?'🌙 ':'☀️ ')+String(Math.floor(hours)).padStart(2,'0')+':'+String(Math.floor(hours%1*60)).padStart(2,'0')
   if(text!==shownClock){shownClock=text;clockLabel.textContent=text}
  }
- world.mansion.setViewer(pos.x,pos.y,pos.z,network.mansion,network.doors,now,dt,showCutaway)
- world.mansion.setMirrors(camera.aiming,pos.x,pos.y,pos.z,[...world.villas.mirrors,...world.apartments.mirrors])
+ world.mansion?.setViewer(pos.x,pos.y,pos.z,network.mansion,network.doors,now,dt,showCutaway)
+ world.mansion?.setMirrors(camera.aiming,pos.x,pos.y,pos.z,[...world.villas.mirrors,...world.apartments.mirrors])
  world.villas.update(pos.x,pos.y,pos.z,network.doors,network.mansion.villaWater,now,dt,showCutaway)
  world.observatory.update(pos.x,pos.y,pos.z,network.mansion.observatoryElevator,observatoryRider,now,dt,showCutaway)
  world.apartments.update(pos.x,pos.y,pos.z,network.doors,network.mansion.apartmentElevators,estateLift?apartmentOfSite(network.mansion.liftSite):-1,dt,showCutaway)

@@ -904,7 +904,7 @@ body.photo-mode #friend-chat{display:none}
 #shop-window .home-dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:0;border:2px solid #fff7e4;box-shadow:0 0 0 1px #0003}
 #shop-window .try-on{background:#f7d6e3;border-color:#9b4f6c}
 /* 전화: the call card at the top of the screen (a call ringing here, one going out, or a short note). */
-.phone-call{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 14px;border-radius:20px;background:#1f2b26f2;color:#fff4dc;border:2px solid #7fd39a;box-shadow:0 8px 24px #0006;font-size:14px;max-width:calc(100vw - 24px)}
+.phone-call{pointer-events:auto;position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:14px;padding:10px 12px 10px 14px;border-radius:20px;background:#1f2b26f2;color:#fff4dc;border:2px solid #7fd39a;box-shadow:0 8px 24px #0006;font-size:14px;max-width:calc(100vw - 24px)}
 .phone-call[hidden]{display:none}
 .phone-call-who{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .phone-call-who b{font-size:15px}

@@ -4,7 +4,7 @@
 // roast runs 0 (raw, white) → 1 (burnt black).
 import {campfires} from './plaza-interactions.mjs'
 import {marshmallowBoxes} from './world.mjs'
-export const roastTime = 8.5          // seconds of holding it over the fire until it is black
+export const roastTime = 11           // seconds until the darkest color
 export const roastReach = 4.6         // a long roasting stick: you can toast from the benches
 export const tubReach = 1.5
 // The tub you are standing at (or -1).
@@ -16,7 +16,7 @@ export function fireNear(x, z, fires, y=0) {
  if(y>=1.3)return -1
  return campfires.findIndex((c, id) => fires[id] && Math.hypot(c.x - x, c.z - z) < roastReach)
 }
-export const roastStage = roast => roast < .2 ? 'raw' : roast < .55 ? 'golden' : roast < .85 ? 'toasted' : 'burnt'
+export const roastStage = roast => roast < 4/roastTime ? 'raw' : roast < 7/roastTime ? 'golden' : roast < 9/roastTime ? 'toasted' : 'burnt'
 export const roastName = roast => ({raw: '말랑한 마시멜로', golden: '노릇한 마시멜로', toasted: '갈색 마시멜로', burnt: '까맣게 탄 마시멜로'})[roastStage(roast)]
 // Health it gives back: golden is the best; burnt only tastes of ash.
 export const snackHeal = roast => ({raw: 6, golden: 25, toasted: 14, burnt: 1})[roastStage(roast)]
