@@ -19,7 +19,8 @@ export const duckScale:number
 export const spawnPoints:number[][]
 export const trees:number[][]
 export const baseMapTrees:number[][]
-export const baseOutdoorProps:readonly {kind:'bench'|'lamp';x:number;z:number;yaw:number}[]
+export const outdoorAnchors:ReadonlyMap<string,import('./map-layout.mjs').LandmarkId>
+export const baseOutdoorProps:readonly {kind:'bench'|'lamp';x:number;z:number;yaw:number;style:'plaza'|'park'|'camp'}[]
 export const house:{w:number;d:number;doorX:number;doorHalf:number;wallTop:number}
 export const houses:number[][]
 export const houseRoofStyles:readonly number[]

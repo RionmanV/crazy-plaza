@@ -20,7 +20,7 @@ import {apartmentSolids,apartmentDoors} from './apartments.mjs'
 import {napCarpet} from './nap.mjs'
 import {parkCurrent,parkDepth,parkDeck,diveDeck,diveSteps,parkBridges,parkBridgeRails,parkBridgeSteps,onLadder,climbSpeed,parkSolids} from './waterpark.mjs'
 import {shops,shopSolids,shopAt,shopKinds} from './shops.mjs'
-import {applyHouses,houseKey,landmarkPosition,storedMapLayout,sceneryAt} from './map-layout.mjs'
+import {applyHouses,houseKey,landmarkPosition,storedMapLayout,sceneryAt,sceneryKey} from './map-layout.mjs'
 import {riverBankBounds} from './terrain.mjs'
 export {halfSize,roads}
 export const maxHealth=200
@@ -267,21 +267,27 @@ function freeSpot(x,z,clear){
  if(tents.some(([tx,tz])=>Math.abs(x-tx)<2.4+clear&&Math.abs(z-tz)<1.9+clear))return false
  return !roads.some(r=>distanceToLine(x,z,r.points)<r.width/2+.4+clear*.5)
 }
+// Keep the link to a landmark for live editor drags, without adding fields to game props.
+export const outdoorAnchors=new Map()
+const anchored=(id,seats,kind='bench')=>{
+ for(const [x,z] of seats)outdoorAnchors.set(sceneryKey(kind,x,z),id)
+ return seats
+}
 const plazaBenches=[
  // Fountain plaza: on the paving's edge between the three roads that leave it.
- ...ring(fountainSite,7.2,[deg(270),deg(240),deg(300)]),
- ...ring(fountainSite,9.6,[deg(50),deg(130)]),
- ...ring(pond,pond.r+2.2,[deg(200),deg(250),deg(130)]),
- ...ring(trampolinePark,trampolinePark.r-1.6,[deg(225),deg(315),deg(135),deg(45)]),
- ...ring(carousel,carousel.r-2,[deg(60),deg(120),deg(180),deg(240),deg(300)]),
- ...ring(crossroads,crossroads.r-1.4,[deg(135),deg(45)]),
- ...ring(flowerClock,flowerClock.r-1.6,[deg(45),deg(135),deg(225),deg(315)]),
+ ...anchored('fountain',ring(fountainSite,7.2,[deg(270),deg(240),deg(300)])),
+ ...anchored('fountain',ring(fountainSite,9.6,[deg(50),deg(130)])),
+ ...anchored('pond',ring(pond,pond.r+2.2,[deg(200),deg(250),deg(130)])),
+ ...anchored('trampolinePark',ring(trampolinePark,trampolinePark.r-1.6,[deg(225),deg(315),deg(135),deg(45)])),
+ ...anchored('carousel',ring(carousel,carousel.r-2,[deg(60),deg(120),deg(180),deg(240),deg(300)])),
+ ...anchored('crossroads',ring(crossroads,crossroads.r-1.4,[deg(135),deg(45)])),
+ ...anchored('flowerClock',ring(flowerClock,flowerClock.r-1.6,[deg(45),deg(135),deg(225),deg(315)])),
  // The stage's audience: rows facing the stage.
- ...[[-6,5],[0,5],[6,5],[-6,9.5],[0,9.5],[6,9.5],[-3,14],[3,14]].map(([x,z])=>[stage.x+x,stage.z+z,Math.PI]),
+ ...anchored('stage',[[-6,5],[0,5],[6,5],[-6,9.5],[0,9.5],[6,9.5],[-3,14],[3,14]].map(([x,z])=>[stage.x+x,stage.z+z,Math.PI])),
  // The water garden: along both long sides of the pool, facing it.
- ...[-12,0,12].flatMap(x=>[[waterGarden.x+x,waterGarden.z-8,0],[waterGarden.x+x,waterGarden.z+8,Math.PI]]),
+ ...anchored('waterGarden',[-12,0,12].flatMap(x=>[[waterGarden.x+x,waterGarden.z-8,0],[waterGarden.x+x,waterGarden.z+8,Math.PI]])),
  // Lake shores, looking out over the water.
- ...lakes.flatMap(l=>ring(l,l.r+3.4,[deg(150),deg(110),deg(70)]))
+ ...lakes.flatMap((l,i)=>anchored(i?'reedsLake':'starlightLake',ring(l,l.r+3.4,[deg(150),deg(110),deg(70)])))
 ]
 // Every ~50 units along a paved road, on alternating sides, facing it, where the ground is free.
 function roadBenches(){
@@ -310,6 +316,7 @@ export const campBenches=[camp,jungleCamp].flatMap(c=>[0,1,2,3].map(i=>{
  const a=i*Math.PI/2,x=+(c.x+Math.cos(a)*campBenchRing).toFixed(2),z=+(c.z+Math.sin(a)*campBenchRing).toFixed(2)
  return [x,z,Math.atan2(c.x-x,c.z-z)]
 }))
+anchored('camp',campBenches.slice(0,4))
 // 마시멜로 통: one beside each campfire, between two benches.
 export const marshmallowBoxes=[camp,jungleCamp].map(c=>({x:+(c.x+2.3).toFixed(2),z:+(c.z+2.3).toFixed(2)}))
 export const lamps=[]
@@ -331,6 +338,7 @@ export const lamps=[]
  // Lamps around the round plazas, on the paving's edge.
  for(const place of [trampolinePark,carousel,flowerClock])for(const [x,z] of ring(place,place.r-.6,[deg(0),deg(90),deg(180),deg(270)])){
   if(roads.some(r=>distanceToLine(x,z,r.points)<r.width/2+.6)||benches.some(([bx,bz])=>Math.hypot(x-bx,z-bz)<2))continue
+  outdoorAnchors.set(sceneryKey('lamp',x,z),place===trampolinePark?'trampolinePark':place===carousel?'carousel':'flowerClock')
   lamps.push([x,z,facing(x,z,place.x,place.z)])
  }
 }

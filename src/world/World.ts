@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {hash,meadowPatches} from './Meadow'
 import {Mansion} from './Mansion'
 import {box,oval,cylinder,mesh,blob,xray} from '../core/shapes'
 import {merge} from './merge'
@@ -36,15 +37,13 @@ import {stampField,type Stamp} from './stamps'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
 import {forest,inCircle} from '../../server/shared/terrain.mjs'
 import {campfires} from '../../server/shared/plaza-interactions.mjs'
-import {halfSize,trees,baseMapTrees,firstJungleTree,props,house,houses,houseRoofStyles,pond,arena,market,stalls,bumpers,openGround,moveAcross,houseAt,waterDepth,waterSurface,groundAt,fountainSite} from '../../server/shared/world.mjs'
+import {halfSize,trees,baseMapTrees,firstJungleTree,props,house,houses,houseRoofStyles,pond,arena,market,stalls,bumpers,moveAcross,houseAt,waterDepth,waterSurface,groundAt,fountainSite} from '../../server/shared/world.mjs'
 
 const H=halfSize
 const roofColors=[0xb96550,0x6f8fa8,0x8f9e5b,0xc98a4b]
 const wallColor=0xe9cb9d
 const cone=new T.ConeGeometry(1,1,7),yAxis=new T.Vector3(0,1,0)
 const rock=new T.IcosahedronGeometry(1,0)
-// Cheap deterministic pseudo-random numbers so every client builds the same scenery.
-const hash=(n:number)=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
 
 export class World {
  mansion!:Mansion
@@ -438,47 +437,29 @@ export class World {
  // Flowers, bushes and rocks on open grass, placed the same way on every client.
  // Flowers, bushes and rocks on the meadows: a few kinds, stamped (stamps.ts) where they stand.
  private scatter():Stamp[]{
-  // Trees by 4 m square, so a spot only looks at the trees around it (not all 5,000).
-  const grid=new Map<string,number[][]>(),sq=4
-  for(const t of trees){const k=Math.floor(t[0]/sq)+':'+Math.floor(t[1]/sq);let l=grid.get(k);if(!l)grid.set(k,l=[]);l.push(t)}
-  const near=(x:number,z:number,r:number)=>{
-   for(let i=Math.floor((x-r)/sq);i<=Math.floor((x+r)/sq);i++)for(let j=Math.floor((z-r)/sq);j<=Math.floor((z+r)/sq);j++)
-    for(const [tx,tz] of grid.get(i+':'+j)??[])if(Math.abs(x-tx)<r&&Math.abs(z-tz)<r&&Math.hypot(x-tx,z-tz)<r)return true
-   return false
-  }
   const stamps:Stamp[]=[],at3=new T.Vector3(),turn=new T.Quaternion(),size=new T.Vector3()
   const place=(x:number,y:number,z:number,yaw:number,sx:number,sy=sx,sz=sx)=>
    new T.Matrix4().compose(at3.set(x,y,z),turn.setFromAxisAngle(yAxis,yaw),size.set(sx,sy,sz))
-  // Random spots on the meadows (openGround keeps them out of the city and the jungle).
-  const west=-260,span=560,at=(i:number,j:number)=>[west+hash(i)*span,(hash(j)*2-1)*(H-3)]
-  // A clump of three flowers, turned a different way each time (four kinds: which colour starts).
-  for(let i=0;i<2600;i++){
-   const [x,z]=at(i,i+5000)
-   if(!openGround(x,z,.3)||near(x,z,1.2))continue
-   stamps.push({key:'flowers:'+i%4,matrix:place(x,0,z,-i,1),build:g=>{
-    for(let k=0;k<3;k++){
-     const a=k*2.3,bx=Math.cos(a)*.2,bz=Math.sin(a)*.2
-     box(g,0x779a58,bx,.12,bz,.04,.23,.04)
-     oval(g,[0xffc868,0xfff0d4,0xf4979d,0xdac0ea][(i+k)%4],bx,.24,bz,.095,.064,.09)
-    }
-   }})
-  }
-  // A bush (two lumps, some with red berries), sized as a whole (the berries stay about the same size).
-  for(let i=0;i<820;i++){
-   const [x,z]=at(i+9000,i+14000)
-   if(!openGround(x,z,.8)||near(x,z,2))continue
-   const size=.45+hash(i+77)*.35,dark=i%2===1,berries=i%4===0
-   stamps.push({key:'bush:'+dark+':'+berries,matrix:place(x,0,z,0,size),build:g=>{
-    oval(g,dark?0x6f9e5a:0x5f8f52,0,.7,0,1.2,1,1)
-    oval(g,0x7fae64,.6,.55,.32,.8,.75,.8)
-    if(berries)for(let k=0;k<3;k++)oval(g,0xd9534f,Math.cos(k*2),1.1,Math.sin(k*2)*.8,.11,.11,.11)
-   }})
-  }
-  for(let i=0;i<500;i++){
-   const [x,z]=at(i+21000,i+26000)
-   if(!openGround(x,z,.6)||near(x,z,1.5))continue
-   stamps.push({key:'rock:'+(i%3?1:0),matrix:place(x,.15,z,i,.35+hash(i)*.4,.22+hash(i+1)*.2,.3+hash(i+2)*.35),
-    build:g=>mesh(g,rock,i%3?0xb3aea2:0x9d998e,0,0,0)})
+  for(const {kind,i,x,z} of meadowPatches()){
+   if(kind==='flowers'){
+    stamps.push({key:'flowers:'+i%4,matrix:place(x,0,z,-i,1),build:g=>{
+     for(let k=0;k<3;k++){
+      const a=k*2.3,bx=Math.cos(a)*.2,bz=Math.sin(a)*.2
+      box(g,0x779a58,bx,.12,bz,.04,.23,.04)
+      oval(g,[0xffc868,0xfff0d4,0xf4979d,0xdac0ea][(i+k)%4],bx,.24,bz,.095,.064,.09)
+     }
+    }})
+   }else if(kind==='bush'){
+    const size=.45+hash(i+77)*.35,dark=i%2===1,berries=i%4===0
+    stamps.push({key:'bush:'+dark+':'+berries,matrix:place(x,0,z,0,size),build:g=>{
+     oval(g,dark?0x6f9e5a:0x5f8f52,0,.7,0,1.2,1,1)
+     oval(g,0x7fae64,.6,.55,.32,.8,.75,.8)
+     if(berries)for(let k=0;k<3;k++)oval(g,0xd9534f,Math.cos(k*2),1.1,Math.sin(k*2)*.8,.11,.11,.11)
+    }})
+   }else{
+    stamps.push({key:'rock:'+(i%3?1:0),matrix:place(x,.15,z,i,.35+hash(i)*.4,.22+hash(i+1)*.2,.3+hash(i+2)*.35),
+     build:g=>mesh(g,rock,i%3?0xb3aea2:0x9d998e,0,0,0)})
+   }
   }
   return stamps
  }

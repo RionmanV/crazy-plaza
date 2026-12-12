@@ -41,17 +41,28 @@ p{font-size:13px;color:#b7cbbb;margin:0 0 14px}
 .viewport{position:relative;overflow:hidden;min-width:0;background:#263d31}
 .viewport>canvas{position:absolute;inset:0;display:block;width:100%;height:100%;border:0}
 #map{touch-action:none}
-.snapshot-page{position:fixed;left:0;top:0;width:16px;height:16px;border:0;opacity:0;pointer-events:none}
+.view-buttons label{padding:7px 10px;border-radius:8px;background:#20372ef2;font-size:13px}
+#removed-panel{margin:16px 0;border-block:1px solid #43584b;padding:12px 0;font-size:13px}
+#removed-panel summary{cursor:pointer;font-weight:700}
+#removed-count{float:right;border-radius:10px;background:#435a4e;padding:0 7px}
+#removed-list{margin-top:10px;display:grid;gap:6px;max-height:30vh;overflow:auto;scrollbar-width:thin}
+#removed-list div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px}
+#removed-list button{padding:6px;font-size:12px}
+#removed-list button:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#removed-list button:last-child{color:#ffdb91}
+#removed-list small{display:block;color:#b9cebf;font-variant-numeric:tabular-nums}
+#removed-list [aria-pressed=true]{border-color:#ffad92;background:#593d33}
 .view-buttons,.map-help,.map-position,.map-state{position:absolute;margin:12px}
 .view-buttons{top:0;left:0}
-.map-state{top:0;right:0;padding:5px 9px;border-radius:6px;background:#172920e8;font-size:12px}
+.map-state{top:46px;left:0;padding:5px 9px;border-radius:6px;background:#552c25ed;color:#ffe0d3;font-size:12px;pointer-events:none}
 .map-help,.map-position{bottom:0;padding:5px 8px;border-radius:6px;background:#172920e8;font-size:12px;color:#d4e1d7;pointer-events:none}
 .map-help{left:0;max-width:calc(100% - 190px)}
 .map-position{right:0;font-variant-numeric:tabular-nums}
 .properties{display:grid;gap:8px;margin:12px 0 8px}
 .properties label{display:grid;grid-template-columns:37px minmax(0,1fr) auto;align-items:center;gap:5px}
 .properties input,.field input,.field select{width:100%;padding:4px 7px;border:1px solid #496257;border-radius:5px;background:#14221d;color:inherit}
-.field{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:7px;margin:10px 0}
+.field{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;align-items:center;gap:7px;margin:10px 0}
+.map-position:empty{display:none}
 .turn-buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .turn-buttons button{padding:5px 2px;font-size:12px}
 .row-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
