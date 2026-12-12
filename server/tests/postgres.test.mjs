@@ -1,7 +1,37 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {randomBytes,createHash} from 'node:crypto'
+import {randomBytes,createHash,randomUUID} from 'node:crypto'
 import {createPostgresStore} from '../db/postgres.mjs'
+
+test('PostgreSQL: nickname friend requests, duplicate requests, acceptance and guests',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href)
+ const suffix=randomBytes(4).toString('hex'),hashes=[0,1,2].map(()=>randomBytes(32).toString('hex'))
+ const names=['A'+suffix,'B'+suffix]
+ try{
+  for(const [i,name] of names.entries()){
+   await store.createSession(hashes[i],{sub:name,email:name+'@example.test',name})
+   await store.nickname((await store.session(hashes[i])).id,name)
+  }
+  await store.createGuest(hashes[2])
+  const [a,b,guest]=await Promise.all(hashes.map(hash=>store.session(hash)))
+  assert.equal((await store.requestFriend(guest.id,names[0])).status,'guest')
+  assert.equal((await store.requestFriend(a.id,names[0])).status,'self')
+  assert.equal((await store.requestFriend(a.id,names[1])).status,'sent')
+  assert.equal((await store.requestFriend(a.id,names[1])).status,'already')
+  assert.equal((await store.requestFriend(b.id,names[0])).status,'accepted')
+  assert.deepEqual(await store.friends(a.id),[{uid:b.id,name:names[1],state:'friend'}])
+  await store.removeFriend(a.id,b.id)
+  assert.equal((await store.requestFriend(a.id,names[1])).status,'sent')
+  assert.equal(await store.answerFriend(b.id,a.id,true),true)
+  assert.deepEqual(await store.friends(b.id),[{uid:a.id,name:names[0],state:'friend'}])
+ }finally{
+  await Promise.all(hashes.map(hash=>store.revoke(hash)))
+  await store.close()
+ }
+})
 
 test('PostgreSQL: atomic first reward, persistent sessions and app permissions',
  {skip:!process.env.TEST_DATABASE_URL},async()=>{
@@ -14,9 +44,16 @@ test('PostgreSQL: atomic first reward, persistent sessions and app permissions',
  try {
   await Promise.all(hashes.map(hash=>store.createSession(hash,profile)))
   const a=await store.session(hashes[0]),b=await store.session(hashes[1])
-  assert.equal(a.id,b.id);assert.equal(a.gold,'1000');assert.equal(b.role,'USER')
+  assert.equal(a.id,b.id);assert.equal(a.gold,'0');assert.equal(b.role,'USER')
+  assert.equal(a.firstLoginReward,1000)
+  const rewards=await Promise.all([store.claimFirstLoginReward(a.id),store.claimFirstLoginReward(b.id)])
+  assert.deepEqual(rewards.sort(),['1000',null])
+  const rewarded=await store.session(hashes[0])
+  assert.equal(rewarded.gold,'1000');assert.equal(rewarded.firstLoginReward,null)
   const items=await store.inventory(a.id)
-  assert.equal(items.characters.length,1);assert.equal(items.weapons.length,1)
+  assert.equal(items.characters.length,1);assert.ok(items.weapons.some(w=>w.id==='fists'))
+  assert.ok(!items.weapons.some(w=>w.id==='repulsor'))
+  await assert.rejects(()=>store.giveWeapon(a.id,'repulsor',2),{code:'22023'})
   const second=await createPostgresStore(url.href)
   try{assert.equal((await second.session(hashes[0])).id,a.id)}finally{await second.close()}
   await store.nickname(a.id,'T'+randomBytes(4).toString('hex'))
@@ -39,10 +76,42 @@ test('PostgreSQL: only one simultaneous fountain toss can spend the last gold',
  try{
   await store.createGuest(hash)
   const guest=await store.session(hash)
-  await store.giveGold(guest.id,-999)
+  assert.equal(guest.gold,'100');assert.equal(guest.firstLoginReward,null)
+  await store.giveGold(guest.id,-99)
   const spent=await Promise.all([store.tossFountainCoin(guest.id),store.tossFountainCoin(guest.id)])
   assert.equal(spent.filter(balance=>balance==='0').length,1)
   assert.equal(spent.filter(balance=>balance===null).length,1)
   assert.equal((await store.session(hash)).gold,'0')
+ }finally{await store.revoke(hash);await store.close()}
+})
+
+test('PostgreSQL: two independent gacha machines charge and grant atomically, with safe retries',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href),hash=randomBytes(32).toString('hex')
+ try{
+  await store.createGuest(hash)
+  const guest=await store.session(hash),request=randomUUID()
+  const [left,right]=await store.gachaList()
+  assert.equal((await store.rollGacha(guest.id,'left',left.revision,request)).status,'empty')
+  const configured=await store.setGacha({...left,price:60,prizes:[{kind:'gear',id:'myBicycle',amount:1,weight:1}]})
+  const current=configured[0]
+  assert.deepEqual(configured[1],right)
+  assert.equal(await store.setGacha(left),null)
+  assert.equal((await store.rollGacha(guest.id,'left',left.revision,request)).status,'changed')
+  const draws=await Promise.all([store.rollGacha(guest.id,'left',current.revision,request),store.rollGacha(guest.id,'left',current.revision,request)])
+  assert.ok(draws.every(d=>d.status==='ok'&&d.id==='myBicycle'&&d.gold==='40'))
+  assert.equal(draws.filter(d=>d.replayed).length,1)
+  assert.ok((await store.inventory(guest.id)).gear.includes('myBicycle'))
+  assert.equal((await store.rollGacha(guest.id,'left',current.revision,randomUUID())).status,'poor')
+  await store.giveGold(guest.id,25)
+  const duplicate=await store.rollGacha(guest.id,'left',current.revision,randomUUID())
+  assert.equal(duplicate.refunded,true);assert.equal(duplicate.gold,'65')
+  const other=(await store.setGacha({...right,price:5,prizes:[{kind:'gold',id:'gold',amount:20,weight:1}]}))[1]
+  assert.equal((await store.rollGacha(guest.id,'right',other.revision,randomUUID())).gold,'80')
+  const changed=(await store.setGacha({...other,price:10,prizes:[{kind:'weapon',id:'baseball_bat',amount:2,weight:1}]}))[1]
+  assert.equal((await store.rollGacha(guest.id,'right',changed.revision,randomUUID())).gold,'70')
+  assert.equal((await store.inventory(guest.id)).weapons.find(w=>w.id==='baseball_bat').copies,2)
  }finally{await store.revoke(hash);await store.close()}
 })

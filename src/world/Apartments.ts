@@ -1,0 +1,318 @@
+import * as T from 'three'
+import {box,cylinder,oval,disposeScratch} from '../core/shapes'
+import {sign} from '../core/textures'
+import {merge} from './merge'
+import {addGhost} from './Ghost'
+import type {Reflector} from 'three/examples/jsm/objects/Reflector.js'
+import {furnish,buildFixture} from './Mansion'
+import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
+import {apartmentSpots,apartmentPartsLocal,apartmentFurniture,apartmentDoors,apartmentLevels,apartmentRoof,apartmentPlan,apartmentRooms,
+ apartmentSize,flatWindows,flatToLocal,flatNumber,insideApartment,apartmentFloor,type ApartmentPart} from '../../server/shared/apartments.mjs'
+import {firstApartmentDoor} from '../../server/shared/world.mjs'
+import type {MansionElevator} from '../net/Network'
+
+// 아파트A (shared/apartments.mjs). From outside it is a closed building: walls, framed windows of
+// dark glass, floor bands, corner pilasters, a canopy over the one entrance; nothing of the inside is
+// drawn. Inside, only where you are is open: in the hall you see the hall (and the stairs and lift),
+// in a flat that flat, with the hall beyond its front door shown but dimmed; the other flat stays a
+// solid block. The storeys above and the outside walls between you and the camera (front, east) are
+// hidden. Furniture, the 세면대 with its mirror, the TV and the lift are the 대저택's and 전망대's.
+const P=apartmentPlan,H=apartmentSize.floor,W=apartmentSize.w,D=apartmentSize.d,C=apartmentSize.hall
+const ceiling=H-.26,t=.16
+const paint:Record<string,number>={shell:0xf3f0ea,hallWall:0xebe5da,partition:0xf5f1ea,slab:0xcfc7b8,roof:0x9d9a92,rail:0x55636b,
+ stairShell:0xe2dccf,stairWall:0xe2dccf,landing:0xbdb5a8,step:0xbdb5a8,lift:0x8e989d,parapet:0xf3f0ea,machine:0xd5cfc4,hut:0xf3f0ea,
+ hutRoof:0x5d7787,mailbox:0x8a9aa3,canopy:0x4d6470,post:0x4d6470}
+const accent=0x5d7787,warmPanel=0xd8c3a5,band=0xdcd6cb,stone=0xa9a39a,trim=0x4d6470,frame=0xf7f4ee,glass=0x46606d,sheen=0x7f9cab
+const wood=0xc39a72,tile=0xd9dcd6,hallTile=0xd8d2c6,capBody=0xe6e0d5,capTop=0x77716a
+const bronze=0x988065
+const warm=new T.MeshBasicMaterial({color:0xffe2ae})
+const dim=new T.MeshBasicMaterial({color:0x10141a,transparent:true,opacity:.5,depthWrite:false})
+const areas=[0,1,2] as const
+type Mode={inside:boolean;floor:number;area:number;cut:boolean}
+type Door={group:T.Group;hold:T.Group;hinge:T.Group;index:number;floor:number;areas:number[];swing:number}
+// Walls inside a storey (per area: the west flat's, the hall's two, the east flat's), drawn full and
+// cut down to waist height: inside, your storey shows the cut ones so you see over them (and its
+// ceiling lamps go), like looking into a doll's house.
+type Walls={tall:T.Object3D[][];low:T.Object3D[][];lamps:T.Object3D[][]}
+type Block={frame:T.Object3D[];near:T.Object3D[];rooms:T.Object3D[][];caps:T.Object3D[][];live:T.Group[][];shades:T.Mesh[];doors:Door[];lift:LiftCabin;area:number}&Walls
+const cutHeight=1.1
+
+export class Apartments{
+ private readonly blocks:Block[]=[]
+ // The 세면대 mirrors (reflecting in the U view, Mansion.setMirrors) and the fish of no aquarium.
+ readonly mirrors:{glass:Reflector;x:number;y:number;z:number}[]=[]
+ readonly aquariumFish:T.Group[]=[]
+ constructor(private readonly scene:T.Scene){
+  apartmentSpots.forEach((spot,i)=>this.blocks.push(this.build(spot,i)))
+ }
+ private build(spot:{x:number;z:number},index:number):Block{
+  const levelCount=apartmentLevels.length+1
+  // Drawn into scratch groups and merged: per storey its frame, its near outside walls, and per area
+  // (west flat, hall, east flat) the inside and the solid block shown in its place.
+  const scratch=new T.Group();scratch.position.set(spot.x,0,spot.z)
+  const group=()=>{const g=new T.Group();scratch.add(g);return g}
+  const frame=Array.from({length:levelCount},group),near=Array.from({length:levelCount},group)
+  const rooms=Array.from({length:levelCount},()=>areas.map(group)),caps=Array.from({length:levelCount},()=>areas.map(group))
+  const tall=Array.from({length:levelCount},()=>areas.map(group)),low=Array.from({length:levelCount},()=>areas.map(group))
+  const lamps=Array.from({length:levelCount},()=>areas.map(group))
+  const root=new T.Group();root.position.set(spot.x,0,spot.z);this.scene.add(root)
+  const live=Array.from({length:levelCount},()=>areas.map(()=>{const g=new T.Group();root.add(g);return g}))
+  this.grounds(frame[0],near[0])
+  for(const p of apartmentPartsLocal){
+   const slot=p.kind==='partition'?p.area:p.kind==='hallWall'?1:-1
+   if(slot>=0){this.part(tall[p.level][slot],p);this.cutPart(low[p.level][slot],p);continue}
+   // Floors go with the hall: shown wherever you are inside, not drawn from outside.
+   if(p.kind==='slab'){this.part(rooms[p.level][1],p);continue}
+   this.part(p.area>=0?rooms[p.level][p.area]:p.near?near[p.level]:frame[p.level],p)
+  }
+  apartmentLevels.forEach((y,floor)=>{
+   this.facade(frame[floor],near[floor],floor,y)
+   this.floors(rooms[floor],y)
+   this.lamps(lamps[floor],y)
+   this.hallDetails(rooms[floor][1],floor,y)
+   this.blocksInPlace(caps[floor],y)
+  })
+  this.roof(frame[apartmentLevels.length],near[apartmentLevels.length])
+  for(const f of apartmentFurniture.filter(f=>f.apartment===index)){
+   if(f.kind==='sink'||f.kind==='television')buildFixture(live[f.floor][f.area],f,spot,this)
+   else this.furniture(rooms[f.floor][f.area],f,f.x-spot.x,f.z-spot.z)
+  }
+  scratch.updateMatrixWorld(true)
+  const baked:T.Object3D[]=[]
+  const bake=(g:T.Object3D,inner=false)=>{const m=merge(g,1e4);m.userData.ghostInner=inner;this.scene.add(m);baked.push(m);return m}
+  const bakeInner=(g:T.Object3D)=>bake(g,true)
+  const bakeShell=(g:T.Object3D)=>bake(g)
+  const block={frame:frame.map(bakeShell),near:near.map(bakeShell),rooms:rooms.map(row=>row.map(bakeInner)),caps:caps.map(row=>row.map(bakeInner)),
+   tall:tall.map(row=>row.map(bakeInner)),low:low.map(row=>row.map(bakeInner)),lamps:lamps.map(row=>row.map(bakeInner))}
+  disposeScratch(scratch)
+  // Doors that swing: the entrance (two leaves) and the flats' doors.
+  const doors:Door[]=[]
+  apartmentDoors.forEach((d,i)=>{
+   if(d.apartment!==index||d.lift)return
+   const holder=new T.Group();root.add(holder)
+   const leaves=d.room==='entrance'?[-1,1]:[-1]
+   for(const side of leaves){
+    const hold=new T.Group();hold.position.set(d.x-spot.x,d.bottom,d.z-spot.z);hold.rotation.y=d.yaw;holder.add(hold)
+    const half=d.room==='entrance'?d.half/2:d.half,height=d.top-d.bottom
+    const hinge=new T.Group();hinge.position.x=side*d.half;hold.add(hinge)
+    const leaf=new T.Group();leaf.position.x=-side*half;hinge.add(leaf)
+    if(d.room==='entrance'){
+     box(leaf,trim,0,height/2,0,half*2-.04,height-.04,.1)
+     box(leaf,glass,0,height/2+.1,0,half*2-.3,height-.5,.12)
+     box(leaf,bronze,side*(-half+.18),height*.45,.09,.05,.5,.05)
+    }else{
+     box(leaf,d.room==='entry'?trim:0xe9e0d0,0,height/2,0,half*2-.06,height-.04,.08)
+     box(leaf,bronze,-side*(half-.2),height*.45,.07,.06,.16,.05)
+    }
+    const flatArea=d.flat===undefined?1:d.flat*2
+    doors.push({group:holder,hold,hinge,index:firstApartmentDoor+i,floor:d.floor,swing:side*Math.PI/2,
+     areas:d.room==='entrance'?[-1]:d.room==='entry'?[1,flatArea]:[flatArea]})
+   }
+  })
+  // The hall seen from a flat: a dark veil just under its ceiling.
+  const shades=apartmentLevels.map(y=>{const m=box(root,dim,0,y+ceiling-.08,0,C*2-t*2,.02,D*2-t*4);m.castShadow=m.receiveShadow=false;m.visible=false;return m})
+  const cabin=new T.Group();cabin.position.set(P.liftX,0,P.liftZ);root.add(cabin)
+  const landings=apartmentLevels.map((y,floor)=>{
+   const landing=new T.Group();landing.position.set(P.liftX,0,P.liftZ);live[floor][1].add(landing)
+   return buildLanding(landing,y,`${floor+1}층`)
+  })
+  const lift={...buildCabin(cabin,apartmentLevels.length,{height:.86,first:1.17,gap:.16,light:.08}),landings}
+  for(const g of [...live.flat(),cabin,...shades])g.userData.ghostInner=true
+  addGhost([...baked,root],{x:spot.x,z:spot.z,w:W,d:D,yaw:0,top:apartmentRoof+3.2})
+  return {...block,live,shades,doors,lift,area:1}
+ }
+ private part(group:T.Object3D,p:ApartmentPart){
+  const h=p.top-p.bottom,mesh=box(group,paint[p.kind]??paint.shell,p.x,(p.top+p.bottom)/2,p.z,p.w*2,h,p.d*2)
+  if(p.kind==='slab'||p.kind==='step'||p.kind==='landing'||p.kind==='roof')mesh.castShadow=false
+  if(p.kind==='parapet'||p.kind==='rail')box(group,trim,p.x,p.top+.035,p.z,p.w*2+.04,.07,p.d*2+.04)
+  if(p.kind==='hutRoof'||p.kind==='canopy')box(group,band,p.x,p.top+.02,p.z,p.w*2-.1,.04,p.d*2-.1).castShadow=false
+  if(p.kind==='mailbox')for(let row=0;row<3;row++)for(let col=0;col<5;col++)
+   box(group,0xb8c4ca,p.x+p.w+.01,.95+row*.38,p.z-p.d+.33+col*.58,.02,.3,.48)
+ }
+ // A wall cut at waist height, its cut top darker; the part of it over a doorway is left out.
+ private cutPart(group:T.Object3D,p:ApartmentPart){
+  const floor=p.level*H,top=Math.min(p.top,floor+cutHeight)
+  if(p.bottom>=top)return
+  box(group,paint[p.kind]??paint.shell,p.x,(p.bottom+top)/2,p.z,p.w*2,top-p.bottom,p.d*2)
+  box(group,capTop,p.x,top+.01,p.z,p.w*2+.01,.02,p.d*2+.01).castShadow=false
+ }
+ // Paving round the block and up to the entrance; a stone plinth.
+ private grounds(frameGroup:T.Object3D,nearGroup:T.Object3D){
+  box(frameGroup,0xb7ae9f,0,.03,0,W*2+1.6,.06,D*2+1.6).castShadow=false
+  box(nearGroup,0xc9c1b3,0,.07,D+2.2,7.4,.04,4.4).castShadow=false
+  box(nearGroup,0x8c857b,0,.1,D+.6,2.8,.02,1).castShadow=false
+  const sign1=new T.Mesh(new T.PlaneGeometry(4.2,.55),sign('아파트 A','#4d6470','#fff6dc',512,68))
+  sign1.position.set(0,3.18,D+2.31);nearGroup.add(sign1)
+ }
+ // One storey's outside: plinth, the band at its floor, corner pilasters, the hall's warm panel up
+ // the front, and windows. Faces: front (z +D) and east (x +W) go with the near walls.
+ private facade(frameGroup:T.Object3D,nearGroup:T.Object3D,floor:number,y:number){
+  const out=.06
+  const faceX=(g:T.Object3D,z:number,dir:number,x:number,w:number,y0:number,h:number,color:number,depth=out)=>box(g,color,x,y0+h/2,z+dir*depth/2,w,h,depth)
+  const faceZ=(g:T.Object3D,x:number,dir:number,z:number,w:number,y0:number,h:number,color:number,depth=out)=>box(g,color,x+dir*depth/2,y0+h/2,z,depth,h,w)
+  if(floor===0){
+   faceX(frameGroup,-D,-1,0,W*2+.12,0,1,stone,.08);faceZ(frameGroup,-W,-1,0,D*2+.12,0,1,stone,.08)
+   faceX(nearGroup,D,1,-(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08);faceX(nearGroup,D,1,(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08)
+   faceZ(nearGroup,W,1,0,D*2+.12,0,1,stone,.08)
+  }else{
+   faceX(frameGroup,-D,-1,0,W*2+.3,y-.22,.3,band,.14);faceZ(frameGroup,-W,-1,0,D*2+.3,y-.22,.3,band,.14)
+   faceX(nearGroup,D,1,0,W*2+.3,y-.22,.3,band,.14);faceZ(nearGroup,W,1,0,D*2+.3,y-.22,.3,band,.14)
+  }
+  const lo=floor===0?1:y+.08,hi=y+H-.22
+  // Corner pilasters, in the accent colour.
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+   const g=sz>0||sx>0?nearGroup:frameGroup
+   faceX(g,sz*D,sz,sx*(W-.5),1.12,lo,hi-lo,accent,.1)
+   faceZ(g,sx*W,sx,sz*(D-.5),1.12,lo,hi-lo,accent,.1)
+  }
+  // The hall's strip up the middle of the front and the back.
+  faceX(nearGroup,D,1,0,C*2-.4,lo,hi-lo,warmPanel,.04)
+  faceX(frameGroup,-D,-1,P.stairX+C/2,C+.6,lo,hi-lo,warmPanel,.04)
+  // Windows: each flat's five, the hall's over the entrance, one at each stair landing.
+  for(const flat of [0,1])for(const w of flatWindows){
+   const a=flatToLocal(flat,w.at,w.wall==='back'?20:0)
+   if(w.wall==='front')this.window(nearGroup,a.x,y+w.y,D-t,'x',1,w.w,w.h,w.balcony)
+   else if(w.wall==='back')this.window(frameGroup,a.x,y+w.y,-D+t,'x',-1,w.w,w.h)
+   else{const side=flat?1:-1;this.window(flat?nearGroup:frameGroup,side*(W-t),y+w.y,D-w.at,'z',side,w.w,w.h)}
+  }
+  if(floor>0)this.window(nearGroup,0,y+1.6,D-t,'x',1,2.4,1.6)
+  else{
+   // Glass beside and above the entrance.
+   box(nearGroup,glass,0,3.0,D-t,P.entrance*2,.36,.2)
+   for(const s of [-1,1])box(nearGroup,trim,s*(P.entrance+.08),1.55,D-t+.2,.16,3.1,.08)
+  }
+  this.window(frameGroup,P.stairX+C/2,y+H/2+1.15,-D+t,'x',-1,1.2,1.3)
+ }
+ // A window: dark glass through the wall (nothing of the room shows through), a white frame on both
+ // faces, a sill outside; wide ones get a mullion; a balcony one a small ledge and railing.
+ private window(group:T.Object3D,x:number,y:number,z:number,along:'x'|'z',out:number,w:number,h:number,balcony=false){
+  const thick=.4
+  const at=(a:number,b:number,c:number,sx:number,sy:number,sz:number,color:number)=>along==='x'?box(group,color,x+a,y+b,z+c,sx,sy,sz):box(group,color,x+c,y+b,z+a,sz,sy,sx)
+  at(0,0,0,w,h,thick,glass)
+  at(-w/4,h/4,out*(thick/2+.004),w*.18,h*.35,.01,sheen)
+  for(const side of [-1,1]){
+   const face=side*(thick/2+.015)
+   at(0,h/2+.05,face,w+.2,.1,.04,frame);at(0,-h/2-.05,face,w+.2,.1,.04,frame)
+   at(-w/2-.05,0,face,.1,h,.04,frame);at(w/2+.05,0,face,.1,h,.04,frame)
+   if(w>1.8)at(0,0,face,.07,h,.035,frame)
+  }
+  if(balcony){
+   const ledge=out*(thick/2+.3)
+   at(0,-h/2-.06,ledge,w+.6,.12,.6,band).castShadow=false
+   at(0,-h/2+.9,out*(thick/2+.57),w+.6,.05,.05,trim)
+   for(let i=0;i<=Math.round((w+.5)/.25);i++)at(-w/2-.25+i*.25,-h/2+.45,out*(thick/2+.57),.03,.85,.03,trim)
+  }else at(0,-h/2-.12,out*(thick/2+.08),w+.3,.06,.18,trim).castShadow=false
+ }
+ // Wood in the rooms, tile in the 부엌 and 화장실, stone in the hall.
+ private floors(rooms:T.Object3D[],y:number){
+  for(const flat of [0,1])for(const [name,room] of Object.entries(apartmentRooms)){
+   const a=flatToLocal(flat,room.u[0],room.v[0]),b=flatToLocal(flat,room.u[1],room.v[1])
+   const tiled=name==='kitchen'||name==='bath'
+   box(rooms[flat*2],tiled?tile:wood,(a.x+b.x)/2,y+.015,(a.z+b.z)/2,Math.abs(b.x-a.x)-.3,.03,Math.abs(b.z-a.z)-.3).castShadow=false
+  }
+  box(rooms[1],hallTile,0,y+.015,(P.stairFront+D)/2,C*2-.34,.03,D-P.stairFront-.34).castShadow=false
+  for(let z=P.stairFront+1.6;z<D-.5;z+=1.6)box(rooms[1],0xc9c2b4,0,y+.032,z,C*2-.4,.005,.05).castShadow=false
+ }
+ private lamps(rooms:T.Object3D[],y:number){
+  for(const flat of [0,1])for(const room of Object.values(apartmentRooms)){
+   const a=flatToLocal(flat,(room.u[0]+room.u[1])/2,(room.v[0]+room.v[1])/2)
+   box(rooms[flat*2],warm,a.x,y+ceiling-.03,a.z,.8,.03,.8).castShadow=false
+  }
+  for(const z of [7,2,-2.5])box(rooms[1],warm,0,y+ceiling-.03,z,1.6,.03,.4).castShadow=false
+ }
+ // The hall: number plates beside the two front doors, the floor's name facing the entrance.
+ private hallDetails(hall:T.Object3D,floor:number,y:number){
+  for(const flat of [0,1]){
+   const side=flat?1:-1
+   const plate=new T.Mesh(new T.PlaneGeometry(.62,.26),sign(flatNumber(floor,flat),'#4d6470','#fff6dc',192,80))
+   plate.position.set(side*(C-t-.01),y+1.75,1.05);plate.rotation.y=-side*Math.PI/2;hall.add(plate)
+  }
+  const name=new T.Mesh(new T.PlaneGeometry(1.4,.6),sign(`${floor+1}층`,'#4d6470','#fff6dc',192,80))
+  name.position.set(P.stairX+t*2+.01,y+2.1,P.stairFront-1.2);name.rotation.y=Math.PI/2;hall.add(name)
+ }
+ // In place of the other flat: a solid block up to the ceiling, dark on top like a cut wall.
+ private blocksInPlace(caps:T.Object3D[],y:number){
+  for(const area of [0,2]){
+   const [x1,x2]=area?[C+t,W-t*2]:[-W+t*2,-C-t],z1=-D+t*2,z2=D-t*2
+   box(caps[area],capBody,(x1+x2)/2,y+(ceiling-.05)/2,(z1+z2)/2,x2-x1,ceiling-.05,z2-z1).castShadow=false
+   box(caps[area],capTop,(x1+x2)/2,y+ceiling-.02,(z1+z2)/2,x2-x1,.04,z2-z1).castShadow=false
+  }
+ }
+ // On the roof: a cornice band, the name across the front, the block's letter on the stair hut.
+ private roof(frameGroup:T.Object3D,nearGroup:T.Object3D){
+  const R=apartmentRoof
+  box(frameGroup,accent,0,R-.12,-D-.07,W*2+.3,.34,.14);box(frameGroup,accent,-W-.07,R-.12,0,.14,.34,D*2+.3)
+  box(nearGroup,accent,0,R-.12,D+.07,W*2+.3,.34,.14);box(nearGroup,accent,W+.07,R-.12,0,.14,.34,D*2+.3)
+  const name=new T.Mesh(new T.PlaneGeometry(6,1),sign('CRAZY 아파트','#f3f0ea','#4d6470',640,104))
+  name.position.set(0,R+.55,D+.01);nearGroup.add(name)
+  const letter=new T.Mesh(new T.PlaneGeometry(2.2,1.8),sign('A동','#5d7787','#ffffff',256,208))
+  letter.position.set(W+.09,R-2.2,-7.6);letter.rotation.y=Math.PI/2;nearGroup.add(letter)
+  const back=new T.Mesh(new T.PlaneGeometry(2.2,1.8),sign('A동','#5d7787','#ffffff',256,208))
+  back.position.set(-W-.09,R-2.2,-7.6);back.rotation.y=-Math.PI/2;frameGroup.add(back)
+  // A water tank on legs by the machine room.
+  box(frameGroup,0xc9c4bb,-9,R+1.35,-6,2.6,1.6,2);for(const sx of [-1,1])for(const sz of [-1,1])box(frameGroup,trim,-9+sx*1.1,R+.28,-6+sz*.8,.12,.56,.12)
+ }
+ private furniture(room:T.Object3D,f:{kind:string;y:number;w:number;d:number;yaw:number;seats:number},x:number,z:number){
+  if(['sofa','bed','chair','table','coffeeTable','wardrobe','nightstand','fridge','counter'].includes(f.kind)){furnish(room,f,x,z);return}
+  const g=new T.Group();g.position.set(x,f.y,z);g.rotation.y=f.yaw;room.add(g)
+  const {w,d}=f
+  if(f.kind==='shoeRack'){
+   box(g,0x8d6a4f,0,.45,0,w*2,.9,d*2)
+   for(let k=0;k<3;k++)oval(g,[0xd96b4a,0x3e5a7a,0xe8e1d4][k],-.45+k*.45,.95,0,.12,.07,.2)
+  }else if(f.kind==='plant'){
+   cylinder(g,0xb0714f,0,.22,0,w*.85,w*.65,.44,14)
+   for(let k=0;k<6;k++)oval(g,k%2?0x5f9a5a:0x4d8452,Math.cos(k*1.05)*.13,.62+(k%3)*.12,Math.sin(k*1.05)*.13,.2,.3,.2)
+  }else if(f.kind==='bathtub'){
+   box(g,0xf4f3ef,0,.31,0,w*2,.62,d*2)
+   box(g,0x9fc9d6,0,.58,0,w*2-.24,.04,d*2-.24)
+   cylinder(g,0xb9c2c6,w-.22,.75,-d+.12,.03,.03,.3,8)
+   }else if(f.kind==='toilet'){
+   box(g,0xf7f7f4,0,.2,0,w*1.6,.4,d*1.6)
+   oval(g,0xf7f7f4,0,.42,.05,w*1.7,.1,d*1.7)
+   box(g,0xf7f7f4,0,.65,-d+.1,w*2,.5,.2)
+  }else if(f.kind==='rug'){
+   box(g,0xc7b9a3,0,.035,0,w*2,.01,d*2).castShadow=false
+   box(g,0xb19c7f,0,.04,0,w*2-.3,.01,d*2-.3).castShadow=false
+  }
+ }
+ // Where you are in a block: outside (or on the roof), or inside on a storey, in one of its areas.
+ // Near a wall between areas the last area holds, so a doorway does not flicker.
+ private mode(block:Block,spot:{x:number;z:number},x:number,y:number,z:number,riding:boolean,cut:boolean):Mode{
+  const floor=apartmentFloor(y)
+  const inside=riding||insideApartment(spot,x,z,-.05)&&floor<apartmentLevels.length
+  if(!inside)return {inside,floor,area:1,cut}
+  const lx=x-spot.x
+  if(riding)block.area=1
+  else if(Math.abs(Math.abs(lx)-C)>.4)block.area=lx<-C?0:lx>C?2:1
+  return {inside,floor,area:block.area,cut}
+ }
+ // Every frame: what shows of the block you are in, doors, and each lift.
+ update(x:number,y:number,z:number,doors:readonly number[],lifts:readonly MansionElevator[]|undefined,ridingIn:number,dt:number,showCutaway:boolean){
+  this.blocks.forEach((block,i)=>{
+   const spot=apartmentSpots[i],riding=ridingIn===i
+   const {inside,floor,area,cut}=this.mode(block,spot,x,y,z,riding,showCutaway)
+   // In a flat the hall beyond its door shows too, dimmed (like a room you are not in).
+   const seen=(k:number,a:number)=>inside&&(cut?k===floor&&(a===area||a===1)||a===1&&area===1&&k<floor:k===floor)
+   block.frame.forEach((g,k)=>g.visible=!inside||!cut||k<=floor)
+   block.near.forEach((g,k)=>g.visible=!inside||!cut||k<floor)
+   block.rooms.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
+   block.live.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
+   block.caps.forEach((row,k)=>row.forEach((g,a)=>g.visible=inside&&cut&&k===floor&&a!==area&&a!==1))
+   block.shades.forEach((m,k)=>m.visible=inside&&cut&&k===floor&&area!==1)
+   const lowered=(k:number)=>inside&&cut&&k===floor
+   const walls=(k:number,a:number)=>a===1?!inside||!cut||k<=floor:seen(k,a)
+   block.tall.forEach((row,k)=>row.forEach((g,a)=>g.visible=walls(k,a)&&!lowered(k)))
+   block.low.forEach((row,k)=>row.forEach((g,a)=>g.visible=walls(k,a)&&lowered(k)))
+   block.lamps.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)&&!lowered(k)))
+   for(const d of block.doors){
+    d.group.visible=d.areas[0]<0||d.areas.some(a=>seen(d.floor,a))
+    d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?d.swing:0,10,dt)
+    d.hold.scale.y=lowered(d.floor)&&d.areas[0]>=0?cutHeight/2.4:1
+   }
+   block.lift.cabin.visible=riding||inside
+   block.lift.ceiling.visible=!showCutaway||!riding
+   const cab=lifts?.[i]
+   if(cab)animateLift(block.lift,cab,dt)
+  })
+ }
+}

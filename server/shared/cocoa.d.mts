@@ -1,0 +1,10 @@
+export const grandma:{x:number;z:number;yaw:number;name:string;reach:number;regen:number}
+export const cocoaSips:number
+export const cocoaHeal:number
+export const sipEvery:number
+export const throwRelease:number
+export const throwLength:number
+export const throwFlight:number
+export const dropLife:number
+export const dropBlink:number
+export function keepsHeld(kind:string|undefined):boolean

@@ -1,19 +1,34 @@
 // Names players can type in chat commands (/give, /summon, /skill), shared by server and client.
 // The first name of each list is the id used in code; the rest are aliases (Korean first).
 export const weaponNames = {
+ rifle:['rifle','소총','총'],
+ ak47:['ak47','ak-47','AK-47','AK47','에이케이','기관총'],
+ bow:['bow','활','활과화살'],
+ roller:['roller','페인트롤러'],
+ repulsor:['repulsor','리펄서','리벌서'],
  fist: ['fist', '주먹', 'fists', '맨주먹'],
- hammer: ['hammer', '뿅망치', '망치'],
- katana: ['katana', '카타나', '칼']
+ hammer: ['hammer', '망치', '나무망치'],
+ toy_hammer: ['toy_hammer','toyhammer','뿅망치'],
+ baton: ['baton', '경찰봉', '곤봉'],
+ baseball_bat:['baseball_bat','야구방망이','야구 방망이','방망이'],
+ katana: ['katana', '칼', '카타나']
 }
 export const vehicleNames = {
  car: ['car', '자동차', '차'],
  bike: ['bike', '오토바이', '바이크', 'motorbike'],
- retona: ['retona', '레토나', '지프', 'jeep', '4인승']
+ bicycle: ['bicycle','자전거'],
+ scooter: ['scooter','킥보드'],
+ retona: ['retona', '레토나', '지프', 'jeep', '4인승'],
+ cybertruck: ['cybertruck', '사이버트럭', '트럭', 'truck'],
+ bus: ['bus', '버스'],
+ camper:['camper','캠핑카']
 }
 export const skillAliases = {
  lightning: ['lightning', '라이트닝', '번개'],
  wave: ['wave', '파도'],
- firework: ['firework', '폭죽', '불꽃놀이', '불꽃']
+ firework: ['firework', '폭죽', '불꽃놀이', '불꽃'],
+ iceAge: ['iceage', 'ice', '아이스에이지', '아이스', '얼음', '빙결'],
+ blink: ['blink', 'flash', '점멸', '순간이동', '플래시']
 }
 // The id for a typed name (case and spaces ignored), or null.
 export function resolveName(table, word) {

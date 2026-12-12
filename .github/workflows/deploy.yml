@@ -38,7 +38,7 @@ jobs:
           npm run test:plaza
 
       - name: 배포 묶음 만들기
-        run: tar -czf release.tar.gz dist server/index.mjs server/db server/game server/shared server/package.json db deploy
+        run: tar -czf release.tar.gz dist server/index.mjs server/admin.mjs server/db server/game server/shared server/package.json db deploy
 
       # 서버에 등록된 이 키는 배포 스크립트만 실행할 수 있습니다(강제 명령).
       # 묶음을 표준 입력으로 보내면 서버가 풀고 deploy/provision-postgres.sh를 실행합니다.

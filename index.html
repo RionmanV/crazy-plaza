@@ -1,19 +1,84 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#24483c"><title>Crazy Plaza</title><link rel="icon" href="data:,"></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Crazy Plaza"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#24483c"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/plaza-app-180.png?v=duck-face"><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v=duck-face"><title>Crazy Plaza</title>
+<style>
+/* 게임 코드를 실행하기 전에도 로고와 진행률을 바로 표시합니다. */
+#loading-screen{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 37%,#416b58 0%,#284c43 38%,#172f31 79%);color:#fff6dc;font:600 16px/1.4 system-ui,"Malgun Gothic",sans-serif;transition:opacity .45s ease}
+#loading-screen.done{opacity:0;pointer-events:none}
+#loading-screen .loading-box{display:grid;justify-items:center;gap:14px;width:min(420px,calc(100vw - 32px),calc(100vh - 36px))}
+#loading-screen h1{margin:0;width:100%;text-align:center;line-height:1;color:#ffd16d}
+#loading-screen img{display:block;width:100%;height:auto;filter:drop-shadow(0 9px 18px #102925b0)}
+#loading-screen .loading-bar{width:75%;height:10px;border-radius:6px;background:#0e211b;box-shadow:inset 0 0 0 1px #729e84;overflow:hidden}
+#loading-screen .loading-bar i{display:block;height:100%;width:100%;transform-origin:left;transform:scaleX(.03);background:linear-gradient(90deg,#ffd16d,#ffb14e);border-radius:6px;transition:transform .25s ease}
+#loading-screen p{margin:0;font-size:14px;opacity:.85;min-height:1.4em}
+@media (prefers-reduced-motion:reduce){#loading-screen,#loading-screen .loading-bar i{transition:none}}
+</style></head>
 <body>
 <canvas id="game" aria-label="3D 광장"></canvas>
+<div id="loading-screen" role="status" aria-live="polite"><div class="loading-box"><h1><img src="/crazy-plaza-logo.webp" alt="Crazy Plaza" width="840" height="420" fetchpriority="high"></h1><div class="loading-bar" aria-hidden="true"><i></i></div><p>광장을 불러오는 중…</p></div></div>
 <dialog id="character-dialog" aria-label="캐릭터 변경"><div id="character-panel"></div></dialog>
-<aside hidden><span class="portrait" aria-hidden="true">🐤</span><section><div class="hud-heading"><b id="hud-name"></b><span id="hud-gold" aria-label="골드">— G</span></div><div class="hp"><div id="hp-bar"></div></div><small id="hp-label">200 / 200</small></section></aside>
-<footer hidden><span id="plaza-status">광장 연결 중…</span><button id="controls-button">조작 안내 <kbd>H</kbd></button></footer>
+<dialog id="first-login-reward" aria-labelledby="first-login-heading">
+ <h2 id="first-login-heading">첫 로그인 보상</h2>
+ <p class="reward-amount"></p>
+ <p class="reward-message" role="status"></p>
+ <div class="reward-actions">
+  <button type="button" class="reward-later">나중에</button>
+  <button type="button" class="reward-claim">수령</button>
+ </div>
+</dialog>
+<aside hidden><img class="portrait" alt="" width="44" height="44"><section><div class="hud-heading"><b id="hud-name"></b><span id="hud-gold" aria-label="골드">— G</span></div><div class="hp"><div id="hp-bar"></div></div><small id="hp-label">200 / 200</small></section><button id="account-button" type="button" hidden></button></aside>
+<footer hidden><span id="hud-clock" aria-label="광장 시각"></span><span id="plaza-status">광장 연결 중…</span><button type="button" id="settings-button" aria-haspopup="dialog" aria-controls="settings-dialog">⚙ 설정</button><button type="button" id="emote-button" aria-label="감정표현">감정표현</button><button id="controls-button">조작 안내</button><button type="button" id="fullscreen-button" aria-pressed="false" hidden>전체 화면</button><button type="button" id="view-button" aria-pressed="false" aria-label="3D 시점 켜기 / 끄기" title="3D 시점 (U)">U</button></footer>
+<dialog id="settings-dialog" aria-labelledby="settings-heading">
+ <header><h2 id="settings-heading">설정</h2><form method="dialog"><button type="submit">닫기</button></form></header>
+ <div class="settings-row">
+  <label for="graphics-quality">그래픽 화질</label>
+  <select id="graphics-quality" aria-describedby="graphics-status" autofocus>
+   <option value="auto">자동</option>
+   <option value="4">4단계 · 최고</option>
+   <option value="3">3단계 · 높음</option>
+   <option value="2">2단계 · 보통</option>
+   <option value="1">1단계 · 낮음</option>
+   <option value="0">0단계 · 최저</option>
+  </select>
+ </div>
+ <p id="graphics-status" aria-live="polite"></p>
+ <div class="settings-row">
+  <label for="frame-limit">프레임 제한</label>
+  <select id="frame-limit">
+   <option value="60">초당 60 (기본)</option>
+   <option value="30">초당 30 · 절전</option>
+   <option value="0">제한 없음 (모니터 주사율)</option>
+  </select>
+ </div>
+ <div class="settings-row">
+  <span>BGM</span>
+  <button type="button" id="music-button" aria-pressed="false" aria-label="배경음악"></button>
+ </div>
+ <div class="settings-row">
+  <span>끼었을 때</span>
+  <button id="unstuck-button" type="button">빠져나오기 (/탈출)</button>
+ </div>
+ <div class="settings-row">
+  <span>캐릭터</span>
+  <button id="change-character" type="button" aria-haspopup="dialog" aria-controls="character-dialog">캐릭터 변경</button>
+ </div>
+ <section id="app-install" aria-label="앱 설치" hidden>
+  <div class="settings-row"><span>앱 설치</span><button type="button">홈 화면에 설치</button></div>
+  <p role="status"></p>
+ </section>
+ <section id="account-options" aria-label="계정">
+  <div class="settings-row"><span>계정</span><button id="settings-account-button" type="button" hidden></button></div>
+  <div class="account-content"></div><p class="account-status" role="status"></p>
+ </section>
+</dialog>
 <div id="plaza-hud" hidden>
- <button id="change-character" type="button">캐릭터 변경</button>
  <div id="plaza-names" aria-hidden="true"></div>
  <button id="mini-map-button" aria-label="전체 지도 열기">
   <canvas id="mini-map" width="240" height="240"></canvas><span>전체 지도 <kbd>M</kbd></span>
  </button>
+ <span id="plaza-lock" role="img" aria-label="광장 입장 잠김" title="광장 입장 잠김" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></span>
  <p id="respawn-status" hidden></p>
  <nav id="vehicle-seats" aria-label="차량 좌석" hidden></nav>
- <p id="prompt" hidden><kbd>E</kbd> <span>문 열기</span></p>
+ <p id="prompt" hidden><span id="prompt-use"><kbd>E</kbd> <span></span></span><span id="prompt-board" hidden><kbd>F</kbd> <span></span></span></p>
  <div id="hotbar">
   <div class="slot" id="slot-roll" title="구르기"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="10.5" fill="#ffcb75" stroke="#5a4428" stroke-width="2.2"/><circle cx="24" cy="19" r="2" fill="#3a303a"/><path d="M27 23.5l5 1.6-5 1.8z" fill="#f78a44"/><path d="M9 13.5A14 14 0 0 1 31 9.5" fill="none" stroke="#fff4c8" stroke-width="3" stroke-linecap="round"/><path d="M31.5 4.5l.4 6.6-6.4-.9z" fill="#fff4c8"/></svg><b>구르기</b><kbd>Ctrl</kbd><span class="slot-time"></span></div>
   <button type="button" class="slot active" id="slot-weapon"><span class="slot-icon"></span><span class="slot-weapon-stars"></span><b>주먹</b><svg class="category-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 11 7-8 3-1-1 3-8 7m-2-4 5 5m-2-2-3 3" /></svg><span class="slot-time"></span></button>
@@ -24,8 +89,10 @@
  </div>
 </div>
 <nav id="side-buttons" hidden aria-label="메뉴">
+ <button id="open-phone" type="button" title="휴대폰 (P)" aria-expanded="false" aria-controls="plaza-phone"><span class="phone-menu-icon" aria-hidden="true"></span><b>휴대폰</b><kbd>P</kbd></button>
  <button id="open-inventory" title="가방 (I)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 14v-3a7 7 0 0 1 14 0v3" fill="none" stroke="#5a4428" stroke-width="2.6"/><rect x="7" y="13" width="26" height="22" rx="6" fill="#e0a34e" stroke="#5a4428" stroke-width="2.4"/><rect x="15" y="20" width="10" height="6" rx="2" fill="#ffe5b0" stroke="#5a4428" stroke-width="1.8"/></svg><b>가방</b><kbd>I</kbd></button>
  <button id="open-skills" title="스킬 (K)"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 30V19M20 19l-8-7M20 19l8-7" stroke="#5a4428" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="20" cy="31" r="5" fill="#7fa79c" stroke="#5a4428" stroke-width="2.2"/><circle cx="11" cy="11" r="5" fill="#ffd16d" stroke="#5a4428" stroke-width="2.2"/><circle cx="29" cy="11" r="5" fill="#f4979d" stroke="#5a4428" stroke-width="2.2"/></svg><b>스킬</b><kbd>K</kbd></button>
+ <button id="open-quests" type="button" title="퀘스트 (J)" aria-controls="quest-log" aria-expanded="false"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 7h18a3 3 0 0 1 3 3v22H13a4 4 0 0 1-4-4V10a3 3 0 0 1 2-3z" fill="#e0a34e" stroke="#5a4428" stroke-width="2.4"/><path d="M15 8v24m4-17h8m-8 6h8" fill="none" stroke="#fff0c7" stroke-width="2.4" stroke-linecap="round"/></svg><b>퀘스트</b><kbd>J</kbd></button>
 </nav>
 <section id="inventory" class="side-panel" aria-label="가방" hidden>
  <header><h2>가방</h2><button class="panel-close" aria-label="가방 닫기" title="닫기 (I)">✕</button></header>
@@ -41,24 +108,49 @@
  <div class="inventory-info skill-info"></div>
  <small>스킬을 고른 뒤 위의 번호 칸을 눌러 장착하세요</small>
 </section>
+<section id="quest-log" class="side-panel" aria-labelledby="quest-title" hidden>
+ <header><h2 id="quest-title">퀘스트</h2><button class="panel-close" type="button" aria-label="퀘스트 닫기" title="닫기 (J)">✕</button></header>
+ <div class="quest-tabs" role="group" aria-label="퀘스트 분류"><button type="button" data-tab="active" aria-pressed="true">진행 중</button><button type="button" data-tab="done" aria-pressed="false">완료</button></div>
+ <div class="quest-list"></div>
+ <small class="quest-help">광장 주민에게 E로 말을 걸면 퀘스트를 받아요. 📍 지도에 표시를 누르면 갈 곳이 지도에 별(⭐)로 보이고, 포기한 퀘스트는 다시 받을 수 있어요.</small>
+</section>
+<section id="assistant-menu" class="side-panel assistant-menu" aria-label="비서봇" hidden>
+ <header><h2>🤖 비서봇</h2><button class="panel-close" aria-label="비서봇 창 닫기" title="닫기 (E)">✕</button></header>
+ <p class="assistant-status"></p>
+ <div class="assistant-actions"></div>
+ <small>고용한 비서봇은 따라다니고, 함께 차에 타면 운전해 줘요 · 지도(M)에서 우클릭으로 목적지</small>
+</section>
+<section id="duck-menu" class="side-panel assistant-menu" aria-label="AI 오리" hidden>
+ <header><h2>🐥 AI 오리</h2><button class="panel-close" aria-label="AI 오리 창 닫기" title="닫기 (E)">✕</button></header>
+ <p class="assistant-status"></p>
+ <div class="assistant-actions"></div>
+ <small>채팅을 "오리야"로 시작하면 AI 오리에게 말해요 · /오리 로도 돌려보낼 수 있어요</small>
+</section>
 <section id="map-panel" class="plaza-panel" aria-label="전체 지도" hidden>
- <div class="plaza-card map-card"><header><h2>광장 지도</h2><button id="close-map" aria-label="지도 닫기">닫기 <kbd>M</kbd></button></header>
- <canvas id="full-map" width="540" height="540" aria-label="광장 전체 지도"></canvas>
- <ul class="map-legend" aria-label="지도 범례"><li><i class="key-bounce"></i>트램펄린</li><li><i class="key-heal"></i>회복 온천</li><li><i class="key-boost"></i>가속 발판</li><li><i class="key-warp"></i>이동 포털</li><li><i class="key-wind"></i>바람길</li></ul>
- <p><span class="map-self">▲ 나</span><span class="map-peer">● 다른 플레이어</span><span>휠로 확대·축소 · 위쪽이 북쪽</span></p></div>
+ <div class="plaza-card map-card"><header><h2>광장 지도</h2><p class="map-keys"><span class="map-self">▲ 나</span><span class="map-peer">● 다른 플레이어</span><span class="map-npc">◆ NPC</span></p><button id="close-map" aria-label="지도 닫기">닫기 <kbd class="mouse-only">M</kbd></button></header>
+ <canvas id="full-map" width="540" height="540" aria-label="광장 전체 지도"></canvas></div>
 </section>
 <section id="controls-panel" class="plaza-panel" aria-label="조작 안내" hidden>
- <div class="plaza-card controls-card"><header><h2>광장 조작 안내</h2><button id="close-controls" aria-label="조작 안내 닫기">닫기 <kbd>H</kbd></button></header>
+ <div class="plaza-card controls-card"><header><h2>광장 조작 안내</h2><button id="close-controls" aria-label="조작 안내 닫기">닫기</button></header>
+ <p><a href="/music/credits.html" target="_blank" rel="noopener">기본 배경음악 출처</a></p>
  <dl>
   <div><dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>이동</dd></div>
-  <div><dt><kbd>Shift</kbd></dt><dd>누른 채 이동하면 달려요</dd></div>
-  <div><dt><kbd>Space</kbd></dt><dd>점프 · 자동차 운전 중에는 누르고 있는 동안 경적</dd></div>
-  <div><dt><kbd>Ctrl</kbd></dt><dd>이동 방향으로 구르기 · 구르는 동안 무적 · 쿨타임 4초</dd></div>
-  <div><dt>마우스</dt><dd>커서 방향 보기 · 좌클릭으로 공격 · 별이 오르면 연타가 늘어나요</dd></div>
-  <div><dt><kbd>I</kbd></dt><dd>가방 · 아이템을 고르고 장착 버튼·우클릭·더블클릭으로 장착, 같은 무기 2개로 강화</dd></div>
-  <div><dt><kbd>K</kbd></dt><dd>스킬 · 무기별 별 단계 스킬 보기</dd></div>
-  <div><dt><kbd>E</kbd></dt><dd>차량 탑승·하차 · 앉기·일어나기 · 문 열기·닫기 · 분수 동전 던지기</dd></div>
-  <div><dt><kbd>M</kbd></dt><dd>전체 지도 열기 / 닫기</dd></div>
- </dl><details id="account-options"><summary>계정</summary><div class="account-content"></div><p class="account-status" role="status"></p></details></div>
+  <div><dt><kbd>Shift</kbd></dt><dd>달리기</dd></div>
+  <div><dt><kbd>Space</kbd></dt><dd>점프 · 경적</dd></div>
+  <div><dt><kbd>Ctrl</kbd></dt><dd>구르기 · 비행 중 하강 · 잠수</dd></div>
+  <div><dt>좌클릭</dt><dd>공격 · 먹기</dd></div>
+  <div><dt>우클릭</dt><dd>도구 사용 · 보조 행동</dd></div>
+  <div><dt><kbd>Q</kbd> 누른 채로</dt><dd>위·아래·양옆 조준</dd></div>
+  <div><dt><kbd>P</kbd></dt><dd>휴대폰</dd></div>
+  <div><dt><kbd>U</kbd></dt><dd>3D 시점 켜기</dd></div>
+  <div><dt><kbd>Y</kbd></dt><dd>감정표현</dd></div>
+  <div><dt><kbd>I</kbd></dt><dd>가방</dd></div>
+  <div><dt><kbd>K</kbd></dt><dd>스킬</dd></div>
+  <div><dt><kbd>E</kbd></dt><dd>상호 작용</dd></div>
+  <div><dt><kbd>F</kbd></dt><dd>차량 탑승</dd></div>
+  <div><dt><kbd>H</kbd></dt><dd>상향등</dd></div>
+  <div><dt><kbd>M</kbd></dt><dd>전체 지도</dd></div>
+  <div><dt><kbd>/탈출</kbd></dt><dd>끼었을 때 빠져나오기 (채팅에 입력)</dd></div>
+ </dl></div>
 </section>
 <script type="module" src="/src/main.ts"></script></body></html>

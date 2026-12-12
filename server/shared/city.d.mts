@@ -1,31 +1,22 @@
-import type {Tower} from './towers.mjs'
-export type Block={i:number;j:number;x0:number;x1:number;z0:number;z1:number;x:number;z:number;roads:{west:boolean;east:boolean;north:boolean;south:boolean}}
-export type Building={x:number;z:number;w:number;d:number;h:number;style:number;face:number[];seed:number}
-export const cityEdge:number
-export const avenues:number[]
-export const streets:number[]
-export const roadHalf:number
-export const walkEdge:number
-export const kerb:number
-export const downtown:{x:number;z:number}
-export function onAsphalt(x:number,z:number,margin?:number):boolean
+import type {Building} from './buildings.mjs'
+import type {Blob} from './blob.mjs'
+export type Rect={x0:number;x1:number;z0:number;z1:number;x:number;z:number}
+export type Box={x:number;z:number;w:number;d:number;yaw?:number}
+export const cityArea:Blob
+export function ringPoint(a:number):[number,number]
+export function ringX(z:number,side:number):number
+export const cityRoadSpecs:import('./terrain.mjs').RoadSpec[]
 export function inCity(x:number,z:number,margin?:number):boolean
-export const blocks:Block[]
-export const park:Block
-export const cityHallBlock:Block
-export const towers:Tower[]
+export function corners(o:Box,grow?:number):number[][]
+export function boxesTouch(a:Box,b:Box,gap?:number):boolean
+export const park:Rect
 export const buildings:Building[]
-export const cityHall:{x:number;z:number;w:number;d:number;h:number}
-export const streetLamps:number[][]
-export const streetTrees:number[][]
-export const cityBenches:number[][]
-export const hydrants:number[][]
-export const trafficLights:number[][]
-export const busStops:{x:number;z:number;yaw:number}[]
-export const bins:number[][]
+export const baseCityScenery:readonly {kind:'tree';x:number;z:number}[]
+export function buildingAt(x:number,z:number,grow?:number):number
+export const parkingSpots:{x:number;z:number;yaw:number}[]
 export const parkFountain:{x:number;z:number;r:number}
 export const parkTrees:number[][]
 export const parkBenches:number[][]
 export const parkLamps:number[][]
 export const cityObstacles:object[]
-export const cityRegions:{x:number;z:number;label:string}[]
+export const cityRegions:{x:number;z:number;label:string;small?:boolean}[]

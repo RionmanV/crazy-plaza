@@ -8,12 +8,14 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "auth": "node --env-file-if-exists=.env server/index.mjs",
-    "test:auth": "node --test server/tests/index.test.mjs server/tests/postgres.test.mjs",
-    "test:plaza": "node --test server/tests/room.test.mjs server/tests/map.test.mjs",
+    "test:auth": "node --test server/tests/index.test.mjs server/tests/postgres.test.mjs server/tests/admin.test.mjs",
+    "test:plaza": "node --import ./server/tests/default-map.mjs --test server/tests/room.test.mjs server/tests/map.test.mjs server/tests/map-layout.test.mjs",
     "deploy": "powershell -NoProfile -File deploy/Deploy.ps1",
-    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/Release.ps1"
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/Release.ps1",
+    "deploy:now": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/DeployNow.ps1"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "three": "0.180.0"
   },
   "devDependencies": {

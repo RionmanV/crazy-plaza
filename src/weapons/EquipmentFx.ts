@@ -13,6 +13,8 @@ export class EquipmentFx {
  private readonly dark=new T.MeshStandardMaterial({color:0x47372b})
  private readonly up=new T.Vector3(0,1,0)
  private readonly direction=new T.Vector3()
+ private readonly hookTip=new T.Vector3()
+ private lastFrame=0
  private version=-1
  private received=0
  constructor(private readonly scene:T.Scene){
@@ -22,9 +24,11 @@ export class EquipmentFx {
   this.paint.count=0;this.paint.frustumCulled=false
   scene.add(this.paint)
  }
- update(paint:readonly Paint[],hooks:readonly Hook[],now:number,version:number){
+ update(paint:readonly Paint[],hooks:readonly Hook[],now:number,version:number,targetPosition:(id:string)=>T.Vector3|undefined){
   if(this.version!==version){this.version=version;this.received=now}
   const elapsed=now-this.received
+  const blend=1-Math.exp(-Math.min(65,Math.max(0,now-this.lastFrame))*.045)
+  this.lastFrame=now
   let count=0
   for(const p of paint){
    const left=p.left-elapsed
@@ -39,8 +43,7 @@ export class EquipmentFx {
   if(this.paint.instanceColor)this.paint.instanceColor.needsUpdate=true
   const active=new Set<number>()
   for(const h of hooks){
-   const left=h.left-elapsed
-   if(left<=0)continue
+   if(elapsed>320)continue
    active.add(h.id)
    let fx=this.hooks.get(h.id)
    if(!fx){
@@ -48,14 +51,19 @@ export class EquipmentFx {
     fist.add(new T.Mesh(this.glove,this.metal))
     for(const x of [-.15,0,.15]){const tip=new T.Mesh(this.finger,this.metal);tip.position.set(x,.04,.25);fist.add(tip)}
     rig.add(line,fist);this.scene.add(rig)
+    fist.position.set(h.tx,h.ty,h.tz)
     this.hooks.set(h.id,fx={rig,line,fist})
    }
-   const age=380-left,k=Math.min(1,age/135,left/150)
-   const dx=(h.tx-h.x)*k,dz=(h.tz-h.z)*k
-   fx.fist.position.set(h.x+dx,.94,h.z+dz)
+   const target=h.target?targetPosition(h.target):undefined
+   const tip=fx.fist.position
+   if(target){
+    this.direction.set(h.x-target.x,0,h.z-target.z).normalize()
+    tip.copy(target).addScaledVector(this.direction,.48);tip.y+=.79
+   }else tip.lerp(this.hookTip.set(h.tx,h.ty,h.tz),blend)
+   const dx=tip.x-h.x,dy=tip.y-h.y,dz=tip.z-h.z
    fx.fist.rotation.y=Math.atan2(dx,dz)
-   fx.line.position.set(h.x+dx/2,.94,h.z+dz/2)
-   this.direction.set(dx,0,dz)
+   fx.line.position.set(h.x+dx/2,h.y+dy/2,h.z+dz/2)
+   this.direction.set(dx,dy,dz)
    fx.line.scale.y=this.direction.length()
    if(fx.line.scale.y>.001)fx.line.quaternion.setFromUnitVectors(this.up,this.direction.normalize())
   }

@@ -1,4 +1,4 @@
-export type User = { id: string; name: string; email: string; nickname: string | null; gold: string; role: 'USER' | 'SUPER_ADMIN' }
+export type User = { id: string; name: string; email: string; nickname: string | null; gold: string; role: 'USER' | 'SUPER_ADMIN'; firstLoginReward: number | null }
 type Config = { configured: boolean; origin: string }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
  const res = await fetch('/api/auth/' + path, { credentials: 'same-origin', ...init })
@@ -7,6 +7,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 export const authConfig = () => request<Config>('config')
 export const currentUser = () => request<{user: User | null}>('session')
+export const claimFirstLoginReward = () => request<{claimed:boolean}>('first-login-reward',{method:'POST'})
 export async function login() {
  const config = await authConfig()
  if (!config.configured) throw new Error('Google 로그인 설정 준비 중이에요.')

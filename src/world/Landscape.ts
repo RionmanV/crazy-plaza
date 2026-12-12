@@ -1,35 +1,109 @@
+import {compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadNormals,roadSurfaces} from './RoadSurfaces'
 import * as T from 'three'
+import {riverLevel} from '../../server/shared/world.mjs'
+import {riverFlow} from '../../server/shared/terrain.mjs'
 import {box,oval,cylinder,mesh,surface} from '../core/shapes'
-import {halfSize,roads,river,bridges,ledges,boulders,bouncePads,springs,boostPads,mudPatches,warps,terrainRegions,forest,orchard,tents,windmill,windField,inCircle,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
+import {waterwayOutlines} from './Waterways'
+import {parkDeckOutline} from './WaterPark'
+import {waterpark} from '../../server/shared/waterpark.mjs'
+import {mansionGroundHole} from '../../server/shared/mansion.mjs'
+import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,forest,camp,tents,windmill,windField,inCircle,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
 
 const stone = new T.IcosahedronGeometry(1,0)
+// Hot spring water: a disc, deep teal in the middle fading to pale turquoise at the stones.
+const springSurface = new T.CircleGeometry(1,40).rotateX(-Math.PI/2)
+const steamTexture=(()=>{
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=64
+ const ctx=canvas.getContext('2d')!,fade=ctx.createRadialGradient(32,32,2,32,32,32)
+ fade.addColorStop(0,'rgba(247,250,248,.92)')
+ fade.addColorStop(.5,'rgba(247,250,248,.34)')
+ fade.addColorStop(1,'rgba(247,250,248,0)')
+ ctx.fillStyle=fade;ctx.fillRect(0,0,64,64)
+ const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace
+ return texture
+})()
+const springWater = (()=>{
+ const c=document.createElement('canvas');c.width=c.height=128
+ const g=c.getContext('2d')!,r=g.createRadialGradient(64,64,4,64,64,64)
+ r.addColorStop(0,'#1f7f86');r.addColorStop(.55,'#3fa8a3');r.addColorStop(.85,'#7fd3c4');r.addColorStop(1,'#bfeee0')
+ g.fillStyle=r;g.fillRect(0,0,128,128)
+ // A few warm shimmer rings.
+ g.strokeStyle='rgba(255,246,214,.35)';g.lineWidth=2
+ for(const rad of [22,38,50]){g.beginPath();g.arc(64,64,rad,0,Math.PI*2);g.stroke()}
+ const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
+ return new T.MeshStandardMaterial({map,roughness:.18,metalness:.05,emissive:0x2a6f66,emissiveIntensity:.35,transparent:true,opacity:.92})
+})()
 const colors = [0x9fafa4,0xa3aa8b,0xa2b1b7,0xb3a48d]
-export const trailColors = {bounce:'#d77866',spring:'#398d80',boost:'#daaa54',portal:'#8266a9',mud:'#7b694a',wind:'#638b9b'}
+export const trailColors = {mud:'#7b694a'}
 
 // A strip along a route. `kind` paints it with a texture whose uv runs in world units
 // (across the strip, and along it by distance); otherwise it is a plain colour.
-function ribbon(parent:T.Object3D,route:Ribbon,height:number,extraWidth=0,kind?:'pavers'|'dirt',from=-1,to=1){
+function ribbon(parent:T.Object3D,route:Ribbon,height:number,extraWidth=0,kind?:'pavers'|'dirt'|'asphalt',from=-1,to=1,skip?:(i:number)=>boolean,rounded=[false,false],widths?:number[]){
  const positions:number[]=[],indices:number[]=[],uvs:number[]=[]
- const [su,sv]=kind==='dirt'?[6,6]:[2.4,2.4]
+ const [su,sv]=kind==='dirt'?[6,6]:kind==='asphalt'?[8,8]:[2.4,2.4]
+ const radiusAt=(i:number)=>(widths?.[i]??route.width)/2+extraWidth
+ const normals=roadNormals(route.points)
+ // All asphalt patches sample the same texture at a world position, including where two strips overlap.
+ const uv=(x:number,z:number,side:number,distance:number)=>{
+  if(kind==='asphalt')uvs.push(x/su,z/sv)
+  else uvs.push(side/su,distance/sv)
+ }
  let travelled=0
  for(const [i,[x,z]] of route.points.entries()){
-  const a=route.points[Math.max(0,i-1)],b=route.points[Math.min(route.points.length-1,i+1)]
   if(i)travelled+=Math.hypot(x-route.points[i-1][0],z-route.points[i-1][1])
-  const length=Math.hypot(b[0]-a[0],b[1]-a[1])||1
-  const radius=route.width/2+extraWidth
-  const nx=(b[1]-a[1])/length,nz=(a[0]-b[0])/length
-  positions.push(x+nx*radius*to,height,z+nz*radius*to,x+nx*radius*from,height,z+nz*radius*from)
-  uvs.push(radius*to/su,travelled/sv,radius*from/su,travelled/sv)
-  if(i){const j=i*2;indices.push(j-2,j-1,j,j-1,j+1,j)}
+  const [nx,nz]=normals[i],radius=radiusAt(i)
+  for(const offset of [to,from]){
+   const edgeX=x+nx*radius*offset,edgeZ=z+nz*radius*offset
+   positions.push(edgeX,height,edgeZ);uv(edgeX,edgeZ,radius*offset,travelled)
+  }
+  if(i&&!skip?.(i)){const j=i*2;indices.push(j-2,j-1,j,j-1,j+1,j)}
+ }
+ for(const [end,cap] of rounded.entries()){
+  if(!cap)continue
+  const i=end?route.points.length-1:0,[x,z]=route.points[i],b=route.points[i+(end?-1:1)],radius=radiusAt(i)
+  const span=Math.hypot(x-b[0],z-b[1])||1,dx=(x-b[0])/span,dz=(z-b[1])/span,sign=end?1:-1
+  const distance=end?travelled:0,base=positions.length/3
+  positions.push(x,height,z);uv(x,z,0,distance)
+  for(let n=0;n<=12;n++){
+   const angle=(n/12-.5)*Math.PI,forward=radius*Math.cos(angle),side=radius*Math.sin(angle)
+   const edgeX=x+dx*forward+dz*side,edgeZ=z+dz*forward-dx*side
+   positions.push(edgeX,height,edgeZ);uv(edgeX,edgeZ,sign*side,distance+sign*forward)
+   if(n)indices.push(base,base+n,base+n+1)
+  }
  }
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));geometry.setIndex(indices)
  geometry.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
  geometry.computeVertexNormals()
  const tint=new T.Color(route.color).lerp(new T.Color(0xffffff),.35).getHex()
- const surfaceMesh=mesh(parent,geometry,kind?surface(kind,kind==='dirt'?0xffffff:tint):new T.Color(route.color).getHex(),0,0,0)
+ const surfaceMesh=mesh(parent,geometry,kind?surface(kind,kind==='pavers'?tint:0xffffff):new T.Color(route.color).getHex(),0,0,0)
  surfaceMesh.castShadow=false
  return surfaceMesh
+}
+export function terrainGround(parent:T.Group){
+ const h=halfSize,ground=new T.Shape([new T.Vector2(-h,-h),new T.Vector2(h,-h),new T.Vector2(h,h),new T.Vector2(-h,h)])
+ // The river, the lakes and their banks are sunk below the grass (see Waterways).
+ for(const loop of waterwayOutlines())ground.holes.push(new T.Path(loop))
+ ground.holes.push(new T.Path(parkDeckOutline().getPoints()))
+ ground.holes.push(new T.Path(mansionGroundHole.map(([x,z])=>new T.Vector2(x,z))))
+ mesh(parent,new T.ShapeGeometry(ground).rotateX(-Math.PI/2),0xb4cb82,0,-.015,0).castShadow=false
+}
+// Roads that cross or join get their own height layer, with harder surfacing on top, with
+// clear gaps between layers so they never flicker against each other. Each road's stone edging is
+// left out wherever it would lie on another road's surface, so joins meet cleanly instead of
+// edging lines running across the other road.
+type Laid={route:Ribbon;layer:number}
+function layRoads():Laid[]{
+ const list=roads.filter(r=>r.points.length>1)
+ const near=(a:Ribbon,b:Ribbon)=>a.points.some(([x,z])=>b.points.some(([u,v])=>Math.abs(x-u)+Math.abs(z-v)<(a.width+b.width)/2+.5))
+ const order=list.map((_,i)=>i).sort((a,b)=>compareSurfaces(list[a],list[b])||b-a)
+ const layer:number[]=[]
+ for(const i of order){
+  let top=-1
+  for(const j of order){if(j===i)break;if(near(list[i],list[j]))top=Math.max(top,layer[j])}
+  layer[i]=top+1
+ }
+ return list.map((route,i)=>({route,layer:layer[i]}))
 }
 function stain(parent:T.Object3D,place:Circle,color:number,y:number,seed:number){
  const outline=new T.Shape()
@@ -43,18 +117,7 @@ function stain(parent:T.Object3D,place:Circle,color:number,y:number,seed:number)
  const patch=mesh(parent,new T.ShapeGeometry(outline),color,place.x,y,place.z)
  patch.rotation.x=-Math.PI/2;patch.castShadow=false
 }
-function stoneSteps(group:T.Group){
- for(const [i,p] of ledges.filter(l=>!l.kind).entries()){
-  box(group,colors[i%colors.length],p.x,p.top/2,p.z,p.w*2,p.top,p.d*2)
-  box(group,0xd4c7a4,p.x,p.top-.085,p.z,p.w*2+.05,.17,p.d*2+.04)
-  for(const side of [-1,1]){
-   const chip=mesh(group,stone,colors[(i+1)%colors.length],p.x+side*(p.w-.13),p.top*.35,p.z+p.d)
-   chip.scale.set(.36,p.top*.36,.28);chip.rotation.y=i
-  }
-  for(let k=0;k<3;k++){
-   cylinder(group,k===1?0xf5db9a:0xd7bc8c,p.x+k*.59-.59,p.top+.012,p.z-.17*k,.12,.12,.025,10)
-  }
- }
+function rocks(group:T.Group){
  for(const [i,[x,z,r]] of boulders.entries()){
   const base=mesh(group,stone,colors[i%colors.length],x,r*.38,z)
   base.scale.set(r,r*.86,r*.93);base.rotation.y=i*.63
@@ -71,8 +134,9 @@ function bridgeDeck(group:T.Group,bridge:Bridge){
   box(path,i%3?0xba8d61:0xc99d6e,0,.036,z,bridge.width,.1,bridge.length/count-.04)
  }
  for(const x of [-2.25,2.25]){
-  box(path,0x7d6650,x,.92,0,.13,.13,19.7)
-  for(let z=-9;z<=9;z+=3)box(path,0xa57957,x,.49,z,.19,.99,.19)
+  const rail=bridge.length-.55,span=bridge.length/2-1.125,posts=Math.ceil(span*2/3)
+  box(path,0x7d6650,x,.92,0,.13,.13,rail)
+  for(let i=0;i<=posts;i++)box(path,0xa57957,x,.49,-span+i*span*2/posts,.19,.99,.19)
  }
 }
 
@@ -86,51 +150,60 @@ function campGround(group:T.Group){
   box(group,0xc0a487,x,.04,z+2.36,2.75,.08,1.06)
   for(const side of [-1,1])box(group,0x765748,x+side*2.34,.12,z, .12,.24,3.8)
  }
- const x=-104,z=-28
- cylinder(group,0xaa8064,x,.023,z,3.4,3.4,.045,28).castShadow=false
- for(let i=0;i<9;i++){
-  const a=i*Math.PI*2/9
-  oval(group,0xa49789,x+Math.cos(a)*1.03,.19,z+Math.sin(a)*1.03,.31,.21,.29)
- }
- for(const side of [-1,1])box(group,0x855f4c,x+side*.18,.11,z,.32,.22,1.35).rotation.y=side*.58
- for(let i=0;i<3;i++){
-  const a=i*Math.PI*2/3,seat=new T.Group();seat.position.set(x+Math.cos(a)*2.6,0,z+Math.sin(a)*2.6)
-  seat.rotation.y=-a+Math.PI/2;group.add(seat)
-  box(seat,0xa97d57,0,.39,0,1.48,.22,.46)
-  for(const side of [-1,1])box(seat,0x7d5c49,side*.5,.17,0,.22,.33,.39)
- }
+ const {x,z}=camp
+ cylinder(group,0xaa8064,x,.023,z,4.9,4.9,.045,32).castShadow=false
 }
 
 export class Landscape {
  private time=0
  private readonly rotor=new T.Group()
  private readonly windStreaks:T.Mesh[]=[]
- private readonly ember:T.Mesh
  private readonly currents:{mesh:T.Mesh;offset:number}[]=[]
  private readonly pads:{disc:T.Mesh;rims:T.Mesh[];radius:number;pressedAt:number}[]=[]
- private readonly gates:T.Group[]=[]
  private readonly glow:T.Mesh[]=[]
- constructor(staticParts:T.Group,private scene:T.Scene,trees:number[][]) {
+ private readonly steam:{x:number;z:number;r:number;puffs:T.Sprite[]}[]=[]
+ constructor(staticParts:T.Group,private scene:T.Scene,trees:number[][],omitRoads=false) {
   for(const [i,region] of terrainRegions.entries()){
+   // The water park has its own deck and see-through water; a ground stain would show under the water.
+   if(region.label===waterpark.label)continue
    stain(staticParts,region,new T.Color(region.color).getHex(),-.011+i*.0004,i)
    const nest={...region,r:region.r*.82}
    const light=new T.Color(region.color).lerp(new T.Color(0xefdbb5),.17)
    stain(staticParts,nest,light.getHex(),-.008+i*.00035,i+.7)
   }
   // Paved roads: brick paving with a stone edging on both sides. Trails: packed dirt.
-  for(const [i,route] of roads.entries()){
-   const y=.004+i*.0002
+  const laid=omitRoads?[]:layRoads(),{surfaces,covers:onOther}=roadSurfaces(laid.map(({route})=>route))
+  for(const [i,{route,layer}] of laid.entries()){
+   const y=.006+layer*.0035,surface=surfaces[i],widths=surface.widths
+   const cut=(k:number)=>{const a=route.points[k-1],b=route.points[k];return !!riverFlow((a[0]+b[0])/2,(a[1]+b[1])/2,true)}
    if(route.kind==='trail'){
-    ribbon(staticParts,{...route,color:'#8f7a55'},y-.001,.5)
-    ribbon(staticParts,route,y,0,'dirt')
+    const outer=offsetEdge(surface,1,.38),inner=offsetEdge(surface,-1,.38)
+    const hide=outer.map(([x,z],k)=>onOther(x,z,i)||onOther(inner[k][0],inner[k][1],i))
+    ribbon(staticParts,{...route,color:'#8f7a55'},y-.002,.5,undefined,-1,1,k=>cut(k)||hide[k]&&hide[k-1],[false,false],widths)
+    ribbon(staticParts,route,y,0,'dirt',-1,1,cut,[false,false],widths)
     continue
    }
-   ribbon(staticParts,route,y,0,'pavers')
-   for(const side of [-1,1])ribbon(staticParts,{...route,color:'#cdb995'},y+.012,.12,undefined,side>0?.86:-1,side>0?1:-.86)
+   // City roads (the ring round the plazas and every road outside it): asphalt with white edge
+   // lines and a dashed yellow centre line, left out where another road crosses.
+   if(route.kind==='asphalt'){
+    const ends=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>!onOther(x,z,i)&&!cut(end?route.points.length-1:1))
+    ribbon(staticParts,route,y,0,'asphalt',-1,1,cut,route.ring?[false,false]:ends,widths)
+    // Only the marking touched by the branch is removed. The other side of a T-junction keeps its line.
+    for(const side of [-1,1]){
+     const edge=offsetEdge(surface,.905*side)
+     ribbon(staticParts,{...route,color:'#ece8dc'},y+.0013,0,undefined,side>0?.88:-.93,side>0?.93:-.88,k=>cut(k)||joinsRoad(edge,k,i,onOther),[false,false],widths)
+    }
+    ribbon(staticParts,{...route,color:'#e5bd45'},y+.0016,0,undefined,-.022,.022,k=>cut(k)||!inRoadDash(surface,k)||joinsRoad(route.points,k,i,onOther),[false,false],widths)
+    continue
+   }
+   const roundEnds=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>
+    !onOther(x,z,i)&&!cut(end?route.points.length-1:1))
+   ribbon(staticParts,route,y,0,'pavers',-1,1,cut,roundEnds,widths)
+   for(const side of [-1,1]){
+    const edges=offsetEdge(surface,.93*side,.12)
+    ribbon(staticParts,{...route,color:'#cdb995'},y+.0013,.12,undefined,side>0?.86:-1,side>0?1:-.86,k=>cut(k)||joinsRoad(edges,k,i,onOther),[false,false],widths)
+   }
   }
-  ribbon(staticParts,{...river,color:'#aba77c'},.018,.83)
-  ribbon(staticParts,river,.025)
-  ribbon(staticParts,{...river,width:river.width*.52,color:'#8ac9c4'},.027)
   for(const bridge of bridges)bridgeDeck(staticParts,bridge)
   for(const [i,patch] of mudPatches.entries()){
    stain(staticParts,patch,i%2?0xb49a70:0xa99264,.047+i*.001,i)
@@ -143,7 +216,6 @@ export class Landscape {
   }
   campGround(staticParts)
   const {x,z}=windmill
-  this.ember=oval(this.scene,0xffbf73,-104,.38,-28,.24,.55,.24);this.ember.castShadow=false
   cylinder(staticParts,0xdcc69d,x,2.32,z,.92,windmill.r,4.64,12)
   cylinder(staticParts,0x9b665b,x,5.31,z,0,1.14,1.35,12)
   this.rotor.position.set(x,4.08,z+1.04);this.scene.add(this.rotor)
@@ -158,10 +230,9 @@ export class Landscape {
    streak.rotation.y=-Math.atan2(windField.dz,windField.dx);streak.castShadow=false
    this.windStreaks.push(streak)
   }
-  stoneSteps(staticParts)
+  rocks(staticParts)
   for(const [i,[x,z]] of trees.entries()){
-   // (Orchard fruit hangs on the knockable trees, see World.prop.)
-   if(!inCircle(x,z,orchard)&&inCircle(x,z,forest)&&i%4===0){
+   if(inCircle(x,z,forest)&&i%4===0){
     for(let j=0;j<3;j++){
      const a=j*2.09,x1=x+Math.cos(a)*1.18,z1=z+Math.sin(a)*1.25,h=.18+.05*j
      cylinder(staticParts,0xe9d4af,x1,h/2,z1,.06,.07,h,8)
@@ -170,13 +241,6 @@ export class Landscape {
    }
   }
   this.createGimmicks(staticParts)
-  for(let i=0;i<54;i++){
-   const index=(i*11)%river.points.length,[x,z]=river.points[index]
-   if(onBridge(x,z))continue
-   const spark=oval(scene,i%3?0xacddd4:0xd2e9d8,x,.034,z,.43,.004,1.1)
-   spark.castShadow=false
-   this.currents.push({mesh:spark,offset:i*13.7})
-  }
   // Silhouettes beyond the playable fence. No solid geometry intrudes into routes.
   for(let i=0;i<20;i++){
    const a=i*2.399,distance=halfSize+8+(i%3)*6
@@ -189,11 +253,11 @@ export class Landscape {
  private createGimmicks(group:T.Group){
   for(const pad of bouncePads){
    cylinder(group,0xe5a192,pad.x,.095,pad.z,pad.r+.48,pad.r+.57,.19,48)
-   const disc=cylinder(this.scene,0xbd6365,pad.x,.211,pad.z,pad.r,pad.r,.05,48)
+   const disc=cylinder(this.scene,0xbd6365,pad.x,bouncePadTop-.025,pad.z,pad.r,pad.r,.05,48)
    disc.castShadow=false
    const rims=[.38,.65,.87].map(factor=>{
     const r=pad.r*factor
-    const band=mesh(this.scene,new T.RingGeometry(r-.07,r+.07,48),0xffdbb4,pad.x,.24,pad.z)
+    const band=mesh(this.scene,new T.RingGeometry(r-.07,r+.07,48),0xffdbb4,pad.x,bouncePadTop+.006,pad.z)
     band.rotation.x=-Math.PI/2;band.castShadow=false
     return band
    })
@@ -203,35 +267,24 @@ export class Landscape {
     oval(group,i%2?0xefb991:0xf6d1a3,pad.x+Math.cos(a)*(pad.r+.27),.25,pad.z+Math.sin(a)*(pad.r+.27),.22,.15,.22)
    }
   }
-  for(const p of springs){
-   cylinder(group,0xa8c7a0,p.x,.095,p.z,p.r+.31,p.r+.58,.2,32)
-   const glow=cylinder(this.scene,0x7dcab5,p.x,.198,p.z,p.r,p.r,.03,40)
-   glow.castShadow=false;this.glow.push(glow)
-   for(let i=0;i<9;i++){
-    const a=i*2.4
-    oval(group,0xbce1d0,p.x+Math.cos(a)*(p.r-.19),.28,p.z+Math.sin(a)*(p.r-.19),.26,.23,.24)
+  // Hot springs: a warm pool sunk into the ground (ducks wade in up to the waist, see
+  // world.waterDepth), ringed with round stones, darker where it is deep, and steaming.
+  for(const [n,p] of springs.entries()){
+   // A ring of stones round the rim (more of them round a bigger pool).
+   const stones=Math.max(22,Math.round(p.r*Math.PI*2/1.05))
+   for(let i=0;i<stones;i++){
+    const a=i/stones*Math.PI*2+n,big=i%3===0
+    const s=oval(group,i%2?0xb8b2a4:0xa39d90,p.x+Math.cos(a)*(p.r+.22),.1,p.z+Math.sin(a)*(p.r+.22),big?.52:.42,big?.3:.24,big?.44:.36)
+    s.rotation.y=a
    }
-   for(const a of [-1,1])box(group,0xf3f4cc,p.x,.225,p.z,a===1?1.6:.44,.027,a===1?.44:1.6).castShadow=false
-  }
-  for(const p of boostPads){
-   cylinder(group,0xc9aa67,p.x,.059,p.z,p.r+.24,p.r+.24,.12,32)
-   cylinder(group,0xf0d083,p.x,.132,p.z,p.r,p.r,.044,32)
-   for(const z of [-1.2,0,1.2])for(const side of [-1,1])
-    box(group,0xfff0b3,p.x+side*.37,.166,p.z+z,.25,.037,1.15).rotation.y=side*.68
-  }
-  for(const [i,p] of warps.entries()){
-   cylinder(group,0x8c79a9,p.x,.145,p.z,2.15,2.3,.29,24)
-   cylinder(group,[0xccabdb,0xccabdb,0x96c5bd,0x96c5bd,0xe2c48a,0xe2c48a][i]??0xccabdb,p.x,.296,p.z,1.89,1.89,.038,24)
-   for(const x of [-1.48,1.48]){
-    cylinder(group,0xb5a8c2,p.x+x,1.05,p.z,.19,.21,1.64,8)
-    oval(group,0xe6d4f3,p.x+x,1.94,p.z,.29,.28,.28)
+   const water=mesh(this.scene,springSurface,springWater,p.x,.07,p.z);water.scale.setScalar(p.r+.08);water.castShadow=false
+   this.glow.push(water)
+   const puffs:T.Sprite[]=[]
+   for(let k=0;k<14;k++){
+    const puff=new T.Sprite(new T.SpriteMaterial({map:steamTexture,transparent:true,opacity:0,depthWrite:false}))
+    puff.userData.seed=k;this.scene.add(puff);puffs.push(puff)
    }
-   const gate=new T.Group();gate.position.set(p.x,.402,p.z);this.scene.add(gate);this.gates.push(gate)
-   for(let k=0;k<5;k++){
-    const a=k*Math.PI*2/5
-    const star=mesh(gate,stone,i<2?0xf4e4fd:0xe4ffe6,Math.cos(a)*1.34,.28,Math.sin(a)*1.34)
-    star.scale.set(.11,.22,.11);star.castShadow=false
-   }
+   this.steam.push({x:p.x,z:p.z,r:p.r,puffs})
   }
  }
  bounceAt(x:number,z:number){
@@ -239,12 +292,11 @@ export class Landscape {
    if(Math.hypot(x-pad.disc.position.x,z-pad.disc.position.z)<pad.radius)pad.pressedAt=this.time
   }
  }
- update(dt:number,x:number,z:number){
+ update(dt:number,x:number,z:number,sees:(x:number,z:number,r:number)=>boolean=(px,pz,r)=>Math.hypot(x-px,z-pz)<r){
   this.time+=dt
   this.rotor.rotation.z-=dt*.87
-  this.ember.scale.y=.83+Math.sin(this.time*11)*.17
   for(const [i,streak] of this.windStreaks.entries()){
-   streak.visible=Math.hypot(x-windField.x,z-windField.z)<30
+   streak.visible=sees(windField.x,windField.z,30)
    if(!streak.visible)continue
    const t=(this.time*.24+i*.217)%1
    streak.position.set(windField.x+(t-.5)*12,.48+(i%4)*.37+Math.sin(t*Math.PI)*.8,windField.z+Math.sin(i*2.4)*4+(t-.5)*3.7)
@@ -253,24 +305,33 @@ export class Landscape {
   for(const [i,current] of this.currents.entries()){
    const index=(Math.floor(current.offset+this.time*6)+i)%river.points.length
    const [px,pz]=river.points[index],a=river.points[(index+1)%river.points.length]
-   current.mesh.visible=Math.hypot(x-px,z-pz)<27&&!onBridge(px,pz)
+   current.mesh.visible=sees(px,pz,27)&&!onBridge(px,pz)
    if(!current.mesh.visible)continue
    current.mesh.position.x=px+Math.sin(i*4.7+this.time)*3.65
    current.mesh.position.z=pz+Math.cos(i*3.4)*2.4
    current.mesh.rotation.y=Math.atan2(a[0]-px,a[1]-pz)
   }
-  for(const [i,pad] of this.pads.entries()){
-   const beat=Math.sin(this.time*4+i)
+  for(const pad of this.pads){
    const recoil=.09*Math.exp(-10*(this.time-pad.pressedAt))
-   pad.disc.position.y=.245+beat*.008-recoil*.2
+   pad.disc.position.y=bouncePadTop-.025-recoil*.2
    pad.rims.forEach((ring,j)=>{
     ring.position.y=pad.disc.position.y+.031
     ring.scale.setScalar(1+recoil*(j+1)*.14)
    })
   }
-  for(const [i,glow] of this.glow.entries())glow.position.y=.21+Math.sin(this.time*2+i)*.014
-  for(const [i,gate] of this.gates.entries()){
-   gate.rotation.y+=dt*(i%2?-.65:.65);gate.position.y=.53+Math.sin(this.time*2.1+i)*.13
+  for(const [i,glow] of this.glow.entries()){glow.position.y=.07+Math.sin(this.time*2+i)*.012;glow.rotation.y+=dt*.05}
+  // Warm steam: puffs rise from the water, swell and fade, drifting a little with the breeze.
+  for(const spring of this.steam){
+   const near=sees(spring.x,spring.z,45)
+   for(const puff of spring.puffs){
+    puff.visible=near
+    if(!near)continue
+    const k=puff.userData.seed as number,t=(this.time*.18+k/spring.puffs.length)%1,a=k*2.39996,spot=spring.r*(.25+.6*((k*.618)%1))
+    puff.position.set(spring.x+Math.cos(a)*spot+t*.9,.25+t*2.8,spring.z+Math.sin(a)*spot-t*.4)
+    const size=.65+t*2.0
+    puff.scale.set(size,size*1.24,1)
+    puff.material.opacity=Math.sin(t*Math.PI)**1.5*.53
+   }
   }
  }
 }

@@ -5,12 +5,15 @@ import {random} from '../../server/shared/random.mjs'
 // stone and building facades. Each one tiles; `size` is how many world units one tile covers,
 // and the geometry's uv is set in world units divided by that size (see shapes.textured).
 export type Surface='asphalt'|'sidewalk'|'pavers'|'brick'|'dirt'|'stone'|'concrete'|'lawn'|'wood'|'tile'|
- 'glass'|'office'|'brickFacade'|'whiteFins'|'tealGlass'|'sandstone'|'shopfront'|'towerGlass'
+ 'glass'|'office'|'brickFacade'|'whiteFins'|'tealGlass'|'sandstone'|'shopfront'|'towerGlass'|
+ // Plain wall finishes (no windows painted on: city buildings get real window frames, see Buildings.ts).
+ 'stucco'|'panel'|'curtain'|'ashlar'|'facadeBrick'
 export const tileSize:Record<Surface,[number,number]>={
  asphalt:[8,8],sidewalk:[3,3],pavers:[2.4,2.4],brick:[2,2],dirt:[6,6],stone:[3,3],concrete:[4,4],lawn:[6,6],wood:[2,2],tile:[2.4,2.4],
  // Facades: two bays by two storeys.
  glass:[6,7.2],office:[6,7.2],brickFacade:[6,7.2],whiteFins:[6,7.2],tealGlass:[6,7.2],sandstone:[6,7.2],
- shopfront:[6,4],towerGlass:[5.4,3.6]
+ shopfront:[6,4],towerGlass:[5.4,3.6],
+ stucco:[3,3],panel:[3.6,3.6],curtain:[3,3.6],ashlar:[2.4,1.8],facadeBrick:[1.6,1.6]
 }
 const cache=new Map<Surface,T.CanvasTexture>()
 type Paint=(g:CanvasRenderingContext2D,s:number,r:()=>number)=>void
@@ -33,6 +36,26 @@ function windows(g:CanvasRenderingContext2D,s:number,r:()=>number,wall:string,fr
  }
 }
 const painters:Record<Surface,Paint>={
+ // Smooth render: a pale even colour with a faint trowelled mottle (tinted per building).
+ stucco:(g,s,r)=>{g.fillStyle='#f3efe7';g.fillRect(0,0,s,s)
+  for(let i=0;i<70;i++){g.fillStyle=r()<.5?'rgba(255,255,255,.18)':'rgba(170,160,140,.08)';g.beginPath();g.ellipse(r()*s,r()*s,10+r()*30,6+r()*16,r()*3,0,7);g.fill()}
+  grit(g,s,r,500,['#e2ddd2','#fbf9f4'],1.2)},
+ // Large precast panels with dark joints.
+ panel:(g,s,r)=>{g.fillStyle='#d4d2cc';g.fillRect(0,0,s,s);grit(g,s,r,700,['#c9c6bf','#dedcd6'],1.3)
+  g.fillStyle='rgba(70,72,76,.55)';g.fillRect(0,0,s,3);g.fillRect(0,0,3,s);g.fillRect(0,s/2-1,s,2)
+  g.fillStyle='rgba(255,255,255,.25)';g.fillRect(0,3,s,2);g.fillRect(3,0,2,s)},
+ // Glass curtain wall: sky reflections streaking down the panes (the mullions are real geometry).
+ curtain:(g,s,r)=>{const grad=g.createLinearGradient(0,0,s*.3,s);grad.addColorStop(0,'#a9cbdb');grad.addColorStop(.55,'#7fa6bb');grad.addColorStop(1,'#5f8396')
+  g.fillStyle=grad;g.fillRect(0,0,s,s)
+  for(let i=0;i<5;i++){g.fillStyle=`rgba(255,255,255,${.05+r()*.12})`;const x=r()*s;g.beginPath();g.moveTo(x,0);g.lineTo(x+20+r()*40,0);g.lineTo(x-30+r()*20,s);g.lineTo(x-50,s);g.fill()}},
+ // Cut stone in courses.
+ ashlar:(g,s,r)=>{g.fillStyle='#bfb29a';g.fillRect(0,0,s,s);const rows=4,h=s/rows
+  for(let k=0;k<rows;k++)for(let c=-1;c<3;c++){const w=s/2,x=c*w+(k%2?w/2:0)
+   g.fillStyle=['#e7dcc6','#e0d3bb','#ece2cf','#dccfb6'][Math.floor(r()*4)];g.fillRect(x+2,k*h+2,w-4,h-4)}
+  grit(g,s,r,600,['#d2c6ae','#f3ead9'],1.2)},
+ // Facing brick (small, even bricks with pale mortar).
+ facadeBrick:(g,s,r)=>{g.fillStyle='#d9cbb8';g.fillRect(0,0,s,s);const rows=8,bw=s/3,bh=s/rows
+  for(let k=0;k<rows;k++)for(let c=-1;c<4;c++){const x=c*bw+(k%2?bw/2:0);g.fillStyle=['#b4614a','#a95a44','#bd6a51','#9e543f','#b86a4f'][Math.floor(r()*5)];g.fillRect(x+2,k*bh+2,bw-4,bh-4)}},
  asphalt:(g,s,r)=>{g.fillStyle='#5d6266';g.fillRect(0,0,s,s);grit(g,s,r,2600,['#6c7176','#50555a','#73787c','#474b4f'],1.4)
   g.strokeStyle='rgba(40,42,45,.35)';g.lineWidth=1.2;for(let i=0;i<3;i++){g.beginPath();let x=r()*s,y=r()*s;g.moveTo(x,y);for(let k=0;k<6;k++){x+=(r()-.5)*40;y+=(r()-.5)*40;g.lineTo(x,y)}g.stroke()}},
  sidewalk:(g,s,r)=>{g.fillStyle='#c9c5bb';g.fillRect(0,0,s,s);grit(g,s,r,900,['#d6d2c9','#b9b5ab'],1.2)

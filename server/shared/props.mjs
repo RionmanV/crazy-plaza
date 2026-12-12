@@ -17,7 +17,9 @@ export function knockProp(state,open,id,dirX,dirZ,power,time){
  const length=Math.hypot(dirX,dirZ)||1,ux=dirX/length,uz=dirZ/length,dir=Math.atan2(ux,uz)
  const now=state.get(id)??{dx:0,dz:0,yaw:0,fall:0,dir,hits:0}
  now.hits++;now.until=time+propLife
- if(prop.kind==='tree'){if(!now.fall)Object.assign(now,{fall:1,dir})}
+ if(prop.house<0){
+  if(!now.fall)Object.assign(now,{fall:1,dir,dx:prop.kind==='bench'?ux*.38:0,dz:prop.kind==='bench'?uz*.38:0})
+ }
  else{
   const [hx,hz]=houses[prop.house]
   const distance=slide[prop.kind]*(.8+.4*power)

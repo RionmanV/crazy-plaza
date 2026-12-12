@@ -1,0 +1,13 @@
+export type HomeState={home:string;price:number;forSale:boolean;owner:string|null;ownerName:string|null;guests:{id:string;name:string|null}[]}
+export const homeHouse:Record<string,number>
+export function homeOfHouse(index:number):string|null
+export function homeAt(x:number,z:number,y?:number):string|null
+export function homeExit(id:string):{x:number;z:number}
+export function mayEnter(state:{owner:string|null;guests?:{id:string}[]}|undefined,uid:string|null|undefined):boolean
+export function lockedHomes(states:Map<string,{owner:string|null;guests?:{id:string}[]}>,uid:string|null|undefined):Set<string>
+export function homeBarrier(locked:Set<string>|null|undefined):((x:number,z:number,y?:number)=>boolean)|null
+export function homeOfDoor(index:number):string|null
+export type HomeSpot={home:string;slot:number;x:number;z:number;y:number;yaw:number;w:number;d:number}
+export function homeSpots(id:string):HomeSpot[]
+export function spotOf(id:string,x:number,z:number,y?:number):HomeSpot|null
+export function parkingBarrier(states:Map<string,{owner:string|null}>,uid:string|null|undefined):((x:number,z:number)=>boolean)|null

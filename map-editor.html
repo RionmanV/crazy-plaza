@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#182722">
+ <title>맵 편집기 · Crazy Plaza</title>
+</head>
+<body>
+ <header class="toolbar">
+  <div class="brand"><img src="/plaza-app-192.png" alt=""><div><strong>맵 편집기</strong><small>Crazy Plaza</small></div></div>
+  <div class="history">
+   <button id="undo" type="button" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
+   <button id="redo" type="button" title="다시 하기 (Ctrl+Y)">↷ 다시</button>
+  </div>
+  <div class="actions">
+   <span id="apply-state" class="apply-state" data-state="applied">게임에 적용됨</span>
+   <label class="auto-apply"><input id="auto-apply" type="checkbox" checked> 바로 적용</label>
+   <button id="apply-file" type="button">게임에 적용</button>
+   <button id="load-file" type="button">파일 열기</button>
+   <button id="export-file" type="button">다른 이름으로 저장</button>
+   <a href="/" target="_blank" rel="noopener">게임 열기 ↗</a>
+  </div>
+  <input id="file-input" type="file" accept="application/json,.json" hidden>
+ </header>
+ <main class="workspace">
+  <aside class="panel library">
+   <h1>배치할 물체</h1>
+   <p>골라서 지도를 클릭하세요. 대저택과 명소는 눌러서 찾아가 끌어 옮겨요.</p>
+   <div id="palette"></div>
+  </aside>
+  <section class="viewport" aria-label="맵 작업 영역">
+   <canvas id="map" tabindex="0" aria-label="위에서 본 지도"></canvas>
+   <div class="view-buttons">
+    <button id="home" type="button">광장</button>
+    <button id="fit" type="button">전체 지도</button>
+    <button id="snapshot" type="button">지도 그림 새로 찍기</button>
+   </div>
+   <div id="map-state" class="map-state" hidden></div>
+   <div class="map-help">클릭: 가장 가까운 것 고르기 · 끌기: 옮기기 · 우클릭 드래그: 화면 이동 · 휠: 확대</div>
+   <output id="map-position" class="map-position"></output>
+  </section>
+  <aside class="panel inspector">
+   <h2>선택한 물체</h2>
+   <p id="selection-empty">지도에서 건물·차량·도로를 고르세요.</p>
+   <form id="selection" hidden>
+    <strong id="object-name"></strong>
+    <div class="properties">
+     <label>X <input id="object-x" type="number" step="0.1"></label>
+     <label>Z <input id="object-z" type="number" step="0.1"></label>
+     <label id="rotation-row">방향 <input id="object-yaw" type="number" step="1">°</label>
+    </div>
+    <div id="turn-buttons" class="turn-buttons">
+     <button type="button" data-turn="-90" title="Shift+Q">⟲ 90°</button>
+     <button type="button" data-turn="-15" title="Q">⟲ 15°</button>
+     <button type="button" data-turn="15" title="E">15° ⟳</button>
+     <button type="button" data-turn="90" title="Shift+E">90° ⟳</button>
+    </div>
+    <p id="object-note" class="note"></p>
+    <div class="row-actions">
+     <button id="duplicate-object" type="button" title="Ctrl+D">복제</button>
+     <button id="reset-object" type="button"></button>
+    </div>
+   </form>
+   <section id="road-properties" hidden>
+    <strong id="road-name"></strong>
+    <label id="road-kind-row" class="field">종류 <select id="road-kind"></select></label>
+    <label class="field"><span id="road-width-label">도로 폭</span> <input id="road-width" type="number" min="2" max="14" step="0.1"> m</label>
+    <label id="road-layer-row" class="field">겹침 순서 <select id="road-layer"><option value="0">자동</option><option value="2">맨 위</option><option value="1">위</option><option value="-1">아래</option><option value="-2">맨 아래</option></select></label>
+    <label id="road-curve-row" class="check"><input id="road-curve" type="checkbox"> 곡선으로 잇기</label>
+    <label id="road-closed-row" class="check"><input id="road-closed" type="checkbox"> 한 바퀴로 잇기 (둘레길)</label>
+    <p id="road-help" class="note"></p>
+    <div class="row-actions">
+     <button id="road-finish" type="button">도로 완성</button>
+     <button id="road-undo" type="button">마지막 점 취소</button>
+     <button id="road-reset" type="button">원래대로</button>
+     <button id="road-delete" type="button">도로 삭제</button>
+    </div>
+   </section>
+   <label class="check snap"><input id="snap" type="checkbox" checked> 1m 간격에 맞추기</label>
+   <label class="check snap"><input id="edit-scenery" type="checkbox"> 개별 건물·소품 편집</label>
+   <p class="note">지도를 확대하면 나무·바위·벤치·가로등을 고를 수 있어요.</p>
+   <label class="check snap"><input id="show-removed" type="checkbox"> 지운 도로 보기</label>
+   <details class="keys">
+    <summary>단축키</summary>
+    <ul>
+     <li><kbd>Q</kbd>/<kbd>E</kbd> 15° 회전 (<kbd>Shift</kbd> 90°)</li>
+     <li>방향키 0.1m 이동 (<kbd>Shift</kbd> 1m)</li>
+     <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> 되돌리기 / 다시</li>
+     <li><kbd>Ctrl</kbd>+<kbd>D</kbd> 복제 · <kbd>Delete</kbd> 삭제</li>
+     <li>도로 그리기: 클릭으로 점, 누른 채 끌면 손으로 그리기 · 다른 길 가까이 찍으면 붙음 (<kbd>Alt</kbd>: 안 붙음)</li>
+     <li>도로 위 더블클릭: 점 추가</li>
+     <li>점 클릭 후 <kbd>Delete</kbd> (또는 점 우클릭): 점 삭제</li>
+     <li>우클릭·휠 드래그: 화면 이동 · 빈 곳 드래그도 이동</li>
+     <li><kbd>Enter</kbd> 도로 완성 · <kbd>Esc</kbd> 취소</li>
+    </ul>
+   </details>
+   <p id="status" role="status"></p>
+  </aside>
+ </main>
+ <script type="module" src="/src/editor/MapEditor.ts"></script>
+</body>
+</html>

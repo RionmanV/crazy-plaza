@@ -1,0 +1,10 @@
+export const botShop:{x:number;z:number;w:number;d:number;wall:number;height:number;glassTop:number;label:string}
+export const shopGlassZ:number
+export const assistantDesks:[number,number][]
+export const duckHomes:[number,number][]
+export const shopYaw:number
+export function shopFront(x:number):[number,number]
+export const botShopWalls:{x:number;z:number;w:number;d:number;top:number;glass?:boolean}[]
+export function inBotShop(x:number,z:number):boolean
+export function shopHome(bot:{x:number;z:number;y?:number;vy?:number;warped:number},x:number,z:number,walk:(x:number,z:number,d:number)=>void,far?:number):boolean
+export function popOut(bot:{x:number;z:number;warped:number}):void

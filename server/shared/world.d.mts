@@ -1,8 +1,12 @@
 export const halfSize:number
 export const maxHealth:number
 export const healingPerSecond:number
+export const restAfter:number
+export const restHealing:number
 export const walkSpeed:number
+export const footTrust:number
 export const runSpeed:number
+export const swimSprint:number
 export const dodgeTime:number
 export const dodgeSpeed:number
 export const dodgeCooldown:number
@@ -14,17 +18,30 @@ export const gravity:number
 export const duckScale:number
 export const spawnPoints:number[][]
 export const trees:number[][]
-export const house:{w:number;d:number;doorX:number;doorHalf:number}
+export const baseMapTrees:number[][]
+export const baseOutdoorProps:readonly {kind:'bench'|'lamp';x:number;z:number;yaw:number}[]
+export const house:{w:number;d:number;doorX:number;doorHalf:number;wallTop:number}
 export const houses:number[][]
-export const doors:{x:number;z:number}[]
+export const houseRoofStyles:readonly number[]
+export const baseHouses:number[][]
+export const protectedHouses:ReadonlySet<string>
+export const doors:{x:number;z:number;half:number;yaw:number;thick:number;building?:number}[]
+export const firstBuildingDoor:number
+export const firstMansionDoor:number
+export const firstObservatoryDoor:number
+export const firstVillaDoor:number
+export const firstApartmentDoor:number
+export function inDoorway(door:{x:number;z:number;half:number;yaw:number;thick:number},x:number,z:number):boolean
 export const benches:number[][]
+export const campBenchRing:number
+export const campBenches:number[][]
+export const marshmallowBoxes:{x:number;z:number}[]
 export const pond:{x:number;z:number;r:number}
+export const fountainSite:{x:number;z:number}
 export const arena:{x:number;z:number;r:number}
 export const market:{x:number;z:number}
-export const garden:{x:number;z:number}
 export const village:{x:number;z:number}
 export const regions:{x:number;z:number;label:string;color?:string}[]
-export const planters:number[][]
 export const stalls:number[][]
 export const bumpers:number[][]
 export {roads} from './terrain.mjs'
@@ -32,26 +49,38 @@ export type Obstacle=({x:number;z:number;r:number}|{x:number;z:number;w:number;d
 export const obstacles:Obstacle[]
 export function openGround(x:number,z:number,clearance?:number):boolean
 export function clearAt(x:number,z:number,open?:ArrayLike<unknown>,y?:number,step?:number):boolean
+export function cameraClearAt(x:number,y:number,z:number,open?:ArrayLike<unknown>):boolean
 export const bodyHeight:number
 export const stepUp:number
-export function circleBlocked(x:number,z:number,radius:number,open?:ArrayLike<unknown>):boolean
+export function circleBlocked(x:number,z:number,radius:number,open?:ArrayLike<unknown>,onProp?:(id:number)=>boolean,y?:number):boolean
 export function groundAt(x:number,z:number,y?:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):number
 export function moveAcross(position:{x:number;z:number;y?:number;vy?:number},dx:number,dz:number,open?:ArrayLike<unknown>):void
 export function walkTerrain(position:{x:number;z:number;y?:number},dx:number,dz:number,dt:number,open?:ArrayLike<unknown>,dodging?:boolean):void
-export function fall(state:{x:number;z:number;y:number;vy:number;bounced?:boolean},dt:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):boolean
+export function fall(state:{x:number;z:number;y:number;vy:number;bounced?:boolean},dt:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>},diveHeld?:boolean):boolean
 export function grounded(state:{x:number;z:number;y:number;vy:number},open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):boolean
-export type PropKind='tree'|'bed'|'dresser'|'table'|'stool'
+export type PropKind='tree'|'bed'|'dresser'|'table'|'stool'|'bench'|'lamp'
 export const furniture:readonly {kind:PropKind;x:number;z:number;r:number;half:number[]}[]
-export const props:readonly {kind:PropKind;x:number;z:number;r:number;power:number;house:number;half?:number[]}[]
+export const props:readonly {kind:PropKind;x:number;z:number;r:number;power:number;house:number;half?:number[];yaw?:number;base?:number;style?:'plaza'|'city'|'park'|'camp'}[]
 export const firstJungleTree:number
 export const lamps:number[][]
 export const mazeWalls:{x:number;z:number;w:number;d:number}[]
-export const carouselBody:{x:number;z:number;r:number}
+export const carouselBody:{x:number;z:number;r:number;top:number}
+export const carouselPole:{x:number;z:number;r:number}
 export const clockPost:{x:number;z:number;r:number}
 export const gardenPool:{x:number;z:number;w:number;d:number}
 export const stageWall:{x:number;z:number;w:number;d:number}
-export const cityGate:{x:number;z:number;r:number}[]
-import type {TowerPart} from './towers.mjs'
-export const towerSolids:TowerPart[][]
+import type {BuildingPart} from './buildings.mjs'
+export const buildingSolids:BuildingPart[][]
 export function doorNear(x:number,z:number,reach?:number):number
 export function houseAt(x:number,z:number):number
+export function blinkSpot(state:{x:number;z:number;y?:number;flying?:boolean},tx:number,tz:number,open?:ArrayLike<unknown>&{knocked?:ReadonlySet<number>}):{x:number;z:number;y:number}
+export const swimDepth:number
+export const springDepth:number
+export const floatAt:number
+export function waterDepth(x:number,z:number):number
+export function terrainFloor(x:number,z:number):number
+export const riverLevel:number
+export function bankHeight(x:number,z:number):number
+export function riverDistance(x:number,z:number):number
+export function waterSurface(x:number,z:number):number
+export function swimmingAt(x:number,y:number,z:number):boolean

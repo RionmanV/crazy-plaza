@@ -13,13 +13,24 @@ export const skills = {
  // A celebration: a rocket whistles up over the aimed spot, bursts with a "팡!" and crackles,
  // and petals flutter down over a circle about the size of the fountain. Hurts nobody.
  firework: {name:'폭죽', detail:'팡! 불꽃놀이를 터뜨리고 축하 꽃잎을 뿌려요', damage:0, radius:2.6,
-  range:13, delay:650, cooldown:4000, knock:0, smash:0}
+  range:13, delay:650, cooldown:4000, knock:0, smash:0},
+ // 아이스 에이지: a burst of frost round the caster ("빡!") freezes everyone close by solid for a
+ // moment: they cannot move, attack or cast. Centred on the caster, so range 0. radius: 2.5x 폭죽.
+ iceAge: {name:'아이스 에이지', detail:'몸 주변에 냉기를 터뜨려 가까운 사람들을 1.5초 동안 얼려요', damage:0, radius:6.5,
+  range:0, delay:120, cooldown:15000, knock:0, smash:0, freeze:1500},
+ // 점멸: a flash of light and the caster is somewhere else, up to range away toward the cursor
+ // (1.5x the firework's width). It hops over thin walls and fences when the far side is clear.
+ blink: {name:'점멸', detail:'마우스 쪽으로 짧은 거리를 순간이동해요', damage:0, radius:0,
+  range:7.8, delay:0, cooldown:12000, knock:0, smash:0},
+ stealth: {name:'은신', detail:'5초 동안 몸을 숨겨 희미한 윤곽만 남겨요', damage:0, radius:0,
+  range:0, delay:0, cooldown:30000, knock:0, duration:5000}
 }
 export const skillNames = Object.keys(skills)
 
 // Where a cast at (tx,tz) actually lands: pulled back to the skill's range from the caster.
 export function castTarget(skill, x, z, tx, tz) {
  const s = skills[skill]
+ if (s && !s.range) return {x, z}
  const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz)
  if (!s || !Number.isFinite(d)) return {x, z}
  const k = d > s.range ? s.range / d : 1

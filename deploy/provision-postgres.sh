@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 oauth_payload='{}'
-if [ "${1:-}" = --oauth-stdin ]; then
- IFS= read -r oauth_payload
- oauth_payload="${oauth_payload%$'\r'}"
- # Windows PowerShell prefixes piped stdin with a UTF-8 BOM; drop it so '{}' is recognised.
- oauth_payload="${oauth_payload#$'\xEF\xBB\xBF'}"
-fi
+# --reuse-music=<hash>: the upload has no dist/music because the server's current release has the
+# same music (deploy/music-hash.mjs); it is copied from there.
+reuse_music=''
+for arg in "$@"; do
+ case "$arg" in
+  --oauth-stdin)
+   IFS= read -r oauth_payload
+   oauth_payload="${oauth_payload%$'\r'}"
+   # Windows PowerShell prefixes piped stdin with a UTF-8 BOM; drop it so '{}' is recognised.
+   oauth_payload="${oauth_payload#$'\xEF\xBB\xBF'}";;
+  --reuse-music=*) reuse_music="${arg#--reuse-music=}";;
+ esac
+done
 STAGE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_USER="$(id -un)"
 BASE=/opt/crazy-plaza
@@ -19,13 +26,27 @@ NPM="$(dirname "$NODE")/npm"
 test -x "$NPM" || NPM="$(command -v npm)"
 export PATH="$(dirname "$NODE"):$PATH"
 test -f "$STAGE/dist/index.html"
+if [ -n "$reuse_music" ]; then
+ [[ "$reuse_music" =~ ^[0-9a-f]{64}$ ]] || { echo 'Bad music fingerprint';exit 1; }
+ test ! -e "$STAGE/dist/music"
+ if [ "$(cat "$BASE/current/music-hash" 2>/dev/null || true)" != "$reuse_music" ] || [ ! -d "$BASE/current/dist/music" ]; then
+  echo 'The server music changed since the check. Deploy again (the music will be uploaded).';exit 1
+ fi
+ cp -a "$BASE/current/dist/music" "$STAGE/dist/music"
+fi
 command -v caddy >/dev/null
 sudo -n true
 # Serialize deployments and prevent simultaneous schema or symlink changes.
 exec 9>/tmp/crazy-plaza-deployment.lock
 flock -n 9 || { echo 'Another deployment is running'; exit 1; }
-sudo apt-get update
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-16 postgresql-client-16
+# PostgreSQL is installed once; later deployments skip the slow package update.
+pg_installed="$(dpkg-query -W -f='${Status}\n' postgresql-16 postgresql-client-16 2>/dev/null | grep -c 'install ok installed' || true)"
+if [ "$pg_installed" = 2 ]; then
+ echo 'PostgreSQL 16 already installed.'
+else
+ sudo apt-get update
+ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-16 postgresql-client-16
+fi
 sudo systemctl enable --now postgresql
 sudo install -d -m 755 "$BASE/releases" /etc/crazy-plaza /var/lib/crazy-plaza
 sudo install -d -m 700 /var/backups/crazy-plaza
@@ -78,6 +99,8 @@ sudo install -m 644 "$STAGE/server/package-lock.json" /var/lib/crazy-plaza/serve
 RELEASE="$BASE/releases/$STAMP"
 sudo install -d -m 755 "$RELEASE"
 sudo cp -a "$STAGE/dist" "$STAGE/server" "$STAGE/db" "$STAGE/deploy" "$RELEASE/"
+# The music's fingerprint, so the next deployment can leave unchanged music out of its upload.
+"$NODE" "$STAGE/deploy/music-hash.mjs" "$RELEASE/dist/music" | sudo tee "$RELEASE/music-hash" >/dev/null
 sudo chown -R root:root "$RELEASE"
 sudo chmod -R a+rX "$RELEASE"
 # Prepared Caddy config is validated before switching any active release.
@@ -93,6 +116,7 @@ Requires=postgresql.service
 [Service]
 User=$APP_USER
 WorkingDirectory=$BASE/current/server
+StateDirectory=crazy-plaza/music-state
 EnvironmentFile=$ENV_FILE
 ExecStart=$NODE $BASE/current/server/index.mjs
 Restart=on-failure

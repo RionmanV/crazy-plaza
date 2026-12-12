@@ -32,6 +32,7 @@ export const characters = Object.freeze({
   color('라떼',0xb7a297,0xf6e2ce,0x8a716a,0x7c9eb6),
   color('블루베리',0x9196b8,0xe0dff0,0x696e96,0xd99a78),
  ]),
+ genrang:animal('젠랑이','🐯',[color('젠랑이',0xffc719,0xfff9e9,0x463021,0xffc719)]),
 })
 
 export function normalizeAppearance(value) {

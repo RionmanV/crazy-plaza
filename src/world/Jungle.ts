@@ -1,44 +1,84 @@
 import * as T from 'three'
-import {box,cylinder,blob,textured,flat,rect,circle,material,mesh,leaf,lowBall} from '../core/shapes'
+import {box,cylinder,blob,textured,flat,rect,circle,material,mesh,leaf,lowBall,seeGroup} from '../core/shapes'
 import {sign} from '../core/textures'
-import {temple,templeStair,templeTop,templePlaza,shrinePillars,columns,cliff,pool,stream,treeHouse,treeLedges,deckRails,
- ruins,ruinWalls,jungleCamp,campTents,jungleClear,giantTrees,jungleEdge} from '../../server/shared/jungle.mjs'
-import {halfSize} from '../../server/shared/world.mjs'
+import {temple,templeStair,templeTop,templePlaza,shrinePillars,columns,cliff,pool,treeHouse,treeLedges,deckRails,
+ ruins,ruinWalls,jungleCamp,campTents,jungleClear,giantTrees,jungleArea,jungleDepth,lagoon} from '../../server/shared/jungle.mjs'
+import {isNearRoad,riverFlow} from '../../server/shared/terrain.mjs'
 import {random} from '../../server/shared/random.mjs'
+import {waterDepth} from '../../server/shared/world.mjs'
+import {jungleWaterBounds,jungleWaterOutlines} from './Waterways'
+import {stampField,type Stamp} from './stamps'
 
-const H=halfSize
+const J=jungleArea,reach=J.r+40
 const canopy=[0x3f7a45,0x4c8a4a,0x357040,0x5a9450,0x2f6638]
-const stone=new T.IcosahedronGeometry(1,0)
+const stone=new T.IcosahedronGeometry(1,0),up=new T.Vector3(0,1,0)
 // The jungle: ground, giant trees, undergrowth, the temple, the waterfall, the tree house,
-// the ruins and the explorers' camp. Moving parts (water, fire) live in the scene.
+// the ruins and the explorers' camp. Moving water lives in the scene.
 export class Jungle{
  private time=0
  private readonly falls:T.Mesh[]=[]
  private readonly foam:T.Mesh[]=[]
- private readonly flames:T.Mesh[]=[]
+ private readonly torchFlames:T.Mesh[]=[]
  constructor(s:T.Group,scene:T.Scene){
   this.ground(s)
   giantTrees.forEach(([x,z,r,h],i)=>this.giant(s,x,z,r,h,i))
-  this.undergrowth(s)
+  this.undergrowth(scene)
   this.temple(s,scene)
   this.waterfall(s,scene)
   this.treeHouse(s)
   this.ruins(s)
-  this.camp(s,scene)
+  this.camp(s)
  }
  // Darker, mossy ground with patches of leaf litter.
  private ground(s:T.Group){
-  const w=jungleEdge+H
-  box(s,0x6f9750,(jungleEdge-H)/2,-.205,0,w,.4,H*2).castShadow=false
+  // One round ground sheet whose colour fades from jungle moss into the meadow's grass across
+  // the wobbling edge, with a little noise so the fade is patchy rather than a clean gradient.
+  const sheet=new T.CircleGeometry(reach,160,0,Math.PI*2)
+  {
+   // Rings of vertices instead of a fan: a fine polar grid.
+   const rings=90,segs=200,pos:number[]=[],idx:number[]=[]
+   for(let i=0;i<=rings;i++)for(let k=0;k<segs;k++){const r=reach*i/rings,a=k/segs*Math.PI*2;pos.push(J.x+Math.cos(a)*r,0,J.z+Math.sin(a)*r)}
+   for(let i=0;i<rings;i++)for(let k=0;k<segs;k++){const a=i*segs+k,b=i*segs+(k+1)%segs,c=a+segs,d=b+segs;idx.push(a,c,b,b,c,d)}
+   sheet.setAttribute('position',new T.Float32BufferAttribute(pos,3));sheet.setIndex(idx);sheet.deleteAttribute('uv');sheet.deleteAttribute('normal');sheet.computeVertexNormals()
+  }
+  const pos=sheet.attributes.position,colors=new Float32Array(pos.count*3),uv=new Float32Array(pos.count*2)
+  const {x0,x1,z0,z1}=jungleWaterBounds
+  const moss=new T.Color(0x6f9750),grass=new T.Color(0xb4cb82),c=new T.Color()
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),z=pos.getZ(i)
+   const wobble=Math.sin(x*.31+z*.17)*1.6+Math.sin(x*.13-z*.29)*2.2
+   const t=T.MathUtils.smoothstep(wobble-jungleDepth(x,z),-3,16)
+   c.copy(moss).lerp(grass,t).toArray(colors,i*3)
+   uv[i*2]=(x-x0)/(x1-x0);uv[i*2+1]=(z1-z)/(z1-z0)
+  }
+  sheet.setAttribute('color',new T.BufferAttribute(colors,3))
+  sheet.setAttribute('uv',new T.BufferAttribute(uv,2))
+  // The moss layer uses the same cutout as the underlying grass, so it cannot cover the beds.
+  const mask=document.createElement('canvas');mask.width=512;mask.height=1024
+  const paint=mask.getContext('2d')!;paint.fillStyle='#fff';paint.fillRect(0,0,mask.width,mask.height)
+  paint.fillStyle='#000'
+  for(const loop of jungleWaterOutlines()){
+   paint.beginPath()
+   loop.forEach((p,i)=>{
+    const x=(p.x-x0)/(x1-x0)*mask.width,y=(-p.y-z0)/(z1-z0)*mask.height
+    if(i)paint.lineTo(x,y);else paint.moveTo(x,y)
+   })
+   paint.closePath();paint.fill()
+  }
+  const alphaMap=new T.CanvasTexture(mask)
+  const ground=new T.Mesh(sheet,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,alphaMap,alphaTest:.5}))
+  ground.position.y=-.007;ground.receiveShadow=true;s.add(ground)
   const rand=random(31)
   for(let i=0;i<260;i++){
-   const x=-H+rand()*w,z=-H+rand()*H*2,r=3+rand()*7
+   const a=rand()*Math.PI*2,d=Math.sqrt(rand())*J.r,x=J.x+Math.cos(a)*d,z=J.z+Math.sin(a)*d,r=3+rand()*7
+   if(jungleDepth(x,z)<8||waterDepth(x,z)>0||waterDepth(x+r,z)>0||waterDepth(x-r,z)>0||waterDepth(x,z+r)>0||waterDepth(x,z-r)>0)continue
    const patch=mesh(s,new T.CircleGeometry(r,9).rotateX(-Math.PI/2),[0x648a46,0x7a9a52,0x5c8040,0x86a05a][i%4],x,.003+i*.00001,z)
    patch.castShadow=false
   }
  }
  // A giant tree: buttress roots, a tall trunk, a wide layered canopy, a few hanging vines.
- private giant(s:T.Group,x:number,z:number,r:number,h:number,i:number){
+ private giant(root:T.Group,x:number,z:number,r:number,h:number,i:number){
+  const s=seeGroup(root)
   const rand=random(i*7+3),see=true
   cylinder(s,material(0x7a6248,see),x,h*.4,z,r*.55,r*.85,h*.8,9)
   for(let k=0;k<4;k++){
@@ -55,39 +95,65 @@ export class Jungle{
    box(s,material(0x4f7d3c,see),vx,h*.72-len/2,vz,.08,len,.08)
   }
  }
- // Ferns, big leaves, flowers, mossy rocks and fallen logs on free ground.
- private undergrowth(s:T.Group){
-  const rand=random(911),w=jungleEdge+H
-  for(let i=0;i<5200;i++){
-   const x=-H+2+rand()*(w-4),z=-H+2+rand()*(H*2-4),kind=rand()
-   if(!jungleClear(x,z,.4))continue
+ // Ferns, big leaves, flowers, mossy rocks and fallen logs on free ground: a few kinds of each,
+ // stamped where they grow (stamps.ts). The random numbers are drawn in the same order as when
+ // each plant was built on its own, so every plant still grows in the same spot.
+ private undergrowth(scene:T.Scene){
+  const rand=random(911),stamps:Stamp[]=[]
+  const at=new T.Vector3(),turn=new T.Quaternion(),size3=new T.Vector3()
+  const place=(x:number,y:number,z:number,yaw:number,sx:number,sy=sx,sz=sx)=>
+   new T.Matrix4().compose(at.set(x,y,z),turn.setFromAxisAngle(up,yaw),size3.set(sx,sy,sz))
+  for(let i=0;i<5600;i++){
+   const x=J.x-reach+rand()*reach*2,z=J.z-reach+rand()*reach*2,kind=rand()
+   // Past the edge the plants thin out into the meadow, keeping off its paths and the river.
+   const out=-jungleDepth(x,z)
+   if(out>24)continue
+   if(out>-4){if(rand()>.9-(out+4)/24||isNearRoad(x,z,.6)||riverFlow(x,z))continue}
+   else if(!jungleClear(x,z,.4))continue
    if(giantTrees.some(([tx,tz,r])=>Math.abs(tx-x)<r+.8&&Math.abs(tz-z)<r+.8))continue
    if(kind<.5){
-    // A fern: leaves fanned out around the middle.
-    const n=5,yaw=rand()*6,size=.7+rand()*.6,color=[0x4f8a45,0x5f9a4f,0x467d3e][i%3]
-    for(let k=0;k<n;k++){
-     const a=yaw+k*Math.PI*2/n,l=mesh(s,leaf,color,x+Math.cos(a)*size*.55,.32*size,z+Math.sin(a)*size*.55)
-     l.scale.set(size*.7,.05,.2*size);l.rotation.set(0,-a,.45);l.castShadow=false
-    }
+    // A fern: leaves fanned out around the middle, sized as a whole.
+    const yaw=rand()*6,size=.7+rand()*.6,color=[0x4f8a45,0x5f9a4f,0x467d3e][i%3]
+    stamps.push({key:'fern:'+color,matrix:place(x,0,z,-yaw,size),build:g=>{
+     for(let k=0;k<5;k++){
+      const a=k*Math.PI*2/5,l=mesh(g,leaf,color,Math.cos(a)*.55,.32,Math.sin(a)*.55)
+      l.scale.set(.7,.05,.2);l.rotation.set(0,-a,.45);l.castShadow=false
+     }
+    }})
    }else if(kind<.7){
-    // Elephant-ear leaves on stalks.
-    for(let k=0;k<3;k++){
-     const a=rand()*6,stalk=.5+rand()*.6
-     box(s,0x5b8a44,x+Math.cos(a)*.2,stalk/2,z+Math.sin(a)*.2,.05,stalk,.05)
-     const l=mesh(s,leaf,0x5e9a4a,x+Math.cos(a)*.45,stalk,z+Math.sin(a)*.45);l.scale.set(.6,.04,.4);l.rotation.set(.3,-a,0);l.castShadow=false
-    }
+    // Elephant-ear leaves on stalks: six ways of standing (from the first draw), turned.
+    const draws=Array.from({length:6},()=>rand()),look=Math.floor(draws[1]*6)
+    stamps.push({key:'ears:'+look,matrix:place(x,0,z,-draws[0],1),build:g=>{
+     const r=random(500+look)
+     for(let k=0;k<3;k++){
+      const a=k*2.1+r()*.8,stalk=.5+r()*.6
+      box(g,0x5b8a44,Math.cos(a)*.2,stalk/2,Math.sin(a)*.2,.05,stalk,.05)
+      const l=mesh(g,leaf,0x5e9a4a,Math.cos(a)*.45,stalk,Math.sin(a)*.45);l.scale.set(.6,.04,.4);l.rotation.set(.3,-a,0);l.castShadow=false
+     }
+    }})
    }else if(kind<.84){
-    // A clump of tropical flowers.
+    // A clump of tropical flowers, turned.
     const color=[0xe2533f,0xf08a3c,0xe94f86,0xf2c84b][i%4]
-    for(let k=0;k<3;k++){const a=k*2.1+i;box(s,0x4f8a45,x+Math.cos(a)*.2,.22,z+Math.sin(a)*.2,.04,.44,.04);blob(s,color,x+Math.cos(a)*.2,.46,z+Math.sin(a)*.2,.12,.08,.12).castShadow=false}
+    stamps.push({key:'bloom:'+color,matrix:place(x,0,z,-i,1),build:g=>{
+     for(let k=0;k<3;k++){const a=k*2.1;box(g,0x4f8a45,Math.cos(a)*.2,.22,Math.sin(a)*.2,.04,.44,.04);blob(g,color,Math.cos(a)*.2,.46,Math.sin(a)*.2,.12,.08,.12).castShadow=false}
+    }})
    }else if(kind<.95){
-    const r=.3+rand()*.6,rock=mesh(s,stone,0x8b8a7b,x,r*.35,z);rock.scale.set(r*1.2,r*.7,r);rock.rotation.y=rand()*6
-    const moss=mesh(s,stone,0x6a9548,x,r*.6,z);moss.scale.set(r*.9,r*.25,r*.8);moss.rotation.y=rock.rotation.y
+    // A mossy rock, sized as a whole.
+    const r=.3+rand()*.6,yaw=rand()*6
+    stamps.push({key:'mossrock',matrix:place(x,0,z,yaw,r),build:g=>{
+     mesh(g,stone,0x8b8a7b,0,.35,0).scale.set(1.2,.7,1)
+     mesh(g,stone,0x6a9548,0,.6,0).scale.set(.9,.25,.8)
+    }})
    }else{
-    const log=cylinder(s,0x6e5640,x,.28,z,.28,.3,2.4+rand()*1.5,8);log.rotation.set(0,rand()*6,Math.PI/2)
-    blob(s,0x6a9548,x,.5,z,.5,.15,.4)
+    // A fallen log (three lengths) with moss on top.
+    const length=2.4+Math.round(rand()*2)*.75,yaw=rand()*6
+    stamps.push({key:'log:'+length,matrix:place(x,0,z,yaw,1),build:g=>{
+     cylinder(g,0x6e5640,0,.28,0,.28,.3,length,8).rotation.set(0,0,Math.PI/2)
+     blob(g,0x6a9548,0,.5,0,.5,.15,.4)
+    }})
    }
   }
+  stampField(scene,stamps,120)
  }
  // The stepped temple: stone tiers, a stair up the east face with torches, a shrine on top,
  // and a paved plaza with broken columns.
@@ -97,11 +163,13 @@ export class Jungle{
   for(let k=0;k<temple.tiers;k++){
    const half=temple.half-temple.shrink*k,top=temple.rise*(k+1)
    textured(s,'stone',x,top-temple.rise/2,z,half*2,temple.rise,half*2,{color:k%2?0xe8e2cc:0xd6cfb6})
-   box(s,0xbdb59c,x,top-.04,z,half*2+.12,.08,half*2+.12)
+   // A trim round each tier's edge, just below its top so the two faces do not fight.
+   box(s,0xbdb59c,x,top-.045,z,half*2+.12,.08,half*2+.12)
   }
   for(let i=1;i<=templeStair.steps;i++){
    const sx=templeStair.from-(i-.5)*templeStair.run,top=templeStair.rise*i
-   textured(s,'stone',sx,top/2,z,templeStair.run,top,templeStair.half*2,{color:0xf0ead6})
+   // Drawn a hair lower than they stand: every third step is level with a tier's top.
+   textured(s,"stone",sx,(top-.012)/2,z,templeStair.run,top-.012,templeStair.half*2,{color:0xf0ead6})
   }
   // Stair cheeks with a carved head at the bottom on each side.
   for(const side of [-1,1]){
@@ -134,7 +202,7 @@ export class Jungle{
   for(const side of [-1,1]){
    const tx=templeStair.from+1.2,tz=z+side*(templeStair.half+1.4)
    cylinder(s,0x6b5440,tx,.9,tz,.08,.1,1.8,6);cylinder(s,0x4a3c30,tx,1.85,tz,.2,.12,.25,8)
-   const flame=blob(scene,new T.MeshBasicMaterial({color:0xffb347}),tx,2.15,tz,.16,.3,.16);flame.castShadow=false;this.flames.push(flame)
+   const flame=blob(scene,new T.MeshBasicMaterial({color:0xffb347}),tx,2.15,tz,.16,.3,.16);flame.castShadow=false;this.torchFlames.push(flame)
   }
   const board=new T.Mesh(new T.PlaneGeometry(4.6,.9),sign('해돋이 신전','#5b4a33','#ffe9b8',512,100))
   board.position.set(templePlaza.x+templePlaza.w-1,1.7,templePlaza.z+templePlaza.d-.6);board.rotation.y=Math.PI/4;s.add(board)
@@ -149,35 +217,21 @@ export class Jungle{
    rock.scale.set(size,h*(.45+rand()*.4),size*1.1);rock.rotation.y=rand()*6
   }
   for(let i=0;i<18;i++){const bz=z+(rand()-.5)*d*2;blob(s,0x5d8c44,x+w-1+rand()*2,h*(.5+rand()*.5),bz,2,1,2.4)}
-  // The pool: a stone rim, deep water, white foam where the water lands.
-  cylinder(s,0x9a968a,pool.x,.18,pool.z,pool.r+.8,pool.r+1.1,.36,40)
-  const deep=cylinder(scene,0x3f93a6,pool.x,.39,pool.z,pool.r,pool.r,.04,40);deep.castShadow=false
+  // Waterways supplies the connected beds of the plunge pool, stream and lagoon.
+  for(let i=0;i<26;i++){const a=i*.83,r=lagoon.r+.4+(i%3)*.5;box(s,0x6f8f4a,lagoon.x+Math.cos(a)*r,.6,lagoon.z+Math.sin(a)*r,.06,1.2,.06)}
   // Water sheets falling from the cliff edge into the pool.
   for(let k=0;k<3;k++){
    const sheet=box(scene,new T.MeshStandardMaterial({color:0xd8f1f4,transparent:true,opacity:.72,roughness:.2}),x+w+.4+k*.25,h/2,pool.z-2+k*2,.3,h,2.4)
    sheet.castShadow=false;this.falls.push(sheet)
   }
   for(let k=0;k<5;k++){const f=blob(scene,0xf4fbfc,x+w+2.6+k*.6,.45,pool.z-2+k,1+k*.2,.25,1.2);f.castShadow=false;this.foam.push(f)}
-  // The stream: a gravel bed with water over it.
-  this.river(s,stream.points,stream.width+1.6,0xa59a80,.008)
-  this.river(scene,stream.points,stream.width,0x56a6b4,.03)
   const sign2=new T.Mesh(new T.PlaneGeometry(4.6,.9),sign('무지개 폭포','#33525e','#e8fbff',512,100))
   sign2.position.set(pool.x+15,1.6,pool.z+12);sign2.rotation.y=Math.PI/4;s.add(sign2)
   cylinder(s,0x6b5440,pool.x+15,.6,pool.z+12,.08,.1,1.2,6)
  }
- private river(p:T.Object3D,points:number[][],width:number,color:number,y:number){
-  const positions:number[]=[],indices:number[]=[]
-  points.forEach(([px,pz],i)=>{
-   const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1
-   const sx=(b[1]-a[1])/l*width/2,sz=(a[0]-b[0])/l*width/2
-   positions.push(px+sx,y,pz+sz,px-sx,y,pz-sz)
-   if(i){const j=i*2;indices.push(j-2,j-1,j,j-1,j+1,j)}
-  })
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals()
-  mesh(p,g,color,0,0,0).castShadow=false
- }
  // The tree house: a huge trunk, planks spiralling up, the deck with a railing and a hut.
- private treeHouse(s:T.Group){
+ private treeHouse(root:T.Group){
+  const s=seeGroup(root)
   const {x,z,trunk,deck}=treeHouse,see=true
   cylinder(s,material(0x7a6248,see),x,9,z,trunk*.8,trunk,18,10)
   for(let k=0;k<5;k++){const a=k*1.3,c=blob(s,material(canopy[k%5],see),x+Math.cos(a)*4,17+k*.7,z+Math.sin(a)*4,6,2.6,6);c.rotation.y=a}
@@ -212,7 +266,7 @@ export class Jungle{
    col.rotation.set(0,a,Math.PI/2)
   }
  }
- private camp(s:T.Group,scene:T.Scene){
+ private camp(s:T.Group){
   const {x,z}=jungleCamp
   flat(s,'dirt',circle(x,z,jungleCamp.r,28),.012,0xd6c3a0)
   for(const [tx,tz,color] of campTents){
@@ -220,18 +274,14 @@ export class Jungle{
    mesh(s,new T.ExtrudeGeometry(canvas,{depth:3.6,bevelEnabled:false}),color,tx,0,tz-1.8)
    box(s,0x5a4537,tx,1.1,tz+1.82,1.2,2,.04)
   }
-  for(let i=0;i<8;i++){const a=i*Math.PI/4;blob(s,0x9a9384,x+Math.cos(a)*1.15,.2,z+Math.sin(a)*1.15,.32,.22,.3)}
-  for(const k of [-1,1])box(s,0x6e5444,x+k*.15,.12,z,.25,.22,1.2).rotation.y=k*.6
-  const fire=blob(scene,new T.MeshBasicMaterial({color:0xffa04a}),x,.5,z,.35,.55,.35);fire.castShadow=false;this.flames.push(fire)
-  for(let i=0;i<3;i++){const a=i*2.1+.5;const log=cylinder(s,0x7a5a42,x+Math.cos(a)*3.2,.3,z+Math.sin(a)*3.2,.3,.3,1.8,8);log.rotation.set(0,-a,Math.PI/2)}
   for(const [bx,bz] of [[x+7,z-4],[x+8,z-2.6],[x-8,z+3]])textured(s,'wood',bx,.4,bz,.8,.8,.8,{color:0xd8b88a})
   for(const [lx,lz] of [[x+9,z+6],[x-9,z-6]]){cylinder(s,0x6b5440,lx,1.2,lz,.07,.09,2.4,6);blob(s,0xffd27a,lx,2.45,lz,.18,.22,.18)}
  }
- update(dt:number,x:number,z:number){
+ update(dt:number,x:number,z:number,sees:(x:number,z:number,r:number)=>boolean=(px,pz,r)=>Math.hypot(x-px,z-pz)<r){
   this.time+=dt
-  const near=Math.hypot(x-pool.x,z-pool.z)<60
+  const near=sees(pool.x,pool.z,60)
   this.falls.forEach((f,k)=>{f.visible=near;f.scale.x=1+Math.sin(this.time*9+k)*.15})
   this.foam.forEach((f,k)=>{f.visible=near;const t=(this.time*.8+k*.2)%1;f.scale.set(1+t*1.2,.25,1.2+t)})
-  this.flames.forEach((f,k)=>{f.scale.y=.85+Math.sin(this.time*12+k*3)*.18;f.scale.x=1+Math.sin(this.time*9+k)*.08})
+  this.torchFlames.forEach((f,k)=>{f.scale.y=.85+Math.sin(this.time*12+k*3)*.18;f.scale.x=1+Math.sin(this.time*9+k)*.08})
  }
 }

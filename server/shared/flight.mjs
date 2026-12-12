@@ -4,24 +4,14 @@ import {clearAt,fall,groundAt,grounded,halfSize,houseAt,obstacles,playerRadius} 
 export const flightLimit=7.5
 const tallest=Math.max(14,...obstacles.map(o=>o.top??0))
 export const flightProfiles={
- bamboo:{limit:flightLimit,speed:7,boostSpeed:7,vertical:4},
- iron:{limit:Math.max(88,tallest+20),speed:6,boostSpeed:vehicles.bike.top,vertical:23},
+ bamboo:{limit:flightLimit,speed:10.5,boostSpeed:10.5,vertical:4},
+ iron:{limit:Math.max(88,tallest+20),speed:12,boostSpeed:vehicles.bike.top*1.5,vertical:23},
 }
 export function flightMode(tool,clothing){
  return clothing?.top==='ironSuit'?'iron':tool==='bamboo'?'bamboo':null
 }
 const roofHeight=5.4
 const doubleTap=260
-
-export function flightMotion(state,mode,x,z,run,dt){
- const profile=flightProfiles[mode],moving=Math.hypot(x,z)>.01
- const boost=mode==='iron'&&moving&&run?1:0
- const current=state.thrust??0
- state.thrust=current+(boost-current)*(1-Math.exp(-(boost?5.4:7.6)*dt))
- if(state.thrust<.001)state.thrust=0
- const speed=profile.speed+(profile.boostSpeed-profile.speed)*state.thrust
- return {x:x*speed*dt,z:z*speed*dt,heading:moving&&state.thrust>.06?Math.atan2(x,z):undefined}
-}
 
 export function flightTap(state,time){
  if(state.flying&&time-state.tap<=doubleTap){
@@ -36,7 +26,7 @@ export function flightTap(state,time){
  state.vy=0
 }
 
-function flightClear(x,z,y,open){
+export function flightClear(x,z,y,open){
  if(y<roofHeight)return clearAt(x,z,open,y)
  if(Math.max(Math.abs(x),Math.abs(z))>halfSize-playerRadius)return false
  if(y>=tallest)return true
@@ -54,9 +44,19 @@ function flightClear(x,z,y,open){
 export function flightGrounded(state,open){
  return grounded(state,open)||state.vy<=0&&state.y===roofHeight&&houseAt(state.x,state.z)>=0
 }
+export function canToggleFlight(state,mode,open){
+ return !!mode&&(state.flying||state.y<=flightProfiles[mode].limit&&!flightGrounded(state,open)&&(state.vy>0||state.y>.15))
+}
 
-export function flightStep(state,x,z,up,down,time,dt,open,mode='bamboo'){
+export function flightStep(state,x,z,up,down,time,dt,open,mode='bamboo',run=false){
  const profile=flightProfiles[mode]
+ const boosting=mode==='iron'&&run&&Math.hypot(x,z)>.01
+ const thrust=state.thrust??0
+ state.thrust=thrust+((boosting?1:0)-thrust)*(1-Math.exp(-(boosting?5.4:7.6)*dt))
+ if(state.thrust<.001)state.thrust=0
+ const speed=profile.speed+(profile.boostSpeed-profile.speed)*state.thrust
+ const oldX=state.x,oldZ=state.z
+ x*=speed*dt;z*=speed*dt
  const steps=Math.max(1,Math.ceil(Math.hypot(x,z)/.2))
  for(let i=0;i<steps;i++){
   if(flightClear(state.x+x/steps,state.z,state.y,open))state.x+=x/steps
@@ -73,12 +73,14 @@ export function flightStep(state,x,z,up,down,time,dt,open,mode='bamboo'){
   state.y=i===verticalSteps-1?next:y
  }
  state.vy=0
- if(down&&state.y<=roof+.001)state.flying=false
+ if(down&&state.y<=roof+.001){state.flying=false;state.tap=-Infinity;state.thrust=0}
+ const dx=state.x-oldX,dz=state.z-oldZ
+ if(boosting&&state.flying&&Math.hypot(dx,dz)>1e-6)return Math.atan2(dx,dz)
 }
 
-export function fallFromFlight(state,dt,open){
+export function fallFromFlight(state,dt,open,diveHeld=false){
  if(state.y>=roofHeight&&houseAt(state.x,state.z)>=0&&state.vy<=0){
   fall(state,dt,open)
   if(state.y<=roofHeight){state.y=roofHeight;state.vy=0;state.bounced=false}
- }else fall(state,dt,open)
+ }else fall(state,dt,open,diveHeld)
 }

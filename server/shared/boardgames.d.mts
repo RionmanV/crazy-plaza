@@ -1,0 +1,17 @@
+export type CafeTable={x:number;z:number;chairs:number;game:'halligalli'|'yacht'|null;name:string}
+export const boardCafe:{x:number;z:number;r:number;label:string}
+export const tableRadius:number
+export const tableTop:number
+export const chairRing:number
+export const cafeTables:CafeTable[]
+export function chairSpots(t:CafeTable):{x:number;z:number;yaw:number;slot:number}[]
+export const gameNames:Record<string,string>
+export type Fruit='banana'|'strawberry'|'lime'|'plum'
+export const fruits:{id:Fruit;name:string;icon:string;color:string}[]
+export const fruitCounts:number[]
+export const halli:{minPlayers:number;maxPlayers:number;bellShow:number;ringCooldown:number;flipShow:[number,number];flipGap:number;lateWindow:number;resultShow:number}
+export type YachtCat='ones'|'twos'|'threes'|'fours'|'fives'|'sixes'|'choice'|'fourKind'|'fullHouse'|'smallStraight'|'largeStraight'|'yacht'
+export const yachtCats:{id:YachtCat;name:string;upper?:number;help?:string}[]
+export const yacht:{minPlayers:number;maxPlayers:number;rolls:number;bonusAt:number;bonus:number;turnMs:number;rollShow:number;scoreShow:number;resultShow:number}
+export function yachtScore(cat:string,dice:number[]):number
+export function yachtTotals(scores:Partial<Record<YachtCat,number|null>>):{upper:number;bonus:number;total:number}

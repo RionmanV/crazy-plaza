@@ -1,0 +1,12 @@
+export type ShopId='mart'|'apparel'|'skills'
+export type ShopGood={shop:ShopId;kind:'weapon'|'gear'|'skill';item:string;price:number}
+export const shopIds:ShopId[]
+export const shopTitles:Record<ShopId,string>
+export const shopKeepers:Record<ShopId,string>
+export function sellable(shop:string,kind:string,id:string):boolean
+export function shopCatalog(shop:string):{kind:string;id:string;name:string;category:string}[]
+export const defaultShopGoods:ShopGood[]
+export function normalizeShopGoods(shop:string,list:unknown):{kind:string;item:string;price:number}[]|null
+export function goodName(kind:string,item:string):string
+export const shopPurchase:RegExp
+export const homePurchase:RegExp

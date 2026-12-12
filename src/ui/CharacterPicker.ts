@@ -41,8 +41,8 @@ export function mountCharacterPicker(
  const back=document.createElement('button');back.textContent='돌아가기';back.onclick=onBack
  const confirm=document.createElement('button');confirm.className='primary';confirm.textContent='캐릭터 선택'
  confirm.onclick=()=>onConfirm(choice)
- stage.append(canvas,fallback,title);actions.append(back,confirm)
- picker.append(stage,animals,colors,actions);panel.append(picker)
+ stage.append(canvas,fallback,title,colors);actions.append(back,confirm)
+ picker.append(stage,animals,actions);panel.append(picker)
 
  const preview=createPreview(canvas,clothing)
  fallback.hidden=!!preview
@@ -56,21 +56,22 @@ export function mountCharacterPicker(
  }
  function renderColors(){
   colors.replaceChildren()
-  characters[choice.animal].colors.forEach((color,index)=>{
+  const palette=characters[choice.animal].colors
+  colors.hidden=palette.length<=1
+  if(colors.hidden)return
+  palette.forEach((color,index)=>{
    const button=document.createElement('button')
    button.type='button'
-   const dot=document.createElement('i')
-   dot.setAttribute('aria-hidden','true')
-   dot.style.background='#'+color.fur.toString(16).padStart(6,'0')
-   button.append(dot, document.createTextNode(color.name))
+   button.setAttribute('aria-label',`색상 ${index+1}`)
+   button.style.setProperty('--swatch','#'+color.fur.toString(16).padStart(6,'0'))
    button.onclick=()=>{choice={...choice,color:index};update()}
    colors.append(button)
   })
  }
  function update(){
-  const animal=characters[choice.animal], color=animal.colors[choice.color]
+  const animal=characters[choice.animal]
   fallback.textContent=animal.icon
-  title.textContent=animal.name+' · '+color.name
+  title.textContent=animal.name
   for(const [key,button] of animalButtons)button.setAttribute('aria-pressed',String(key===choice.animal))
   Array.from(colors.children).forEach((button,index)=>button.setAttribute('aria-pressed',String(choice.color===index)))
   preview?.show(choice)

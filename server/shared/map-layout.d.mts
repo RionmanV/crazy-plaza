@@ -1,0 +1,50 @@
+import type {VehicleKind} from './cars.mjs'
+export type LandVehicle=Exclude<VehicleKind,'boat'|'tube'|'dolphin'|'raft'>
+export type ShopType='mart'|'gacha'|'realty'|'apparel'|'skills'
+export type RoadType='paved'|'asphalt'|'trail'
+export type Point={x:number;z:number}
+export type VehiclePosition=Point&{yaw:number}
+export type SceneryKind='tree'|'bench'|'lamp'|'boulder'|'building'|'hydrant'|'bin'|'busStop'|'trafficLight'
+export type HousePosition=Point&{style?:number}
+export type Placement=Point&({id:string;kind:'house';style?:number}|{id:string;kind:'villa'}|{id:string;kind:'apartmentA'}|{id:string;kind:LandVehicle|ShopType;yaw:number})
+export type RoadLayer=-2|-1|0|1|2
+export type RoadPlacement={id:string;kind:RoadType;width:number;layer?:RoadLayer;curve?:boolean;closed?:boolean;points:[number,number][]}
+export type LandmarkId='observatory'|'stepPiano'|'trampolinePark'|'stage'|'carousel'|'playground'|'maze'|'flowerClock'|'waterGarden'|'starlightLake'|'reedsLake'|'pond'|'camp'|'crossroads'|'windmill'|'eastSpring'|'forestSpring'|'botShop'|'dealerShop'|'boardCafe'|'center'|'dungeon'|'napCarpet'|'christmasTree'|'charity'|'market'|'arena'|'fountain'
+export type HomeId='villa1'|'villa2'|'villa3'|'mansion'
+export type Layout={version:1;houses:Record<string,HousePosition>;vehicles:Record<string,VehiclePosition>;additions:Placement[];shops:Partial<Record<ShopType,Point&{yaw?:number}>>;roads:RoadPlacement[];homes:Partial<Record<HomeId,Point>>;baseRoads:Record<string,BaseRoadEdit>;landmarks:Partial<Record<LandmarkId,Point>>;scenery:Record<string,Point&{yaw?:number}>;river?:{width?:number;points?:[number,number][]}}
+export type BaseRoadKind='paved'|'asphalt'
+export type BaseRoadEdit={removed?:true;points?:[number,number][];width?:number;kind?:BaseRoadKind;layer?:RoadLayer}
+export type Spawn=VehiclePosition&{kind:VehicleKind;display?:boolean}
+export const landVehicles:readonly LandVehicle[]
+export const houseStyles:readonly string[]
+export const retiredHousingKinds:readonly string[]
+export const shopTypes:readonly ShopType[]
+export const roadTypes:Record<RoadType,string>
+export const roadLayers:readonly RoadLayer[]
+export const mapHalfSize:number
+export const riverWidth:{default:number;min:number;max:number}
+export function riverMouths(layout:Pick<Layout,'landmarks'>):[number,number][]
+export const storedMapLayout:Layout
+export function houseKey(home:readonly number[]):string
+export function vehicleKey(vehicle:Spawn):string
+export function editableVehicle(vehicle:Spawn):vehicle is Spawn&{kind:LandVehicle}
+export function readLayout(input:unknown, limit:number):Layout
+export function applyHouses(base:number[][],protectedKeys:ReadonlySet<string>,layout:Layout):number[][]
+export function applyVehicles(base:Spawn[],layout:Layout):Spawn[]
+export function applyShops<T extends Point&{kind:ShopType;yaw?:number}>(base:T[],layout:Layout,rotatable?:boolean):T[]
+export const homeTypes:{villa:{name:string};mansion:{name:string}}
+export const apartmentTypes:{apartmentA:{name:string}}
+export const maxApartments:number
+export const maxVillas:number
+export function roadPath(points:readonly (readonly number[])[],curve?:boolean,step?:number,closed?:boolean):[number,number][]
+export function applyVillas(base:readonly Point[],layout:Layout):Point[]
+export function roadKey(points:readonly (readonly number[])[]):string
+export const baseRoadKinds:readonly BaseRoadKind[]
+export const landmarkTypes:Record<LandmarkId,{name:string;x:number;z:number;half:number}>
+export const landmarkIds:LandmarkId[]
+export const namedRoads:Record<string,{name:string;closed?:boolean;minWidth?:number;maxWidth?:number}>
+export function landmarkAt(id:LandmarkId,layout?:Layout):{x:number;z:number;dx:number;dz:number}
+export function landmarkPosition(id:LandmarkId,layout?:Layout):Point
+export function sceneryKey(kind:SceneryKind,x:number,z:number):string
+export function sceneryAt(kind:SceneryKind,x:number,z:number,layout?:Layout):(Point&{yaw?:number})|undefined
+export function namedRoad(key:string):{name:string;closed?:boolean;minWidth?:number;maxWidth?:number}|undefined
