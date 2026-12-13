@@ -480,7 +480,11 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
   const g = boardOf(duck)
   if (!g) return ''
   const name = p => p.me ? '나' : p.id === owner.id ? '주인' : p.name
-  if (g.game === 'yacht' && g.phase === 'playing') return `${g.name} ${g.round}/${g.rounds}라운드 · ` + g.players.map(p => `${name(p)} ${p.total}점${p.turn ? '←차례' : ''}${p.out ? '(나감)' : ''}`).join(', ') + ` · 주사위 ${g.dice.join(' ')} (굴리기·점수 칸은 내가 알아서 함)`
+  if (g.game === 'yacht' && g.phase === 'playing') {
+   const players=g.players.map(p=>`${name(p)} ${p.total}점${p.turn?'←차례':''}${p.out?'(나감)':''}`).join(', ')
+   const last=g.last?` · 직전 득점 ${g.last.name} ${g.last.cat} ${g.last.points}점`:''
+   return `${g.name} ${g.round}/${g.rounds}라운드 · ${players} · 주사위 ${g.dice.join(' ')} · 남은 굴리기 ${g.rollsLeft}회${last} (굴리기·점수 칸은 내가 알아서 함)`
+  }
   if (g.phase !== 'playing') return `${g.name} 대기 중 · ${g.seated}명 앉음 · 방장 ${g.host ? (g.host.me ? '나' : g.host.name) : '없음'}${g.winner ? ` · 지난 판 승자 ${g.winner.name}` : ''} (방장이 2명 이상일 때 시작, 내가 방장이면 알아서 시작)`
   return `${g.name} 게임 중 · ` + g.players.map(p => `${name(p)} ${p.closed}장${p.top ? `(위 ${fruitNames[p.top.fruit]}${p.top.count})` : ''}${p.turn ? '←차례' : ''}${p.out ? '(탈락)' : ''}`).join(', ') + ' (뒤집기·종은 내가 알아서 함)'
  }
@@ -488,9 +492,9 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
  // Out loud (a bubble over it, the owner's chat), or, while the owner talks with it 1대1
  // (휴대폰 → AI 오리 → 대화), only in that talk.
  const speak = (duck, text) => {
-  const owner = duck.direct && ownerOf(duck)
-  if (owner) say(text, {from: duck.name, by: duck.id, to: [owner.id], channel: 'friend', uids: [owner.uid, 'aiduck'], names: {[owner.uid]: owner.name, aiduck: duck.name}})
-  else say(text, {from: duck.name, by: duck.id, bubble: true})
+  const owner = ownerOf(duck)
+  if (owner && duck.direct) say(text, {from: duck.name, by: duck.id, to: [owner.id], channel: 'friend', uids: [owner.uid, 'aiduck'], names: {[owner.uid]: owner.name, aiduck: duck.name}})
+  else say(text, {from: duck.name, by: duck.id, to:owner?.id??null, bubble: true})
  }
  function ask(duck, owner, heard, time) {
   const now = clock(), today = new Date(now).toISOString().slice(0, 10)

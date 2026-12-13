@@ -8,7 +8,7 @@ import {plazaRing,closedCurve} from './terrain.mjs'
 export const taxiRules={
  count:3,
  // Meter: the flag fall, then 1G for every 10 m driven with a passenger aboard.
- base:30,perMeter:.1,
+ base:20,perMeter:1/30,
  lane:3,           // m right of the ring road's middle
  cruise:11,        // speed going round
  board:9,          // a called taxi waits this close (m)

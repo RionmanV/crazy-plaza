@@ -466,7 +466,9 @@ test('boats sail under every river bridge (and its railings), and the wave wall 
  for(const t of [-12,0,12]){const p=wavePoint(-2.6,t);assert.equal(clearAt(p.x,p.z,undefined,0),false,'the wave wall at '+t)}
  const {botShop}=await import('../shared/botshop.mjs')
  assert.equal(clearAt(botShop.x,botShop.z-botShop.d,undefined,0),false,'the back wall')
- assert.equal(clearAt(botShop.x,botShop.z-botShop.d,undefined,botShop.height+.2),true,'nothing above it')
+ assert.equal(clearAt(botShop.x,botShop.z,undefined,0),true,'the showroom floor is clear')
+ assert.equal(clearAt(botShop.x,botShop.z,undefined,botShop.height+.2),false,'the roof is solid')
+ assert.equal(clearAt(botShop.x,botShop.z,undefined,botShop.height+.4),true,'nothing above the roof')
 })
 
 test('every mansion sofa seat is called a sofa and lets you get up onto the floor',async()=>{

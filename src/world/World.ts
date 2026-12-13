@@ -79,6 +79,7 @@ export class World {
  // 잠수 카펫: blankets over whoever lies on it.
  napCarpet!:NapCarpet
  halls!:Halls
+ private dealerShop!:DealerShop
  villas!:Villas
  apartments!:Apartments
  private interiorLights!:InteriorLighting
@@ -126,7 +127,7 @@ export class World {
   this.shops=new Shops(scene)
   new BoardCafe(s)
   new BotShop(s,scene)
-  new DealerShop(s,scene)
+  this.dealerShop=new DealerShop(s,scene)
   this.napCarpet=new NapCarpet(s,scene)
   this.halls=new Halls(s,scene)
   this.villas=new Villas(scene)
@@ -490,6 +491,8 @@ export class World {
  setViewer(x:number,z:number,y:number,showCutaway:boolean){
   this.viewerX=x;this.viewerY=y;this.viewerZ=z
   this.showCutaway=showCutaway
+  this.halls.setViewer(x,y,z,showCutaway)
+  this.dealerShop.setViewer(x,y,z,showCutaway)
   if(showCutaway)xray.player.value.set(x,y,z)
   else xray.player.value.set(0,-1000,0)
   const room=updateCutaway(x,y,z,xray.toCamera.value,showCutaway)

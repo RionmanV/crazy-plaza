@@ -3,7 +3,6 @@
 // The client sends one action at a time ({do:'friend', name} …) and sees the result in its frame
 // (view): its friends (who is online), its party, invitations, and a short notice.
 export const carCallPrice=100
-export const giftMax=10000
 export const partyMax=6
 // 전화: a call rings this long before it counts as missed.
 export const callRing=20000
@@ -94,19 +93,6 @@ export function createPhone({players,reply,setGold,spending,store,callCar,duckOf
   unfriend(player,{uid}){
    if(!member(player)||typeof uid!=='string')return
    Promise.resolve().then(()=>store.removeFriend(player.uid,uid)).then(()=>{notify(player,'친구 목록에서 지웠어요.');load(player.uid);load(uid)},()=>notify(player,'처리하지 못했어요.',false))
-  },
-  gift(player,{uid,amount}){
-   if(!member(player)||typeof uid!=='string')return
-   amount=Math.floor(Number(amount))
-   if(!(amount>=1&&amount<=giftMax))return notify(player,'한 번에 1~'+giftMax.toLocaleString('ko-KR')+'G까지 보낼 수 있어요.',false)
-   spend(player,()=>store.sendGold(player.uid,uid,amount).then(r=>{
-    const name=friendLists.get(player.uid)?.find(f=>f.uid===uid)?.name??'친구'
-    if(r.gold!=null)setGold(player.uid,r.gold)
-    if(r.status!=='ok')return notify(player,{friend:'서로 친구일 때만 보낼 수 있어요.',poor:'골드가 모자라요.',limit:'오늘 보낼 수 있는 골드(50,000G)를 넘었어요.',amount:'보낼 골드를 다시 적어 주세요.'}[r.status]??'보내지 못했어요.',false)
-    notify(player,name+' 님에게 '+amount.toLocaleString('ko-KR')+'G를 보냈어요.')
-    for(const p of players.values())if(p.uid===uid&&!p.npc)p.gold=String(BigInt(p.gold??0)+BigInt(amount))
-    const other=byUid(uid);if(other){notify(other,player.name+' 님이 '+amount.toLocaleString('ko-KR')+'G를 보냈어요!');reply(other,player.name+' 님이 '+amount.toLocaleString('ko-KR')+'G를 보냈어요!')}
-   }))
   },
   // 전화: ring an online friend (their screen shows the call and plays a ringtone).
   call(player,{uid}){

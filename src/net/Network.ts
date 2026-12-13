@@ -74,7 +74,7 @@ export type LiftSite='mansion'|`mansion${number}`|'observatory'|`apartment${numb
 export type MansionState={estateLifts?:MansionElevator[];water:boolean[];villaWater?:boolean[];bays:boolean[];elevator?:MansionElevator;observatoryElevator?:MansionElevator;apartmentElevators?:MansionElevator[];lift:MansionElevator|null;liftSite?:LiftSite|null}
 export type Toys={portals:ToyPortal[];bananas:ToyBanana[];magnets:{who:string;t:number}[];events:ToyEvent[];rewindPreview?:RewindTarget}
 // channel: 'party' (파티 채팅) or 'friend' (a talk with one friend: peer is their account id, peerName their name).
-export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}
+export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;npc?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}
 export interface PlayerSnapshot {
  guest?:boolean
  phonePose?:PhonePose
@@ -119,7 +119,7 @@ const presses=['dodge','attack','toolUse','hornTap','beamRelease','eat'] as cons
 const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:false,interact:false,weapon:'fist'})
 
 // 휴대폰: what the phone asks the server to do, and what the server says back in each frame.
-export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}|{do:'gift';uid:string;amount:number}
+export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
  |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).

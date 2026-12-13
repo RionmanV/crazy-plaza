@@ -51,7 +51,10 @@ export class Input {
  }
  private boardButton?:HTMLButtonElement
  // In a vehicle the 탑승 button gets you off: it says so.
- showBoard(riding:boolean){this.face(this.boardButton,'board',riding?'내리기':'탑승')}
+ showBoard(riding:boolean,available:boolean){
+  if(this.boardButton)this.boardButton.hidden=!available
+  this.face(this.boardButton,'board',riding?'내리기':'탑승')
+ }
  showHorn(active:boolean){this.face(this.jumpButton,active?'horn':'jump',active?'경적':'점프')}
  showBallToggle(active:boolean,ball:boolean){this.face(this.dodgeButton,active?(ball?'dodge':'ball'):'dodge',active?(ball?'변신 해제':'공 모드'):'구르기')}
  constructor(canvas:HTMLCanvasElement,handlers:InputHandlers) {
@@ -127,6 +130,7 @@ export class Input {
   this.face(this.runButton,'run','달리기')
   this.face(ui.querySelector<HTMLButtonElement>('[data-key="use"]')!,'use','상호작용')
   this.boardButton=ui.querySelector<HTMLButtonElement>('[data-key="board"]')!
+  this.boardButton.hidden=true
   this.face(this.boardButton,'board','탑승')
   this.face(ui.querySelector<HTMLButtonElement>('[data-key="tool"]')!,'tool','보조행동')
   const emote=document.querySelector<HTMLButtonElement>('#emote-button')

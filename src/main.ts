@@ -1166,7 +1166,6 @@ renderer.setAnimationLoop((now:number)=>{
  audio.horn(playing&&!document.hidden?hornVolume:0,hornReal)
  showSeats(riding,self)
  input.showHorn(honk)
- input.showBoard(!!riding&&!hasCabin(riding)||inBus)
  const swept=!!self?.swept
  if(wasSwept&&!swept&&self){pos.set(self.x,self.y,self.z);vy=self.vy??0;history.clear()}
  wasSwept=swept
@@ -1530,7 +1529,8 @@ renderer.setAnimationLoop((now:number)=>{
  }
  const others=network.players.filter(p=>p.id!==network.id)
  const snapshotElapsed=Math.max(0,now-network.snapshotAt)
- const isHidden=(p:PlayerSnapshot|undefined)=>(p?.stealth??0)>snapshotElapsed
+ const inWardrobe=(p:PlayerSnapshot|undefined)=>seats[p?.sitting??-1]?.kind==='wardrobe'
+ const isHidden=(p:PlayerSnapshot|undefined)=>inWardrobe(p)||(p?.stealth??0)>snapshotElapsed
  const visibleOthers=others.filter(p=>!isHidden(p))
  const known=new Set(others.map(p=>p.id))
  for(const [id,remote] of remotes)if(!known.has(id))removeRemote(id,remote)
@@ -1584,7 +1584,7 @@ renderer.setAnimationLoop((now:number)=>{
   const at=remote.avatar.root.position,marker=world.actorFloorMarker(at)
   if(marker)marker.height=groundAt(at.x,at.z,marker.height+.18,network.doors)+.13
   remote.floorMarker=marker
-  remote.avatar.root.visible=!marker&&(snapshot.car??-1)<0&&!cars.isCamperRising(snapshot.id)
+  remote.avatar.root.visible=!marker&&!inWardrobe(snapshot)&&(snapshot.car??-1)<0&&!cars.isCamperRising(snapshot.id)
  }
  const placeLabel=(element:HTMLElement,at:T.Vector3,snapshot?:PlayerSnapshot,floorHeight?:number)=>{
   projected.copy(at);projected.y+=(snapshot?.jetBall?1.51:2.06)*duckScale
@@ -1731,7 +1731,7 @@ renderer.setAnimationLoop((now:number)=>{
   if(beat%4===0&&time%310<275)pianoNotes.set(phrase[beat%phrase.length]-12,.21*volume)
  }
  audio.piano(playing&&!document.hidden&&document.hasFocus()?pianoNotes:undefined)
- player.root.visible=network.state!=='locked'&&network.state!=='replaced'&&(self?.car??-1)<0&&!cars.isCamperRising(network.id)
+ player.root.visible=network.state!=='locked'&&network.state!=='replaced'&&!inWardrobe(self)&&(self?.car??-1)<0&&!cars.isCamperRising(network.id)
  world.setDoors(network.doors,dt)
  world.setProps(network.props,dt,now)
  dayNight.setKnocked(network.props.map(p=>p[0]))
@@ -1740,7 +1740,7 @@ renderer.setAnimationLoop((now:number)=>{
   const hours=((day%1)+1)%1*24,text=(dayNight.night>.5?'🌙 ':'☀️ ')+String(Math.floor(hours)).padStart(2,'0')+':'+String(Math.floor(hours%1*60)).padStart(2,'0')
   if(text!==shownClock){shownClock=text;clockLabel.textContent=text}
  }
- world.mansion?.setViewer(pos.x,pos.y,pos.z,network.mansion,network.doors,now,dt,showCutaway)
+ world.mansion?.setViewer(pos.x,pos.y,pos.z,network.mansion,network.doors,now,dt,showCutaway,dayNight.night)
  world.mansion?.setMirrors(camera.aiming,pos.x,pos.y,pos.z,[...world.villas.mirrors,...world.apartments.mirrors])
  world.villas.update(pos.x,pos.y,pos.z,network.doors,network.mansion.villaWater,now,dt,showCutaway)
  world.observatory.update(pos.x,pos.y,pos.z,network.mansion.observatoryElevator,observatoryRider,now,dt,showCutaway)
@@ -1763,7 +1763,8 @@ renderer.setAnimationLoop((now:number)=>{
    const mine=!!riding&&(self?.seat===0&&selfDriving(riding)||(driver?.npc==='assistant'&&!!driver.assistant?.mine||driver?.npc==='aiduck'&&!!driver.aiduck?.mine))
    inTaxi=riding?.kind==='taxi'&&self?.seat!==0
    map.setDrivable(mine||inTaxi,riding?.auto??null)
-   taxiMeter.update(inTaxi?riding?.taxi??null:network.cars.find(c=>c.taxi?.passenger===network.id&&(c.taxi.mode==='suspect'||c.taxi.mode==='chase'||c.taxi.mode==='shoot'))?.taxi??null,inTaxi,network.id)
+   const pickup=network.cars.find(c=>c.taxi?.caller===network.id&&c.taxi.mode==='pickup')
+   taxiMeter.update(inTaxi?riding?.taxi??null:network.cars.find(c=>c.taxi?.passenger===network.id&&(c.taxi.mode==='suspect'||c.taxi.mode==='chase'||c.taxi.mode==='shoot'))?.taxi??null,inTaxi,network.id,pickup?Math.round(Math.hypot(pickup.x-pos.x,pickup.z-pos.z)):undefined)
   }
   map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
@@ -1796,6 +1797,7 @@ renderer.setAnimationLoop((now:number)=>{
  const action=!!(scope||seat||target||dropping||camperUse||busSeat>=0||camperRest||nearLiftPanel&&!mansionControls.panelOpen)
   const info=rayPitch||flight.flying&&mode==='iron'||snackHeld||!!riding||inBus
   const fKey=!!(vehicle||riding&&!camperRest||busEnter||camperEnter||busExit)
+  input.showBoard(!!riding||busExit,alive&&fKey)
   prompt.hidden=!alive||!(action||fKey||terrain||info)
   usePrompt.hidden=!(action||info||!fKey&&terrain)
   useKey.hidden=!action
@@ -1810,6 +1812,8 @@ renderer.setAnimationLoop((now:number)=>{
   }
   if(nearLiftPanel)promptText.textContent=estateLift?.phase==='open'?'층 선택 · 문으로 걸어서 하차':'엘리베이터 층 선택'
   else if(scope)promptText.textContent='망원경 보기 · '+scope.label
+  else if(seat?.kind==='wardrobe')promptText.textContent='옷장에서 나오기'
+  else if(target?.kind==='seat'&&seats[target.id].kind==='wardrobe')promptText.textContent='옷장에 숨기'
   else if(seat?.kind==='bench'&&self?.snack!=null)promptText.textContent='일어나기 · '+roastName(self.snack)+' · '+(roastFire>=0?'굽는 중…':'우클릭 꾹: 굽기')
   else if(seat)promptText.textContent=seat.nap?'일어나기 · 이불 덮고 잠수 중 💤':seat.kind==='bed'?'일어나기 · 푹 쉬는 중 💤':seat.kind==='horse'?'내리기 · 회전목마 타는 중':seat.kind==='swing'?'내리기 · W/S로 힘 모으기 · Space로 뛰어내리기':seat.kind==='seesaw'?'내리기 · 아래에서 Space로 밀기':seat.kind==='spinner'?'내리기 · A 반시계 / D 시계 · 돌 때 Space로 날아가기':seat.kind==='cannon'?'내리기 · A/D 방향 · W/S 높이(멀리·가까이) · Space 누르고 있으면 발사':seat.kind==='cafeChair'&&seat.table!==undefined&&cafeTables[seat.table].game?'일어나기 · '+gameNames[cafeTables[seat.table].game!]+'에서 빠짐':'일어나기'
   else if(riding?.kind==='dolphin')promptText.textContent='돌고래 튜브'
@@ -1939,7 +1943,7 @@ renderer.setAnimationLoop((now:number)=>{
  // Apply presentation smoothing without changing the next prediction or network snapshot.
  pos.copy(drawnPlayer)
  const stealthRoots:T.Object3D[]=[]
- if(isHidden(self))stealthRoots.push(player.root)
+ if(isHidden(self)&&!inWardrobe(self))stealthRoots.push(player.root)
  for(const p of others){
   if(!isHidden(p))continue
   const remote=remotes.get(p.id)

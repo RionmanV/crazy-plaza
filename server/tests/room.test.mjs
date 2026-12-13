@@ -8,6 +8,8 @@ import {skills} from '../shared/skills.mjs'
 import {mansion,mansionBays,mansionDesk,mansionFixtures,mansionLiftExit,mansionDoors,mansionSeats,mansionBookcaseDoor,mansionMusic} from '../shared/mansion.mjs'
 import {weapons,windupFor,rangeFor,arcFor,startAttack} from '../shared/weapons.mjs'
 import {observatory,observatoryLevels} from '../shared/observatory.mjs'
+import {seats,standFrom} from '../shared/plaza-interactions.mjs'
+import {havenAt} from '../shared/havens.mjs'
 
 function scenario(hooks) {
  let now=0
@@ -26,6 +28,26 @@ function scenario(hooks) {
  return {room,advance,connect}
 }
 function player(snapshot,id){return snapshot.players.find(p=>p.id===id)}
+
+test('옷장 앞에서 E로 숨고 다시 E로 같은 층에 나온다',()=>{
+ const {room,advance,connect}=scenario(),a=connect('숨는 오리')
+ const id=seats.findIndex(s=>s.kind==='wardrobe'&&standFrom(s,[]))
+ assert.ok(id>=0)
+ const wardrobe=seats[id],outside=standFrom(wardrobe,[])
+ room._place(a.token,outside.x,outside.z,outside.y)
+ const aim=Math.atan2(wardrobe.x-outside.x,wardrobe.z-outside.z)
+ advance(100)
+ assert.equal(player(a.send({interact:true,useYaw:aim}),a.id).sitting,id)
+ advance(500)
+ const out=player(a.send({interact:true}),a.id)
+ assert.equal(out.sitting,-1)
+ assert.equal(out.y,outside.y)
+})
+
+test('낮잠 카펫은 서 있을 때 무적 구역이 아니다',()=>{
+ const nap=seats.find(s=>s.nap)
+ assert.equal(havenAt(nap.x,nap.z),false)
+})
 
 test('observatory: call beside the wall panel and select a floor just after crossing the sill',()=>{
  const {room,advance,connect}=scenario(),a=connect('전망대 손님')
@@ -3264,6 +3286,7 @@ test('야추 다이스 plan: keeps what is worth keeping and stops on a good han
  assert.deepEqual(yachtPlan(empty,[2,3,4,4,6],1).keep.filter(Boolean).length,3,'a run of three different faces')
  const last=yachtPlan(empty,[1,1,2,3,6],3);assert.ok(last.score)
  assert.ok(['fourKind','fullHouse'].includes(yachtPlan({...empty,yacht:0},[4,4,4,4,4],1).score),'yacht filled: four of a kind or full house instead')
+ assert.deepEqual(yachtPlan({...empty,ones:3,yacht:50},[1,1,1,2,2],1).keep,[false,false,false,true,true])
 })
 
 test('보드게임 카페: the 야추 다이스 table next to 할리갈리; sit, start alone, roll and fill a box through the frame',async()=>{
@@ -4154,14 +4177,11 @@ test('휴대폰: friends by nickname, gold to a friend, parties and the paid car
  frame=await step(a,{phone:{do:'friend',name:'없는사람'}});assert.match(frame.phone.notice.text,/없어요/)
  frame=await step(a,{phone:{do:'friend',name:'거위'}});assert.match(frame.phone.notice.text,/요청을 보냈어요/)
  frame=await step(b);assert.deepEqual(frame.phone.friends.map(f=>[f.name,f.state]),[['오리왕','incoming']])
- // Gold only between friends.
- frame=await step(a,{phone:{do:'gift',uid:'ub',amount:100}});assert.match(frame.phone.notice.text,/친구일 때만/)
  frame=await step(b,{phone:{do:'answer',uid:'ua',accept:true}});assert.match(frame.phone.notice.text,/친구가 됐어요/)
  frame=await step(a);assert.deepEqual(frame.phone.friends.map(f=>[f.name,f.state,f.online]),[['거위','friend',true]])
- frame=await step(a,{phone:{do:'gift',uid:'ub',amount:20000}});assert.match(frame.phone.notice.text,/10,000G/)
  frame=await step(a,{phone:{do:'gift',uid:'ub',amount:1500}})
- assert.equal(frame.gold,'3500');assert.match(frame.phone.notice.text,/1,500G를 보냈어요/)
- frame=await step(b);assert.equal(frame.gold,'1500')
+ assert.equal(frame.gold,'5000')
+ frame=await step(b);assert.equal(frame.gold,'0')
  // 전화: the friend's screen rings (even with the phone put away); answered, both open the talk.
  frame=await step(a,{phone:{do:'call',uid:'ub'}});assert.deepEqual([frame.phone.call.role,frame.phone.call.name],['out','거위'])
  frame=await step(b);assert.deepEqual([frame.phone.call.role,frame.phone.call.name,frame.phone.call.uid],['in','오리왕','ua'])
@@ -4183,8 +4203,8 @@ test('휴대폰: friends by nickname, gold to a friend, parties and the paid car
  // 내 차 호출 costs 100G.
  room._place(a.token,60,60);advance(1600)
  frame=await step(a,{phone:{do:'callCar',car:'myCar'}})
- assert.equal(frame.gold,'3400');assert.ok(frame.cars.some(c=>c.owner===a.id))
- frame=await step(b,{phone:{do:'callCar',car:'myCar'}});assert.match(frame.phone.notice.text,/가지고 있는 차가 아니에요/);assert.equal(frame.gold,'1500')
+ assert.equal(frame.gold,'4900');assert.ok(frame.cars.some(c=>c.owner===a.id))
+ frame=await step(b,{phone:{do:'callCar',car:'myCar'}});assert.match(frame.phone.notice.text,/가지고 있는 차가 아니에요/);assert.equal(frame.gold,'0')
 })
 test('채팅: 파티 채팅 reaches only the party (Tab in the chat box), 친구 대화 only the two friends',async()=>{
  const {memoryStoreForTests}=await import('../db/postgres.mjs')
@@ -4225,8 +4245,9 @@ test('채팅: 파티 채팅 reaches only the party (Tab in the chat box), 친구
  assert.ok((await heard(a)).some(m=>m[0]==='all'&&m[2]==='모두 안녕'))
 })
 
-test('몬스터 빌딩: monsters keep to their floor, a fall gets you up in the hall, gold for each one beaten and 관리인의 의뢰',async()=>{
- const {dungeonMonsters,dungeonLobby,keeper,dungeon,keeperDesk,monsterKinds,hunts,inMonsterRoom}=await import('../shared/dungeon.mjs')
+test('몬스터 빌딩: monsters keep to their floor, a fall returns you to the plaza, gold for each one beaten and 관리인의 의뢰',async()=>{
+ const {dungeonMonsters,keeper,dungeon,keeperDesk,monsterKinds,hunts,inMonsterRoom}=await import('../shared/dungeon.mjs')
+ const {spawnPoints}=await import('../shared/world.mjs')
  const {toWorld,storey}=await import('../shared/buildings.mjs')
  let gold=100
  const {room,advance,connect}=scenario({dungeonNpcs:true,onLoot:async(uid,amount)=>(gold+=amount)})
@@ -4249,11 +4270,11 @@ test('몬스터 빌딩: monsters keep to their floor, a fall gets you up in the 
   assert.equal(floor,m.monster==='slime'?1:2,m.name+' stays on its floor')
   assert.ok(inMonsterRoom(m.x,m.z),m.name+' stays in its room')
  }
- // Beaten: back up in the hall with full health, nothing lost.
+ // Beaten with no home: back at the fountain with full health, nothing lost.
  for(let i=0;i<400&&me().hp>0;i++){advance(100);frame=a.send()}
  assert.equal(me().hp,0)
  advance(2500);frame=a.send()
- assert.ok(Math.hypot(me().x-dungeonLobby.x,me().z-dungeonLobby.z)<.5&&me().y===0,'gets up in the hall')
+ assert.ok(spawnPoints.some(([x,z])=>Math.hypot(me().x-x,me().z-z)<.5)&&me().y===0,'gets up by the fountain')
  assert.equal(me().hp,me().maxHp)
  // 관리인: a hunting job.
  const [fx,fz]=toWorld(dungeon,keeperDesk.x,keeperDesk.z+keeperDesk.d+.6)
@@ -4676,7 +4697,7 @@ test('a taxi comes when called, drives to the spot picked and chases a passenger
  assert.equal(me.car,t.id);assert.equal(me.seat,1)
  assert.equal(taxi().taxi.mode,'ride')
  pending={autoDrive:[-20,368]};advance(6000)
- assert.ok(taxi().taxi.fare>30,'the meter runs')
+ assert.ok(taxi().taxi.fare>20,'the meter runs')
  assert.equal(taxi().taxi.goal.join(),'-20,368')
  pending={interact:true,board:true};advance(1500)
  assert.equal(me.car,-1);assert.ok(['suspect','chase'].includes(taxi().taxi.mode))

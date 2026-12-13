@@ -42,12 +42,19 @@ export function yachtPlan(scores, dice, rolls) {
   for (let s = 1; s <= 6; s++) {const run = []; for (let f = s; f <= 6 && count[f]; f++) run.push(f); if (run.length > bestRun.length) bestRun = run}
   if (bestRun.length >= 3) {const seen = new Set(); return {keep: dice.map(d => bestRun.includes(d) && !seen.has(d) && seen.add(d) && true)}}
  }
- // Otherwise the most common face (higher on ties, and a face whose box is still empty first).
+ // Keep a set only if it improves a box that is still open. Ones are a poor
+ // choice for the four of a kind or choice unless they also have an upper box.
  let face = 0
- for (let f = 6; f >= 1; f--) {
-  const better = count[f] > count[face] || (count[f] === count[face] && open(yachtCats[f - 1].id) && !open(yachtCats[face - 1]?.id))
-  if (!face || better) face = f
+ let priority=-Infinity
+ for(let f=6;f>=1;f--){
+  if(!count[f])continue
+  const upper=open(yachtCats[f-1].id)
+  const set=open('yacht')||f>=3&&(open('fourKind')||open('fullHouse'))
+  if(!upper&&!set&&!(open('choice')&&f>=5))continue
+  const weight=count[f]*(set?2:1.4)+f*.3+(upper?1:0)
+  if(weight>priority){face=f;priority=weight}
  }
+ if(!face&&open('choice'))return {keep:dice.map(d=>d>=5)}
  return {keep: dice.map(d => d === face)}
 }
 

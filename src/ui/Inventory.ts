@@ -2,6 +2,7 @@ import {onSecondaryAction} from '../core/TouchHold'
 import {apparelIcons} from './ApparelIcons'
 import {apparel,apparelSlots,headSlots,apparelStats,normalizeApparel,type Apparel,type ApparelId} from '../../server/shared/apparel.mjs'
 import {gearNames} from '../../server/shared/gear.mjs'
+import {ownedCars} from '../../server/shared/cars.mjs'
 import {tools,type ToolName} from '../../server/shared/equipment.mjs'
 import type {WeaponName} from '../../server/shared/weapons.mjs'
 import {items,itemFor} from '../weapons/items'
@@ -213,7 +214,7 @@ export class Inventory {
   this.info.append(title,info,feature,summary,button)
  }
  private renderMisc(){
-  const stock=Array.from(this.arsenal.gear).filter(id=>!Object.hasOwn(tools,id)&&!Object.hasOwn(apparel,id))
+  const stock=Array.from(this.arsenal.gear).filter(id=>!Object.hasOwn(tools,id)&&!Object.hasOwn(apparel,id)&&!Object.hasOwn(ownedCars,id))
   const list=document.createElement('ul')
   list.className='inventory-misc'
   for(const id of stock){

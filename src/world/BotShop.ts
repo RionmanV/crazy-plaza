@@ -3,8 +3,8 @@ import {box,cylinder} from '../core/shapes'
 import {sign} from '../core/textures'
 import {botShop,shopGlassZ,assistantDesks,duckHomes} from '../../server/shared/botshop.mjs'
 
-// 봇 SHOP (shared/botshop.mjs): a glass display case by the river. Grey walls on three sides and
-// open to the sky (the camera looks down into it), a glass front facing south with a sign above
+// 봇 SHOP (shared/botshop.mjs): a glass display case by the river. Grey walls on three sides,
+// a roof and a glass front facing south with a sign above
 // it, a round pedestal under each robot, and a name plate for each kind on the kerb.
 const wallColor=0x5d6b77,trim=0x2f3d48,floorColor=0xe4e6ea,kerb=0x46525c
 const glass=new T.MeshStandardMaterial({color:0xbfe6f2,transparent:true,opacity:.28,roughness:.05,metalness:.1,depthWrite:false})
@@ -18,6 +18,7 @@ export class BotShop{
   // A cap along the top of the walls.
   box(s,trim,x,height+.06,z-d,w*2+wall*2+.1,.12,wall*2+.1)
   for(const side of [-1,1])box(s,trim,x+side*w,height+.06,z,wall*2+.1,.12,d*2+wall*2+.1)
+  box(s,trim,x,height+.18,z,w*2+wall*2+.14,.16,d*2+wall*2+.14).castShadow=false
   // The front: a low kerb, the glass, posts, and the sign band above.
   box(s,kerb,x,.1,shopGlassZ,w*2+wall*2,.2,.3)
   const pane=box(scene,glass,x,.2+(glassTop-.2)/2,shopGlassZ,w*2,glassTop-.2,.06);pane.castShadow=false;pane.receiveShadow=false

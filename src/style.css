@@ -77,6 +77,7 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .chat-line{margin:0;background:#293c32c4;color:#fff8e6;padding:4px 9px;border-radius:9px;max-width:100%;overflow-wrap:anywhere;line-height:1.35;transition:opacity .8s}
 .chat-line b{color:#ffd77a;margin-right:7px}
 .chat-line b.me{color:#8ff0a4}
+.chat-line.npc,.chat-line.npc b{color:#9bdaff}
 .chat-line.system{color:#a9ecff;font-style:normal}
 .chat-line.old{opacity:0}
 #chat.open .chat-line.old{opacity:1}
@@ -181,6 +182,7 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .phone-icon[data-app=call]{background:linear-gradient(150deg,#9ff3a8,#2fb45a)}
 .phone-icon[data-app=camera]{background:linear-gradient(150deg,#5a5a6e,#24232f)}
 @media(pointer:fine){.phone-icon[data-app=camera]>.phone-icon-glyph{transform:translateY(-.15em)}}
+.phone-white-handset,.phone-call-icon{filter:brightness(0) invert(1)}
 .phone-icon[data-app=gallery]{background:linear-gradient(150deg,#fff3c4,#ffb86b 50%,#ff6f91)}
 .phone-icon[data-app=friends]{background:linear-gradient(150deg,#8ef0b0,#22b573)}
 .phone-icon[data-app=add]{background:linear-gradient(150deg,#9bdcff,#3a8bff)}
@@ -368,6 +370,7 @@ body.window-open #touch-controls{visibility:hidden}#touch-controls{display:none}
  .touch-actions{position:absolute;right:12px;bottom:12px;width:228px;height:228px;pointer-events:none;touch-action:none}
  .touch-actions button{position:absolute;display:grid;place-items:center;align-content:center;gap:0;padding:0;border-radius:50%;border:2px solid #fff8;background:#24352ccc;color:#fff3d5;box-shadow:0 3px 0 #0005;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none}
  .touch-actions button:active{transform:translateY(2px);box-shadow:0 1px 0 #0005;background:#3d5a49dd}
+ .touch-actions button[hidden]{display:none}
  .touch-actions button svg{width:26px;height:26px}
  .touch-actions button small{font-size:9px;line-height:1;margin-top:1px;opacity:.85;white-space:nowrap}
  .touch-actions [data-key="attack"]{right:2px;bottom:2px;width:76px;height:76px;background:#7a2f2ad9;border-color:#ffd9c8aa}

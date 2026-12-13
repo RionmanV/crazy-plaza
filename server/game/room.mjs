@@ -9,7 +9,7 @@ import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,
 import {emoteIds} from '../shared/emotes.mjs'
 import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
 import {clerks} from '../shared/center.mjs'
-import {dungeon,keeper,dungeonLobby,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
+import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
 import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite} from '../shared/apartments.mjs'
 import {firstApartmentDoor} from '../shared/world.mjs'
@@ -77,7 +77,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const open = doors.map(()=>0)
  const fires=campfires.map(()=>false)
  // 무적 구역 (shared/havens.mjs) and house walls: such a hit lands on nothing.
- const guarded=(target,attacker)=>shielded(target,attacker,houseAt)
+ const guarded=(target,attacker)=>!!seats[target.sitting]?.nap||shielded(target,attacker,houseAt)
  const rays=createRepulsors(players,open,(attacker,target,damage,time,weapon='repulsor')=>{
   if(guarded(target,attacker))return
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
@@ -95,7 +95,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // bubble: a private line (an NPC talking to one player) that everyone else still sees as a
  // speech bubble over the speaker, though not in their chat box.
  const say = (text, {from = '', by = '', to = null, system = false, bubble = false, channel = undefined, uids = undefined, names = undefined} = {}) => {
-  chat.push({id:++chatId,from,by,text,to,system,bubble,channel,uids,names,expires:now()+chatLifetime})
+  const npc=!!by&&[...players.values()].some(p=>p.id===by&&p.npc)
+  chat.push({id:++chatId,from,by,text,to,system,bubble,npc,channel,uids,names,expires:now()+chatLifetime})
  }
  const expireChat=time=>{
   let count=0
@@ -203,7 +204,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
   const home=homeAt(player.x,player.z,player.y)
   if(home){const exit=homeExit(home);Object.assign(player,{x:exit.x,z:exit.z,y:0,vy:0});player.warped++;return reply(player,'집 밖으로 나왔어요.')}
-  spawn(player);player.warped++
+  placeDuck(player);player.warped++
   reply(player,'처음 자리로 돌아왔어요.')
  }
  // What the client needs: the homes closed to it (movement, doors) and the one it owns.
@@ -284,14 +285,17 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const allLifts=Object.values(lifts)
  function spawn(player) {
   placeDuck(player)
-  if(!player.npc&&!(player.x!==undefined&&inDungeon(player.x,player.z)))wakeAtBed(player)
+  if(player.npc||wakeAtBed(player))return
+  const home=myHome(player)
+  if(home){
+   const index=seats.findIndex(s=>s.kind==='bed'&&!s.nap&&homeAt(s.x,s.z,s.y)===home.home)
+   if(index<0||!wakeAtBed(player,{kind:'home',seat:index,home:home.home}))Object.assign(player,homeExit(home.home))
+  }else if(player.uid)boardCamper(player)
  }
  function placeDuck(player) {
   const index=(player.number-1)%spawnPoints.length
-  // A duck that fell in 몬스터 빌딩 gets up again in its waiting hall (no penalty). A spot may
-  // carry a height too (던전 monsters upstairs).
-  const lobby=!player.npc&&player.x!==undefined&&inDungeon(player.x,player.z)
-  const [x,z,y=0]=lobby?[dungeonLobby.x,dungeonLobby.z]:player.spawnAt??spawnPoints[index]
+  // A spot may carry a height too (던전 monsters upstairs).
+  const [x,z,y=0]=player.spawnAt??spawnPoints[index]
   Object.assign(player,{snack:null,cocoa:0,treat:'cocoa',sliding:-1,roasting:false,car:-1,seat:-1,bus:-1,horn:false,hornUntil:0,waveRide:null,sitting:-1,flying:false,diving:false,surfing:false,swimming:false,swingCarry:0,swingCarryX:0,jetBall:false,jetReady:0,jetHits:new Map(),thrust:0,tap:-Infinity,flightUp:false,flightDown:false,rolling:false,roller:{yaw:0,speed:0},paintFrom:null,slipX:0,slipZ:0,x,z,y,vy:0,hp:player.maxHp,healCredit:0,knockX:0,knockZ:0,hitAt:0,frozenUntil:0,respawnAt:0,dodgeEnd:0,punchAt:0,
    attackReady:0,lastAttackAt:-Infinity,combo:0,stealthUntil:0,ridingLift:null,baseballDrawAt:null})
  }
@@ -890,10 +894,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   expireChat(time)
   const news=[]
   for(let i=chat.length?Math.max(0,player.chatSeen-chat[0].id+1):0;i<chat.length&&news.length<12;i++){
-   const {id,from,by,to,text,system,bubble,channel,uids,names,expires}=chat[i]
+   const {id,from,by,to,text,system,bubble,npc,channel,uids,names,expires}=chat[i]
    if(Array.isArray(to)?!to.includes(player.id):to&&to!==player.id&&!bubble)continue
    const peer=channel==='friend'?uids.find(uid=>uid!==player.uid)??uids[0]:undefined
-   news.push({id,from,by,text,system,remaining:expires-time,...((bubble&&to!==player.id||typeof to==='string'&&to!==player.id)?{bubbleOnly:true}:{}),
+   news.push({id,from,by,text,system,...(npc?{npc:true}:{}),remaining:expires-time,...((bubble&&to!==player.id||typeof to==='string'&&to!==player.id)?{bubbleOnly:true}:{}),
     ...(channel?{channel}:{}),...(peer?{peer,peerName:names[peer]}:{})})
    player.chatSent=Math.max(player.chatSent,id)
   }
@@ -1295,8 +1299,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   reply(player,'이 침대를 내 자리로 정했어요. 쓰러지면 여기서 일어나요.')
  }
  const myCamper=uid=>{for(const [id,key] of carOwners)if(key===uid&&!cars[id].gone&&cars[id].kind==='camper')return cars[id];return null}
- function wakeAtBed(player){
-  const bed=player.uid&&!player.npc?places.get(player.uid)?.bed:null
+ function wakeAtBed(player,bed=player.uid&&!player.npc?places.get(player.uid)?.bed:null){
   if(!bed)return false
   const others=[...players.values()].filter(p=>p!==player)
   if(bed.kind==='home'){
@@ -1990,8 +1993,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     const ground=garageGround(car.x,car.z)
     if(target.respawnAt||target.ridingLift||target.car>=0||target.bus>=0||target.dodgeEnd>time||target.carHitAt>time||target.y>ground+1.6||
      (ground<0||garageGround(target.x,target.z)<0)&&target.y<ground-1.3)continue
-    // 잠수 카펫: a duck asleep there is not run over (the car passes through).
-    if(target.sitting>=0&&seats[target.sitting]?.nap)continue
     if(!carOverlap(target.x,target.z,car,.25)||guarded(target,null))continue
     target.carHitAt=time+1000;hurt(target,damage,driverOf(car));target.hit++;target.hitWeapon='car'
     const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+speed

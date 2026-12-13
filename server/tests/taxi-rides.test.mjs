@@ -1,11 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlaza} from '../game/room.mjs'
+import {taxiFare} from '../shared/taxi.mjs'
+
+test('택시 기본 20G에 30m마다 1G가 붙는다',()=>{
+ assert.deepEqual([0,29.9,30,60].map(taxiFare),[20,20,21,22])
+})
 
 test('택시 동승자가 요금을 내면 한 번만 차감되고 하차 대기 시간이 지나면 모두 내린다',async()=>{
  let now=1000
  const charges=[]
- const phoneStore={spendGold(uid,amount){charges.push({uid,amount});return '970'}}
+ const phoneStore={spendGold(uid,amount){charges.push({uid,amount});return '980'}}
  const room=createPlaza(()=>now,{taxis:true,phoneStore})
  let sequence=0
  const a=room.join('손님',{uid:'customer',gold:'1000'}),b=room.join('동승자',{uid:'rider',gold:'1000'})
@@ -25,7 +30,7 @@ test('택시 동승자가 요금을 내면 한 번만 차감되고 하차 대기
  send(b,{phone:{do:'payTaxi'}})
  send(a,{phone:{do:'payTaxi'}})
  await new Promise(resolve=>setImmediate(resolve))
- assert.deepEqual(charges,[{uid:'rider',amount:30}])
+ assert.deepEqual(charges,[{uid:'rider',amount:20}])
  advance(600)
  assert.equal(send(a).cars.find(car=>car.id===taxi.id).taxi.paid,true)
  advance(20500)

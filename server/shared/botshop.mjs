@@ -28,6 +28,7 @@ export const botShopWalls = (() => {
   {x: x - w, z, w: wall, d, top},            // sides
   {x: x + w, z, w: wall, d, top},
   {x, z: shopGlassZ, w, d: .06, glass: true, top}, // the glass front
+  {x,z,w:w+wall+.07,d:d+wall+.07,bottom:height+.1,top:height+.26}
  ]
 })()
 // One step of the way home for a bot whose spot is (x, z); true once it is there. Inside the case

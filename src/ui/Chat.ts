@@ -144,6 +144,7 @@ export class Chat{
     tag.textContent=m.channel==='party'?'[파티]':me&&m.by===me&&m.peerName?'[친구 → '+m.peerName+']':'[친구]'
     line.append(tag)
    }
+   if(m.npc)line.classList.add('npc')
    if(m.from){const name=document.createElement('b');name.textContent=m.from;if(me&&m.by===me)name.className='me';line.append(name)}
    line.append(document.createTextNode(m.text))
    batch.append(line);this.lines.push({element:line,fadeAt:now+fadeAfter,expiresAt:m.expiresAt})

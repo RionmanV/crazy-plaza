@@ -2,7 +2,7 @@ import * as T from 'three'
 import {box,cylinder,oval} from '../core/shapes'
 import {queueInterior} from './cull'
 import {sign} from '../core/textures'
-import {halls,hallWall,hallHeight,hallDoorHalf,hallCounter,hallKeeper,villageHomes,type Hall} from '../../server/shared/realty.mjs'
+import {halls,hallAt,hallWall,hallHeight,hallDoorHalf,hallCounter,hallKeeper,villageHomes,type Hall} from '../../server/shared/realty.mjs'
 import {Player} from '../character/Player'
 
 // 부동산, 옷가게 and 스킬 가게 (shared/realty.mjs): a little shop each, turned to face its path.
@@ -13,13 +13,17 @@ import {Player} from '../character/Player'
 // spell books and glowing orbs in the 스킬 가게 (its keeper, 마법사 오리, wears the wizard set).
 // Also 노을 마을's parking spaces: an asphalt pad beside each house with its 번지 painted on.
 const glass=new T.MeshStandardMaterial({color:0xcfeaf2,transparent:true,opacity:.35,roughness:.05,metalness:.1,depthWrite:false})
-const lid=new T.MeshStandardMaterial({color:0xe2d8c8,transparent:true,opacity:.3,depthWrite:false,roughness:.6})
 const hex=(c:string)=>new T.Color(c).getHex()
 export class Halls{
  private keepers:Player[]=[]
+ private roofs:T.Mesh[]=[]
  constructor(s:T.Group,scene:T.Scene){
   for(const hall of halls)this.build(s,scene,hall)
   this.parking(s)
+ }
+ setViewer(x:number,y:number,z:number,cutaway:boolean){
+  const inside=cutaway&&y<hallHeight-.2?hallAt(x,z):-1
+  this.roofs.forEach((roof,i)=>roof.visible=i!==inside)
  }
  private build(s:T.Group,scene:T.Scene,hall:Hall){
   const g=new T.Group();g.position.set(hall.x,0,hall.z);g.rotation.y=hall.yaw;s.add(g)
@@ -51,8 +55,8 @@ export class Halls{
    const stripe=box(g,i%2?0xfff6e6:roof,-w+(i+.5)*w/4,2.98,d+.55,w/4,.07,1.05)
    stripe.rotation.x=.28;stripe.castShadow=false
   }
-  // The roof: a see-through lid with a coloured cornice round it.
-  box(see,lid,0,h+.18,0,w*2+.4,.12,d*2+.4).castShadow=false
+  const lid=box(see,roof,0,h+.18,0,w*2+.4,.12,d*2+.4)
+  lid.castShadow=false;this.roofs.push(lid)
   for(const side of [-1,1]){box(g,roof,0,h+.14,side*(d+.12),w*2+.5,.28,.26);box(g,roof,side*(w+.12),h+.14,0,.26,.28,d*2+.5)}
   // The counter and the keeper.
   const c=hallCounter(hall)

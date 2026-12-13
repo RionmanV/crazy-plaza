@@ -1,8 +1,9 @@
 import {ownedCars,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
+import {taxiRules} from '../../server/shared/taxi.mjs'
 import type {PhoneAction,PhoneView,PhoneFriend,DuckOrder,HomeView} from '../net/Network'
 import {listPhotos,deletePhoto,downloadPhoto,type Photo} from './PhotoAlbum'
 
-// 광장 휴대폰: 사진 찍기, 갤러리, 친구 추가, 친구 (골드 보내기), 파티, 내 차 (호출 100G), AI 오리
+// 광장 휴대폰: 사진 찍기, 갤러리, 친구 추가, 친구, 파티, 내 차 (호출 100G), AI 오리
 // (데려간 오리와 1대1 대화, 파티에 넣기).
 // Friends, gold and parties go through the server (server/game/phone.mjs); photos stay in this
 // browser (PhotoAlbum.ts).
@@ -37,7 +38,7 @@ export type PhoneHost={
  // 전화: one ring of the ringtone (played every couple of seconds while a call rings here).
  ring:()=>void
 }
-const carPrice=100,giftMax=10000
+const carPrice=100
 const won=(n:number|string)=>Number(n).toLocaleString('ko-KR')+'G'
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,className='',text='')=>{
  const node=document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node
@@ -52,7 +53,6 @@ export class Phone{
  private app:AppId|undefined
  private seen=''
  private noticeSeq=0
- private giftTo:string|null=null
  private photos:Photo[]=[]
  private urls:string[]=[]
  private viewing:Photo|null=null
@@ -84,10 +84,8 @@ export class Phone{
   this.callCard.hidden=true;this.callCard.setAttribute('role','alert');document.body.append(this.callCard)
   trigger.onclick=()=>this.toggle()
   const buttonKey=(event:KeyboardEvent)=>{
-   // Space stays the game's jump: it never presses the phone's buttons (Enter does), so a phone
-   // button left focused (after Esc, or a click) cannot open an app or the phone again.
-   if(event.target instanceof HTMLButtonElement&&event.code==='Space')event.preventDefault()
-   if(event.target instanceof HTMLButtonElement&&event.code==='Enter')event.stopPropagation()
+   // Enter belongs to chat even if a phone button still has focus.
+   if(event.target instanceof HTMLButtonElement&&(event.code==='Space'||event.key==='Enter'))event.preventDefault()
    // Typing a nickname or an amount must not move the duck or open other windows.
    if(event.target instanceof HTMLInputElement&&event.code!=='Escape')event.stopPropagation()
   }
@@ -168,7 +166,7 @@ export class Phone{
  }
  private home(){
   const was=this.app
-  this.app=undefined;this.viewing=null;this.giftTo=null;this.render(!was)
+  this.app=undefined;this.viewing=null;this.render(!was)
   if(was)this.screen.querySelector<HTMLButtonElement>(`[data-launch=${was}]`)?.focus()
  }
  private button(label:string,className:string,text=''){
@@ -180,7 +178,7 @@ export class Phone{
  }
  private icon(app:typeof apps[number]){
   const chip=el('span','phone-icon');chip.dataset.app=app.id;chip.setAttribute('aria-hidden','true')
-  chip.append(el('span','phone-icon-glyph',app.icon))
+  chip.append(el('span',app.id==='call'?'phone-icon-glyph phone-white-handset':'phone-icon-glyph',app.icon))
   return chip
  }
  private section(title:string,...rows:Node[]){
@@ -309,7 +307,7 @@ export class Phone{
  }
 
  private memberOnly(body:HTMLElement,view:PhoneView|null){
-  if(view&&!view.member){body.append(el('div','phone-lock','🔒'),el('p','phone-lead','친구와 골드 보내기는 구글 계정으로 입장해야 쓸 수 있어요.'));return true}
+  if(view&&!view.member){body.append(el('div','phone-lock','🔒'),el('p','phone-lead','구글 계정으로 입장하면 이용할 수 있어요.'));return true}
   if(!view?.friends){body.append(this.empty('불러오는 중이에요…'));return true}
   return false
  }
@@ -342,12 +340,13 @@ export class Phone{
   const taxi=el('div','phone-item'),acts=el('div','phone-acts')
   const ring=this.action('📞 부르기','phone-btn-main',()=>{this.host.send({do:'callTaxi'});this.close(false)})
   ring.setAttribute('aria-label','크레이지 택시 부르기');acts.append(ring)
-  taxi.append(this.person({name:'🚕 크레이지 택시'},'가장 가까운 택시가 와요 · 기본 30G + 10m마다 1G'),acts)
+  taxi.append(this.person({name:'🚕 크레이지 택시'},`가장 가까운 택시가 와요 · 기본 ${taxiRules.base}G + ${Math.round(1/taxiRules.perMeter)}m마다 1G`),acts)
   body.append(this.section('택시',taxi))
   const on=(view?.friends??[]).filter(f=>f.state==='friend'&&f.online)
   body.append(this.section('친구',...(on.length?on.map(f=>{
    const row=el('div','phone-item'),a=el('div','phone-acts')
-   const call=this.action('📞','phone-btn-icon',()=>this.host.send({do:'call',uid:f.uid}))
+   const call=this.action('','phone-btn-icon',()=>this.host.send({do:'call',uid:f.uid}))
+   call.append(el('span','phone-white-handset','📞'))
    call.title='전화 걸기';call.setAttribute('aria-label',f.name+' 님에게 전화 걸기');a.append(call)
    row.append(this.person(f,'접속 중',true),a);return row
   }):[this.empty(view?.member?'지금 접속한 친구가 없어요.':'친구에게 전화하려면 계정으로 입장해야 해요.')])))
@@ -356,38 +355,21 @@ export class Phone{
   const row=el('div','phone-item phone-friend')
   const top=el('div','phone-item-top'),acts=el('div','phone-acts')
   const inParty=!!view.party?.members.some(m=>m.id===f.id)
-  const gift=this.action('💰','phone-btn-icon',()=>{this.giftTo=this.giftTo===f.uid?null:f.uid;this.render(false);this.screen.querySelector<HTMLInputElement>('.phone-gift input')?.focus()})
   if(f.online){
-   const call=this.action('📞','phone-btn-icon',()=>this.host.send({do:'call',uid:f.uid}))
+   const call=this.action('','phone-btn-icon',()=>this.host.send({do:'call',uid:f.uid}))
+   call.append(el('span','phone-white-handset','📞'))
    call.title='전화 걸기';call.setAttribute('aria-label',f.name+' 님에게 전화 걸기');acts.append(call)
    const talk=this.action('💬','phone-btn-icon',()=>{this.close(false);this.host.talk(f.uid,f.name)})
    talk.title='대화하기';talk.setAttribute('aria-label',f.name+' 님과 대화하기');acts.append(talk)
   }
-  gift.title='골드 보내기';gift.setAttribute('aria-label',f.name+' 님에게 골드 보내기');acts.append(gift)
+  const more=el('details','phone-more');more.append(el('summary','','더보기'))
   if(f.online&&f.id&&!inParty){
-   const invite=this.action('🎉','phone-btn-icon',()=>this.host.send({do:'invite',id:f.id!}))
-   invite.title='파티 초대';invite.setAttribute('aria-label',f.name+' 님을 파티에 초대');acts.append(invite)
+   const invite=this.action('파티 초대','phone-btn-soft',()=>this.host.send({do:'invite',id:f.id!}))
+   more.append(invite)
   }
   top.append(this.person(f,f.online?(inParty?'파티 중 · 접속 중':'접속 중'):'오프라인',f.online),acts)
   row.append(top)
-  if(this.giftTo===f.uid){
-   const box=el('form','phone-gift')
-   const input=el('input');input.type='number';input.min='1';input.max=String(giftMax);input.step='1';input.placeholder='보낼 골드';input.inputMode='numeric'
-   const chips=el('div','phone-chips')
-   for(const n of [100,500,1000,5000]){const c=this.action('+'+n.toLocaleString('ko-KR'),'phone-chip',()=>{input.value=String(Math.min(giftMax,(Number(input.value)||0)+n));input.focus()});chips.append(c)}
-   const send=el('button','phone-btn phone-btn-main','보내기');send.type='submit'
-   const gold=this.host.gold()
-   box.append(el('small','',`${f.name} 님에게 보내기 · 내 골드 ${gold===null?'-':won(gold)} · 한 번에 최대 ${won(giftMax)}`),chips,input,send)
-   box.onsubmit=event=>{
-    event.preventDefault()
-    const amount=Math.floor(Number(input.value))
-    if(!(amount>=1&&amount<=giftMax)){this.say(`1~${won(giftMax)} 사이로 적어 주세요.`,false);return}
-    if(gold!==null&&amount>Number(gold)){this.say('골드가 모자라요.',false);return}
-    this.host.send({do:'gift',uid:f.uid,amount});this.giftTo=null;input.blur();this.render(false)
-   }
-   row.append(box)
-  }
-  const more=el('details','phone-more');more.append(el('summary','','더보기'),this.action('친구 끊기','phone-btn-danger',()=>{if(confirm(f.name+' 님을 친구 목록에서 지울까요?'))this.host.send({do:'unfriend',uid:f.uid})}))
+  more.append(this.action('친구 끊기','phone-btn-danger',()=>{if(confirm(f.name+' 님을 친구 목록에서 지울까요?'))this.host.send({do:'unfriend',uid:f.uid})}))
   row.append(more)
   return row
  }

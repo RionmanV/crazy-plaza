@@ -1,17 +1,19 @@
 import * as T from 'three'
 import {box,cylinder} from '../core/shapes'
 import {sign} from '../core/textures'
-import {dealerShop,dealerFront,dealerDesk,displayCars} from '../../server/shared/dealer.mjs'
+import {dealerShop,dealerFront,dealerDesk,displayCars,inDealerShop} from '../../server/shared/dealer.mjs'
 import {napCarpet,napSpots} from '../../server/shared/nap.mjs'
 
 // 자동차 가게 (shared/dealer.mjs): a big glass showroom. Light stone walls on three sides, a
 // polished floor, a glass front either side of a wide doorway with the sign above it, two round
 // stages for the cars on show, a desk at the back right for 딜러봇, and a flat roof with a cornice.
-// The roof is drawn see-through from above (open to the camera like the 봇 SHOP's case) so you can
-// look in; it is still solid to stand on.
 const wallColor=0xe9e4da,trim=0x3a4152,floorColor=0xf1efea,accent=0xc23a3a
 const glass=new T.MeshStandardMaterial({color:0xbfe6f2,transparent:true,opacity:.25,roughness:.05,metalness:.1,depthWrite:false})
 export class DealerShop{
+ private readonly roof:T.Mesh
+ setViewer(x:number,y:number,z:number,cutaway:boolean){
+  this.roof.visible=!cutaway||y>=dealerShop.height-.2||!inDealerShop(x,z)
+ }
  constructor(s:T.Group,scene:T.Scene){
   const {x,z,w,d,height,wall,doorHalf}=dealerShop
   const floor=box(s,floorColor,x,.03,z,w*2,.06,d*2);floor.castShadow=false
@@ -29,9 +31,7 @@ export class DealerShop{
   box(s,trim,x,(3.2+height)/2,dealerFront,doorHalf*2,height-3.2,.4)
   const board=new T.Mesh(new T.PlaneGeometry(4.6,1.1),sign('🚗 자동차 가게','#3a4152','#ffe9a8',768,184))
   board.position.set(x,(3.2+height)/2,dealerFront+.22);s.add(board)
-  // Roof: a flat lid with a cornice (drawn thin and half see-through so the showroom shows).
-  const lid=new T.MeshStandardMaterial({color:0xdad4c8,transparent:true,opacity:.35,depthWrite:false,roughness:.6})
-  const roof=box(scene,lid,x,height+.18,z,w*2+.4,.12,d*2+.4);roof.castShadow=false
+  this.roof=box(scene,0xdad4c8,x,height+.18,z,w*2+.4,.12,d*2+.4);this.roof.castShadow=false;this.roof.userData.showOnMap=true
   for(const s2 of [-1,1]){box(s,trim,x,height+.12,z+s2*(d+.1),w*2+.5,.24,.3);box(s,trim,x+s2*(w+.1),height+.12,z,.3,.24,d*2+.5)}
   // Stages under the cars, with a red rim.
   for(const car of displayCars){

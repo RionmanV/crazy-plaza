@@ -51,26 +51,27 @@ export class TaxiMeter{
   b.addEventListener('click',e=>e.stopPropagation())
   return b
  })()
- update(taxi:TaxiView|null,canSetDestination=false,viewer?:string){
+ update(taxi:TaxiView|null,canSetDestination=false,viewer?:string,pickupMetres?:number){
   // Short: the fare, and a word only when there is something to say (where to, paid, …).
-  const riding=!!taxi&&['ride','arrived','suspect','chase','shoot'].includes(taxi.mode)
+  const riding=!!taxi&&taxi.fare>0&&['ride','arrived','suspect','chase','shoot'].includes(taxi.mode)
   const status=taxi?.paid?'결제 완료':taxi?.mode==='ride'&&!taxi.goal?(matchMedia('(pointer: coarse)').matches?'지도를 열고 목적지 길게 누르기':'M · 지도에서 목적지 우클릭'):taxi?lines[taxi.mode]:''
   const helping=!!(taxi&&canSetDestination&&taxi.passenger!==viewer)
-  const text=taxi&&riding?`${taxi.fare}G|${status}|${taxi.mode}|${taxi.paid}|${helping}`:''
+  const pickup=pickupMetres!==undefined
+  const text=taxi&&riding?`${taxi.fare}G|${status}|${taxi.mode}|${taxi.paid}|${helping}`:pickup?`${pickupMetres}m|택시가 오고 있어요`:''
   if(!canSetDestination&&this.pending)this.answer(false)
   if(text===this.shown)return
   this.shown=text;this.meter.hidden=!text
-  if(!text||!taxi)return
+  if(!text)return
   const [fare,state]=text.split('|')
-  const head=document.createElement('span');head.className='taxi-meter-head';head.textContent='🚕 미터기'
+  const head=document.createElement('span');head.className='taxi-meter-head';head.textContent=pickup?'🚕 호출':'🚕 미터기'
   const money=document.createElement('b');money.className='taxi-meter-fare';money.textContent=fare
   const info=document.createElement('span');info.className='taxi-meter-info';info.textContent=state
-  this.meter.dataset.mode=taxi.mode
+  this.meter.dataset.mode=taxi?.mode??'pickup'
   this.meter.replaceChildren(head,...fare?[money]:[],...state?[info]:[])
   // 결제: under the meter, whenever there is a fare owed (paid, you may get out any time).
   // One button kept across redraws (the fare goes up every few metres: a new button each time
   // would lose a click made just then). Pressed on pointerdown, so a redraw cannot eat it.
-  if(riding&&!taxi.paid&&taxi.fare>0){
+  if(taxi&&riding&&!taxi.paid){
    this.payButton.textContent=helping?'대신 결제':'결제'
    if(taxi.mode!==this.paidMode)this.payButton.disabled=false
    this.meter.append(this.payButton)

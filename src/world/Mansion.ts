@@ -492,8 +492,8 @@ export class Mansion{
   if(on)all.forEach((m,i)=>{const far=Math.hypot(m.x-x,m.z-z);if(Math.abs(m.y-y)<2&&far<bestFar){best=i;bestFar=far}})
   all.forEach((m,i)=>m.glass.visible=i===best)
  }
- setViewer(x:number,y:number,z:number,state:MansionState,doors:readonly number[],now:number,dt:number,showCutaway:boolean){
-  for(const c of this.copies)c.setViewer(x,y,z,state,doors,now,dt,showCutaway)
+ setViewer(x:number,y:number,z:number,state:MansionState,doors:readonly number[],now:number,dt:number,showCutaway:boolean,night:number){
+  for(const c of this.copies)c.setViewer(x,y,z,state,doors,now,dt,showCutaway,night)
   const {dx,dz,index,id}=this.site
   x-=dx;z-=dz
   const firstDoor=firstMansionDoor+index*mansionDoors.length
@@ -506,6 +506,7 @@ export class Mansion{
   }
   const riding=state.lift&&(state.liftSite??'mansion')===id
   const cutCabin=showCutaway&&riding
+  this.cabin.visible=!!riding||y<=this.cabin.position.y+3.26
   this.cabinRoof.visible=!cutCabin
   this.cabinNearWalls.forEach(wall=>{wall.visible=!cutCabin})
   this.cabinDoorPaint.opacity=cutCabin&&state.lift?.phase==='moving'?.4:1
@@ -530,7 +531,7 @@ export class Mansion{
   this.levels[3].visible=!showCutaway||!inside&&!basement
   for(const front of this.fronts.slice(1,3))fadeInteriorWalls(front,showCutaway&&inside)
   this.upperEastGlazing.visible=!showCutaway||!upstairs
-  this.lamps.forEach((light,i)=>light.intensity=inside&&i===(basement?0:y>=mansion.upper-.18?2:1)?47:0)
+  this.lamps.forEach((light,i)=>light.intensity=inside&&i===(basement?0:y>=mansion.upper-.18?2:1)?47*(basement?1:night):0)
   this.aquariumFish.forEach((fish,i)=>{
    const phase=now*.00081+i*2.1
    fish.position.set(Math.sin(phase)*.89,1.19+i*.142+Math.sin(phase*2)*.049,Math.cos(phase)*.29)

@@ -10,10 +10,10 @@ import {cafeTables,chairSpots} from './boardgames.mjs'
 import {buildings} from './city.mjs'
 import {buildingParts,buildingLocalParts,toWorld,insideBuilding} from './buildings.mjs'
 import {center,clerks,clerkReach} from './center.mjs'
-import {estates,mansionSeats,mansionInteractionPoints} from './mansion.mjs'
-import {villaSeats,villaInteractionPoints} from './villas.mjs'
+import {estates,mansionSeats,mansionFurniture,mansionInteractionPoints} from './mansion.mjs'
+import {villaSeats,villaFurniture,villaInteractionPoints} from './villas.mjs'
 import {observatoryInteractionPoints} from './observatory.mjs'
-import {apartmentSeats,apartmentInteractionPoints} from './apartments.mjs'
+import {apartmentSeats,apartmentFurniture,apartmentInteractionPoints} from './apartments.mjs'
 import {napSpots} from './nap.mjs'
 import {nearDealer,dealerBot} from './dealer.mjs'
 import {halls,nearKeeper,hallKeeper,parkingSpots,parkingReach} from './realty.mjs'
@@ -110,6 +110,16 @@ seats.push(...rideSeats)
 // 워터 놀이터: a stool behind each water cannon. It swings round with the cannon (aimCannons).
 export const firstCannonSeat = seats.length
 seats.push(...waterCannons.map((w, cannon) => ({...cannonSeat(w, w.yaw), y: w.y + .55, yaw: w.yaw, reach: 1.7, kind: 'cannon', cannon, ...(w.y ? {minY: w.y - .3} : {})})))
+for(const f of [...estates.flatMap(e=>mansionFurniture.map(e.offset)),...villaFurniture,...apartmentFurniture]){
+ if(f.kind==='wardrobe')seats.push({x:f.x,z:f.z,y:f.y,yaw:f.yaw,kind:'wardrobe',reach:1.55,minY:f.y-.2,level:f.y,clearRun:0,clearY:f.y})
+}
+for(const b of buildings){
+ for(const f of buildingLocalParts(b)){
+  if(f.kind!=='wardrobe')continue
+  const [x,z]=toWorld(b,f.x,f.z)
+  seats.push({x,z,y:f.bottom,yaw:b.yaw-Math.PI/2,kind:'wardrobe',reach:1.55,minY:f.bottom-.2,level:f.bottom,clearRun:0,clearY:f.bottom,building:b})
+ }
+}
 export function aimCannons(yaws) {
  yaws.forEach((yaw, i) => Object.assign(seats[firstCannonSeat + i], cannonSeat(waterCannons[i], yaw), {yaw}))
 }
@@ -140,6 +150,11 @@ function reachableSeats(player,open,taken){
   if(seat.minY!==undefined&&player.y<seat.minY)continue
   if(seat.building&&!insideBuilding(seat.building,player.x,player.z))continue
   if(player.y>seat.y+.35||seat.kind==='swing'&&seat.y-player.y>1.3||houseAt(player.x,player.z)!==houseAt(seat.x,seat.z))continue
+  if(seat.kind==='wardrobe'){
+   const exit=standFrom(seat,open)
+   if(!exit||Math.hypot(exit.x-player.x,exit.z-player.z)>1.55||
+    !clearAt((exit.x+player.x)/2,(exit.z+player.z)/2,open,player.y))continue
+  }
   let reachable=true
   // Check the whole path at seat height so the seat itself does not block entry.
   for(let t=.15;t<(seat.clearRun??1);t+=.15)if(!clearAt(player.x+(seat.x-player.x)*t,player.z+(seat.z-player.z)*t,open,seat.clearY??seat.y+.05)){reachable=false;break}

@@ -49,8 +49,6 @@ export const gravity = 8 * jumpHeight / jumpTime ** 2
 export const duckScale = 0.8
 export const playerRadius = 0.44
 
-export const spawnPoints = [[0,5],[-3,5],[3,5],[-3,9],[3,9],[0,11]]
-
 const baseTrees = [
  [-8,-5],[9,4],[-14,12],[17,-8],[20,14],[-20,11],
  [-44,-33],[-32,-44],[-17,-38],[13,-39],[36,-42],[-45,38],
@@ -74,6 +72,7 @@ export const pond = {...landmarkPosition('pond'),r:8.1}
 export const arena = {...landmarkPosition('arena'),r:10.6}
 export const market = landmarkPosition('market')
 export const fountainSite = landmarkPosition('fountain')
+export const spawnPoints = [[0,5],[-3,5],[3,5],[-3,9],[3,9],[0,11]].map(([x,z])=>[fountainSite.x+x,fountainSite.z+z])
 export const village = {x:34,z:-53}
 export const regions = [
  {...fountainSite,label:'분수 광장',color:'#efd6a4'},
@@ -432,7 +431,7 @@ export const obstacles = [
  // 보드게임 카페 tables (shared/boardgames.mjs): the round tops stop you; chairs do not.
  ...cafeTables.map(t=>({x:t.x,z:t.z,r:tableRadius,top:tableTop})),
  // 봇 SHOP's glass case (shared/botshop.mjs).
- ...botShopWalls.map(({x,z,w,d,top})=>({x,z,w,d,top})),
+ ...botShopWalls.map(({x,z,w,d,bottom,top})=>({x,z,w,d,bottom,top})),
  // The 자동차 가게's walls, glass, desk and roof (shared/dealer.mjs).
  ...dealerSolids,
  ...halls.flatMap(hallSolids),

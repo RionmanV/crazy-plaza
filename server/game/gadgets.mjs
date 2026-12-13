@@ -245,13 +245,13 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy,guarded=
     // Thrown or flung: keep the push until landing (or until it runs out).
     if(p.fling){
      const ground=groundAt(p.x,p.z,p.y+.05,open)
-     if(protectedAt(p.x,p.z)||time>=p.fling.until||!live(p)||p.y<=ground+.02&&(p.vy??0)<=0&&time-p.fling.start>150)p.fling=null
+     if(guarded(p)||time>=p.fling.until||!live(p)||p.y<=ground+.02&&(p.vy??0)<=0&&time-p.fling.start>150)p.fling=null
      else{p.knockX=p.fling.x;p.knockZ=p.fling.z}
     }
     // Slipping on a banana: a slide that dies away over banana.spin.
     if(p.slip){
      const k=1-(time-p.slip.start)/banana.spin
-     if(protectedAt(p.x,p.z)||k<=0||!live(p))p.slip=null
+     if(guarded(p)||k<=0||!live(p))p.slip=null
      else{p.knockX=p.slip.x*banana.slip*k;p.knockZ=p.slip.z*banana.slip*k}
     }
    }
@@ -280,7 +280,7 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy,guarded=
     if(!blue||!orange||protectedAt(blue.x,blue.z)||protectedAt(orange.x,orange.z))continue
     for(const p of players.values()){
      if(!live(p)||p.car>=0||p.bus>=0||p.sitting>=0||p.npc==='dummy'||p.npc==='decoy'||(p.portalGap??0)>time)continue
-     if(protectedAt(p.x,p.z))continue
+     if(guarded(p))continue
      if(inside(p,blue))pass(p,blue,orange,time)
      else if(inside(p,orange))pass(p,orange,blue,time)
     }
