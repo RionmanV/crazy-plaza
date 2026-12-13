@@ -77,7 +77,8 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .chat-line{margin:0;background:#293c32c4;color:#fff8e6;padding:4px 9px;border-radius:9px;max-width:100%;overflow-wrap:anywhere;line-height:1.35;transition:opacity .8s}
 .chat-line b{color:#ffd77a;margin-right:7px}
 .chat-line b.me{color:#8ff0a4}
-.chat-line.npc,.chat-line.npc b{color:#9bdaff}
+.chat-line.npc{color:#fff}
+.chat-line.npc b{color:#9bdaff}
 .chat-line.system{color:#a9ecff;font-style:normal}
 .chat-line.old{opacity:0}
 #chat.open .chat-line.old{opacity:1}
