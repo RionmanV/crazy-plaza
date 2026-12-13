@@ -189,9 +189,10 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
     }
     if(path!=='/api/plaza/input')return json(404,{error:'Not found'})
     let body=''
-    for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1024)return json(413,{error:'Too large'})}
+    for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>12*1024)return json(413,{error:'Too large'})}
     let command
     try{command=JSON.parse(body)}catch{return json(400,{error:'Invalid command'})}
+    if(Buffer.byteLength(body)>1024&&command?.phone?.do!=='carSeats')return json(413,{error:'Too large'})
     const snapshot=plaza.input(match[1],command)
     if(!snapshot)return json(401,{error:'Plaza session expired'})
     if(snapshot.replaced)return json(409,{error:'Signed in somewhere else'})

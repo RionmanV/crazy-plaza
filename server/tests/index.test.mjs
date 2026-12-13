@@ -125,6 +125,10 @@ test('two guests join the same plaza over the public API and can leave', async (
    {animal:'wolf',color:2},{animal:'duck',color:0}
   ])
   assert.ok(online.players.every(player=>!Object.hasOwn(player,'token')))
+  const friends=Array.from({length:100},(_,i)=>'00000000-0000-0000-0000-'+String(i).padStart(12,'0'))
+  const seatSettings={...command,phone:{do:'carSeats',car:'myCar',driver:friends,passenger:friends}}
+  assert.equal((await post('input',b.token,seatSettings)).status,200,'both seat lists fit in one request')
+  assert.equal((await post('input',a.token,{...command,padding:'x'.repeat(1200)})).status,413,'ordinary input keeps its original limit')
   assert.equal((await post('leave',b.token)).status,200)
   const c=await (await post('join')).json()
   const remaining=await (await post('input',c.token,command)).json()

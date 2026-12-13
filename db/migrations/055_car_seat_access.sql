@@ -5,7 +5,7 @@ SET LOCAL ROLE crazy_plaza_owner;
 SELECT NOT EXISTS(SELECT FROM plaza.schema_migrations WHERE version='055_car_seat_access') AS pending \gset
 \if :pending
 ALTER TABLE plaza.user_places ADD COLUMN seat_access jsonb NOT NULL DEFAULT '{}'
- CHECK (jsonb_typeof(seat_access)='object' AND length(seat_access::text)<20000);
+ CHECK (jsonb_typeof(seat_access)='object');
 
 CREATE FUNCTION plaza.car_seats_set(uid uuid, car_id text, access jsonb) RETURNS void
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,plaza AS $$
