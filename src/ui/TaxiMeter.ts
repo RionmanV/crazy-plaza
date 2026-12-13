@@ -3,7 +3,7 @@ import type {TaxiView} from '../../server/shared/taxi.mjs'
 // 택시: the meter at the top of the screen while you ride one (or a driver is after you), and the
 // "정말 가시겠습니까?" box when a spot is picked on the map (shared/taxi.mjs, game/taxi.mjs).
 const lines:Record<TaxiView['mode'],string>={
- cruise:'',pickup:'',wait:'',return:'',
+ cruise:'',pickup:'',wait:'',return:'',flee:'',
  ride:'',arrived:'도착',suspect:'미결제',chase:'추격 중!',shoot:'🔫',
 }
 export class TaxiMeter{

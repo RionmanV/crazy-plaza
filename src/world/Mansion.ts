@@ -32,9 +32,9 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
  else if(item.kind==='bed')modernBed(room,x,item.y,z,item.yaw,item.w,item.d,item.seats)
  else if(item.kind==='chair')diningChair(room,x,item.y,z,item.yaw)
  else if(item.kind==='table'||item.kind==='coffeeTable'){
-  const coffee=item.kind==='coffeeTable',h=coffee?.51:.84
-  box(room,coffee?0xad7752:0x71523d,x,item.y+h-.06,z,item.w*2,.12,item.d*2)
-  for(const a of [-1,1])for(const b of [-1,1])box(room,graphite,x+a*(item.w-.23),item.y+(h-.12)/2,z+b*(item.d-.13),.12,h-.12,.14)
+  const coffee=item.kind==='coffeeTable',legs=coffee?.51:.84,h=item.y+legs
+  box(room,coffee?0xad7752:0x71523d,x,h-.06,z,item.w*2,.12,item.d*2)
+  for(const a of [-1,1])for(const b of [-1,1])box(room,graphite,x+a*(item.w-.23),item.y+(legs-.12)/2,z+b*(item.d-.13),.12,legs-.12,.14)
   if(coffee){
    box(room,0x386c68,x-.66,h+.033,z+.12,.57,.066,.43).rotation.y=.26
    box(room,0xe6d7b8,x-.58,h+.09,z+.09,.42,.048,.32).rotation.y=-.12
@@ -43,6 +43,11 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
    cylinder(room,0x603e34,x+.53,h+.218,z-.12,.084,.084,.012,20)
   }else{
    box(room,0xa98568,x,h+.009,z,1.32,.018,.41)
+   for(const side of [-1,1])for(const end of [-1,1]){
+    const px=x+side*item.w*.45,pz=z+end*(item.d-.2)
+    cylinder(room,0xf4efe4,px,h+.012,pz,.15,.12,.02,18)
+    cylinder(room,0xcfe3ea,px+side*.2,h+.06,pz-end*.06,.04,.035,.11,10)
+   }
    cylinder(room,0xe7decb,x,h+.135,z,.12,.19,.25,18)
    for(let i=0;i<5;i++)oval(room,i%2?0x637f59:0x829778,x+Math.cos(i*2.4)*.16,h+.33+i*.035,z+Math.sin(i*2.4)*.15,.085,.17,.085)
   }

@@ -242,7 +242,11 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .phone-more[open] summary{margin-bottom:5px}
 .phone-seat-access{min-width:0;margin:0 0 8px;padding:6px 8px 8px;border:1px solid #d8d1ee;border-radius:10px}
 .phone-seat-access legend{padding:0 4px;font-size:12px;font-weight:700}
-.phone-seat-friends{display:grid;gap:3px}
+.phone-seat-friends{display:grid;gap:3px;max-height:190px;overflow-y:auto;overscroll-behavior:contain}
+.phone-taxi{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 10px;padding:14px;border-radius:18px;background:linear-gradient(135deg,#ffe27a,#ffc23d);color:#3d2a00}
+.phone-taxi-icon{grid-row:span 2;font-size:28px}
+.phone-taxi-line{font-size:12px;color:#5a4200}
+#plaza-phone .phone-taxi .phone-btn{grid-column:1/-1;margin-top:6px;background:#282115;color:#ffe27a}
 .phone-seat-friends[hidden]{display:none}
 .phone-seat-friend{display:flex;align-items:center;gap:7px;min-height:29px;font-size:12px;overflow-wrap:anywhere}
 .phone-seat-friend input{accent-color:#6c5ce7}
@@ -920,6 +924,7 @@ body.photo-mode #friend-chat{display:none}
 /* 부동산: a dot in the size's colour (the same as on the map); the row opens the map at that home. */
 #shop-window li.home-row{cursor:pointer}
 #shop-window li.home-row:hover{background:#f1d496}
+#shop-window li.home-row .home-kind{display:block;font-size:10px;line-height:1.1;margin-bottom:2px}
 #shop-window .home-dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:0;border:2px solid #fff7e4;box-shadow:0 0 0 1px #0003}
 #shop-window .try-on{background:#f7d6e3;border-color:#9b4f6c}
 /* 전화: the call card at the top of the screen (a call ringing here, one going out, or a short note). */

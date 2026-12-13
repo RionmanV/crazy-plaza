@@ -240,7 +240,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   whitelist=on?new Set(ids):null
   if(!on)return 0
   let out=0
-  for(const [token,p] of players)if(!p.npc&&!p.admin&&!whitelist.has(p.uid)){save(p);rememberSpot(p);players.delete(token);closeDialog(p);out++}
+  for(const [token,p] of players)if(!p.npc&&!p.admin&&!whitelist.has(p.uid)){depart(p);out++}
   return out
  }
  // Lock (/lock or the admin program): only accounts in the plaza right now may join; unlock opens it again.
@@ -301,7 +301,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    attackReady:0,lastAttackAt:-Infinity,combo:0,stealthUntil:0,ridingLift:null,baseballDrawAt:null})
  }
  const removeStale = time => {
-  for(const [token,player] of players)if(!player.npc&&time-player.seen>4500){save(player);rememberSpot(player);players.delete(token);closeDialog(player)}
+  for(const player of players.values())if(!player.npc&&time-player.seen>4500)depart(player,time)
   for(const [token,until] of replaced)if(until<=time)replaced.delete(token)
  }
  // One duck per account: signing in somewhere else takes over, and the screen that was there
@@ -321,11 +321,21 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
  }
+ const taxiNotices=new Map()
+ function notifyTaxiFare(who,text){
+  const here=[...players.values()].find(p=>p===who||who.uid&&p.uid===who.uid&&!p.npc)
+  if(here)reply(here,text)
+  else if(who.uid)taxiNotices.set(who.uid,text)
+ }
+ function depart(player,time=now()){
+  save(player);rememberSpot(player);players.delete(player.token);closeDialog(player)
+  taxis?.left(player,time)
+ }
  function join(nickname, account, appearance, clothing) {
   removeStale(now())
   if(!canJoin(account?.uid,account?.admin===true)||[...players.values()].filter(p=>!p.npc).length>=capacity)return null
   if(account?.uid)for(const [old,other] of players)if(!other.npc&&other.uid===account.uid){
-   save(other);rememberSpot(other);players.delete(old);replaced.set(old,now()+10*60*1000)
+   depart(other);replaced.set(old,now()+10*60*1000)
   }
   const player=newPlayer(randomBytes(24).toString('base64url'),nickname,account)
   const {token}=player
@@ -341,6 +351,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   placeDuck(player)
   if(!backWhereLeft(player))wakeAtBed(player)
   players.set(token,player)
+  if(taxiNotices.has(player.uid)){reply(player,taxiNotices.get(player.uid));taxiNotices.delete(player.uid)}
   return {token,id:player.id,name:player.name,chatCursor:player.chatSeen,weapon:player.weapon,stars:player.stars,skills:[...player.skills],locked:lockedAccounts!==null||whitelist!==null}
  }
  // The server's own ducks: a 허수아비 stuck in the ground where it was put, or a 시민봇.
@@ -1218,6 +1229,26 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(!car.owner&&!car.taxi)return car
   return {...car,frontSeats:[mayTakeSeat(player,car,0),mayTakeSeat(player,car,1)]}
  }
+ function unseatRevoked(car){
+  if(!carOwners.has(car.id))return
+  for(const rider of players.values()){
+   if(rider.car!==car.id||rider.respawnAt||mayTakeSeat(rider,car,rider.seat))continue
+   if(rider.seat===0){
+    stopAuto(car);rider.gas=Math.abs(car.speed??0)>1.2?-Math.sign(car.speed):0;rider.steer=0;rider.horn=false;rider.hornUntil=0
+   }
+   const velocity=velocityOf(car)
+   if(Math.hypot(velocity.x,velocity.z)>1.2)continue
+   if(hasCabin(car)){
+    standInBus(rider,car,busStandFrom(rider.seat,car))
+   }else{
+    const exit=exitCar(car,open,rider.seat)
+    if(!exit)continue
+    Object.assign(rider,exit,{y:exit.y??garageGround(exit.x,exit.z),vy:0});rider.warped++
+   }
+   Object.assign(rider,{car:-1,seat:-1,horn:false,hornUntil:0})
+   if(!rider.npc)reply(rider,'차량 탑승 허용이 해제되어 자리에서 내렸어요.')
+  }
+ }
  function placeCar(kind,x,z,yaw){
   const fresh={kind,x,z,yaw,speed:0,vx:0,vz:0,spin:0,cycle:0,pedaling:false,standing:false,pushCoast:false,backPushing:false,reverseCycle:0,summoned:0,auto:null,owner:null,ownerName:null,item:null,parkedAt:null}
   const gone=cars.find(c=>c.gone)
@@ -1728,6 +1759,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // 손 흔들기 or 인사 near a calm bot is returned in kind.
  function reactToEmote(player,emote,time){
   if(player.npc)return
+  if(emote==='wave')taxis?.wave(player,time)
+  if(emote==='sorry')taxis?.sorry(player,time)
   for(const bot of players.values()){
    if((bot.npc!=='citizen'&&!(bot.npc==='custom'&&bot.def.attitude==='neutral'))||bot.hp<=0)continue
    const near=Math.hypot(bot.x-player.x,bot.z-player.z)
@@ -1903,6 +1936,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const time=now(),dt=Math.min(.055,Math.max(0,(time-lastTick)/1000))
   const waveFront=parkWave(time%wavePeriod)
   lastTick=time;removeStale(time);for(const lift of allLifts)lift.step(time);expireChat(time);syncBoardGames()
+  open.botTraffic={cars:activeCars().filter(c=>!c.display&&!c.sunk&&!isAquatic(c)),people:[...players.values()]
+   .filter(p=>!p.respawnAt&&p.car<0&&!(p.bus>=0)&&!p.flying&&p.npc!=='decoy')}
   for(const p of players.values())if(p.dialog&&time>p.dialog.until)closeDialog(p)
   turnCarousel(carouselAngleAt(time))
   const controls=[]
@@ -1950,6 +1985,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   tendOwners(time)
   for(const car of cars){
    if(car.gone)continue
+   unseatRevoked(car)
    if(car.heldBy){
     const holder=[...players.values()].find(p=>p.id===car.heldBy&&!p.respawnAt&&p.car<0&&!p.flying)
     if(holder){Object.assign(car,{x:holder.x,z:holder.z,yaw:holder.yaw});continue}
@@ -2356,7 +2392,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   carOut,
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt)}):null
  // 택시: three on the 광장 순환도로 (shared/taxi.mjs, game/taxi.mjs).
- if(withTaxis)taxis=createTaxis({players,cars,open,addNpc,placeCar,driveTo,stopAuto,say,reply,
+ if(withTaxis)taxis=createTaxis({players,cars,open,addNpc,placeCar,driveTo,stopAuto,say,reply,notify:notifyTaxiFare,
   follow:(car,route,top)=>{autos.set(car.id,{goal:route.at(-1),route,i:0,loop:true,top});car.auto=null},
   autoOf:car=>autos.get(car.id),
   rifle:(p,time,aim)=>rays.rifle(p,time,aim,'ak47'),
@@ -2372,7 +2408,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   // Following behind the owner's 비서봇 when it walks with them (a line, not a heap).
   leaderOf:owner=>{const bot=helpers?.botOf(owner);return bot&&bot.order==='follow'&&!bot.fetching&&!bot.mind.chase?bot:null}})
- return {join,input,tick,setStars,refreshAccount,rename,removeAccount,online,canJoin,setLock,isLocked:()=>lockedAccounts!==null,setWhitelist,leave:token=>{const p=players.get(token);if(p){save(p);rememberSpot(p)}players.delete(token);if(p)closeDialog(p)},capacity,
+ return {join,input,tick,setStars,refreshAccount,rename,removeAccount,online,canJoin,setLock,isLocked:()=>lockedAccounts!==null,setWhitelist,leave:token=>{const p=players.get(token);if(p)depart(p)},capacity,
   setNpcs,setGacha,gachaList:()=>gacha,setDealer,dealerList:()=>dealer,setShopGoods,shopGoodsList:()=>shopGoods,setHomes,homesList:()=>[...homeStates.values()],setParking,parkingList:()=>[...parked.values()],canVisitChief,receiveChiefGift,
   // 비서봇: owners from the database (on start) and the hire price (admin program).
   loadAssistants:list=>helpers?.load(list),

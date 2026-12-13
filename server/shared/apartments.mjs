@@ -35,9 +35,9 @@ export const apartmentRooms={
 }
 // along: the wall the door sits in runs along 'u' (at depth v) or along 'v' (at u).
 export const flatDoorsLocal={
- entry:{u:0,v:10,half:.55,along:'v'},
- bedroom:{u:1.8,v:13,half:.5,along:'u'},
- bath:{u:10.6,v:13,half:.45,along:'u'},
+ entry:{u:0,v:10,half:1,along:'v'},
+ bedroom:{u:1.8,v:13,half:.8,along:'u'},
+ bath:{u:10.2,v:13,half:.75,along:'u'},
 }
 // Windows on a flat's outside walls: front (v 0), side (u 12) and back (v 20); at: along that wall,
 // y: middle height above the floor. Five a flat, each well apart from the next.
@@ -118,7 +118,7 @@ function shell(){
   // The hall's two walls, each with its flat's front door.
   for(const flat of [0,1]){
    const d=flatDoorsLocal.entry,z=D-d.v
-   wall('z',flatSides[flat].x0,-D+2*t,D-2*t,L,top,k,'hallWall',-1,false,[[z-d.half,z+d.half,L+2.4]])
+   wall('z',flatSides[flat].x0,-D+2*t,D-2*t,L,top,k,'hallWall',-1,false,[[z-d.half,z+d.half,L+2.6]])
   }
   // The lift shaft (full storey height) with its landing doorway onto the hall.
   wall('x',stairFront,shaft.left-.11,shaft.right+.11,L,L+H,k,'lift',1,false,[[P.liftX-1.45,P.liftX+1.45,L+3.5]])
@@ -126,7 +126,7 @@ function shell(){
   for(const x of [shaft.left,shaft.right])wall('z',x,shaft.back,stairFront,L,L+H,k,'lift',1)
   // Inside each flat.
   for(const flat of [0,1]){
-   const {bedroom,bath}=flatDoorsLocal,door=(d,head=L+2.3)=>[(d.along==='u'?d.u:d.v)-d.half,(d.along==='u'?d.u:d.v)+d.half,head]
+   const {bedroom,bath}=flatDoorsLocal,door=(d,head=L+2.4)=>[(d.along==='u'?d.u:d.v)-d.half,(d.along==='u'?d.u:d.v)+d.half,head]
    flatWall(flat,'u',7,0,3.6,L,top,k,[[.9,2.7,L+2.4]])         // 거실 | 현관 (an opening)
    flatWall(flat,'u',7,3.6,12,L,top,k,[[4.4,11.2,L+2.7]])      // 거실 | 부엌: open under a beam
    flatWall(flat,'v',3.6,7,13,L,top,k)                         // 현관 | 부엌
@@ -218,7 +218,7 @@ export const apartmentDoors=apartmentSpots.flatMap((a,apartment)=>[
  {x:a.x,z:a.z+D-t,bottom:0,top:2.8,half:P.entrance,yaw:0,thick:.12,apartment,floor:0,room:'entrance'},
  ...apartmentLevels.flatMap((y,floor)=>[0,1].flatMap(flat=>Object.entries(flatDoorsLocal).map(([room,d])=>{
   const at=flatToLocal(flat,d.u,d.v)
-  return {x:a.x+at.x,z:a.z+at.z,bottom:y,top:y+(room==='entry'?2.4:2.3),half:d.half,yaw:d.along==='v'?Math.PI/2:0,thick:.1,apartment,floor,flat,room}
+  return {x:a.x+at.x,z:a.z+at.z,bottom:y,top:y+(room==='entry'?2.6:2.4),half:d.half,yaw:d.along==='v'?Math.PI/2:0,thick:.1,apartment,floor,flat,room}
  }))),
 ])
 const solidOf=f=>f.kind==='plant'?{x:f.x,z:f.z,r:.32,bottom:f.y,top:f.y+furnitureTop.plant}:

@@ -4,10 +4,12 @@
 // "손님?"; walk off and he comes after you in the taxi, and when ramming fails he gets out with
 // an AK-47. Knocked out: the fare is taken. The server's side is server/game/taxi.mjs.
 import {plazaRing,closedCurve} from './terrain.mjs'
+import {cityRoadSpecs} from './city.mjs'
+import {storedMapLayout} from './map-layout.mjs'
 
 export const taxiRules={
  count:3,
- // Meter: the flag fall, then 1G for every 10 m driven with a passenger aboard.
+ // Meter: the flag fall, then 1G for every 30 m driven with a passenger aboard.
  base:20,perMeter:1/30,
  lane:3,           // m right of the ring road's middle
  cruise:11,        // speed going round
@@ -19,25 +21,35 @@ export const taxiRules={
  giveUp:150,       // m: gone this far, the driver lets them go
  chaseFor:120000,  // ms before giving up
  shootRange:20,
+ hailReach:22,hailWait:6000,minGold:100,pickupMisses:3,
+ sorryReach:16,pardonFor:180000,fleeAt:40,fleeFor:25000,remountAt:30,
 }
 export const taxiFare=meters=>taxiRules.base+Math.floor(Math.max(0,meters)*taxiRules.perMeter)
 // The loop the taxis drive: the ring road's middle line, moved into the right-hand lane (as
 // driven: the points run in their stored order).
-export const taxiLoop=(()=>{
- const line=closedCurve(plazaRing,5),n=line.length
+function inLane(line){
+ const n=line.length
  return line.map((p,i)=>{
   const a=line[(i+n-1)%n],b=line[(i+1)%n],fx=b[0]-a[0],fz=b[1]-a[1],len=Math.hypot(fx,fz)||1
   return [+(p[0]-fz/len*taxiRules.lane).toFixed(2),+(p[1]+fx/len*taxiRules.lane).toFixed(2)]
  })
-})()
+}
+export const taxiLoop=inLane(closedCurve(plazaRing,5))
+const citySpec=cityRoadSpecs.find(road=>road.key==='city-ring')
+const cityEdit=storedMapLayout.baseRoads['city-ring']
+export const cityTaxiLoop=cityEdit?.removed?[]:inLane(closedCurve(cityEdit?.points??citySpec.points,3))
 // Where each taxi starts: evenly round the loop, facing along it.
 export const taxiStarts=Array.from({length:taxiRules.count},(_,k)=>{
  const n=taxiLoop.length,i=Math.floor(k*n/taxiRules.count),[x,z]=taxiLoop[i],[nx,nz]=taxiLoop[(i+1)%n]
- return {x,z,yaw:Math.atan2(nx-x,nz-z),at:i}
+ return {x,z,yaw:Math.atan2(nx-x,nz-z),at:i,loop:taxiLoop}
 })
+if(cityTaxiLoop.length){
+ const [x,z]=cityTaxiLoop[0],[nx,nz]=cityTaxiLoop[1]
+ taxiStarts.push({x,z,yaw:Math.atan2(nx-x,nz-z),at:0,loop:cityTaxiLoop})
+}
 // The loop point nearest (x, z).
-export function nearestOnLoop(x,z){
+export function nearestOnLoop(x,z,loop=taxiLoop){
  let best=0,bestD=Infinity
- taxiLoop.forEach(([px,pz],i)=>{const d=Math.hypot(px-x,pz-z);if(d<bestD){bestD=d;best=i}})
+ loop.forEach(([px,pz],i)=>{const d=Math.hypot(px-x,pz-z);if(d<bestD){bestD=d;best=i}})
  return best
 }

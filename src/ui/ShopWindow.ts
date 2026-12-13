@@ -159,7 +159,8 @@ export class ShopWindow{
     '부동산 오리: 어서 오세요! 집을 누르면 지도에서 어디인지 보여 드려요.'
    this.list.replaceChildren(...homes.map(({home,price,forSale})=>{
     const entry=el('li'),name=el('b',homeShortName(home)),cost=el('span',price.toLocaleString('ko-KR')+' G'),buy=el('button')
-    const dot=el('i');dot.className='home-dot';dot.style.background=homeKinds[homeKindOf(home)??'house'].color;name.prepend(dot)
+    const kind=homeKinds[homeKindOf(home)??'house']
+    const tag=el('small',kind.name);tag.className='home-kind';tag.style.color=kind.color;name.prepend(tag)
     entry.classList.add('home-row');entry.title='지도에서 보기';entry.onclick=e=>{if(!(e.target as HTMLElement).closest('button'))this.onShowHome(home)}
     buy.type='button'
     buy.textContent=!forSale?'판매 중지':mine?'집 있음':'구매'

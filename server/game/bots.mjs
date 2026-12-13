@@ -5,6 +5,7 @@ import {onBridge,roads} from '../shared/terrain.mjs'
 import {clearAt,waterDepth} from '../shared/world.mjs'
 import {nightness} from '../shared/daytime.mjs'
 import {weapons} from '../shared/weapons.mjs'
+import {carOverlap} from '../shared/cars.mjs'
 
 // How far a bot keeps chasing someone who hurt it: about what the screen shows fully zoomed out.
 export const botSight = 32
@@ -21,14 +22,17 @@ const pick = list => list[Math.floor(Math.random() * list.length)]
 // y: the floor it walks on (던전 monsters upstairs: the storey below them does not get in the way).
 const walkable = (x,z,open,swims=false,y=0) => clearAt(x,z,open,y) && (swims || onBridge(x,z) || waterDepth(x,z)<.70)
 
-export function clearPath(x,z,tx,tz,open,swims=false,y=0){
+export function clearPath(x,z,tx,tz,open,swims=false,y=0,blocked=()=>false){
  const dx=tx-x,dz=tz-z,steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.42))
- for(let i=1;i<=steps;i++)if(!walkable(x+dx*i/steps,z+dz*i/steps,open,swims,y))return false
+ for(let i=1;i<=steps;i++){
+  const px=x+dx*i/steps,pz=z+dz*i/steps
+  if(!walkable(px,pz,open,swims,y)||blocked(px,pz))return false
+ }
  return true
 }
 
 const neighbours=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]
-function routeAround(x,z,tx,tz,open,swims=false,y=0){
+function routeAround(x,z,tx,tz,open,swims=false,y=0,blocked){
  const step=1,limit=13,start={i:0,j:0,x,z,cost:0,remain:Math.hypot(tx-x,tz-z),parent:null}
  const frontier=[start],visited=new Map([['0,0',0]])
  let best=start
@@ -43,7 +47,7 @@ function routeAround(x,z,tx,tz,open,swims=false,y=0){
    const key=i+','+j,cost=node.cost+Math.hypot(di,dj)
    if(cost>=(visited.get(key)??Infinity))continue
    const px=x+i*step,pz=z+j*step
-   if(!clearPath(node.x,node.z,px,pz,open,swims,y))continue
+   if(!clearPath(node.x,node.z,px,pz,open,swims,y,blocked))continue
    visited.set(key,cost)
    frontier.push({i,j,x:px,z:pz,cost,remain:Math.hypot(tx-px,tz-pz),parent:node})
   }
@@ -90,7 +94,9 @@ export function botMind(x, z) {
 export function provoke(bot, attacker, time) {
  // Other NPCs are let be, except a 비서봇: hit by one, a bot hits back like it would a person.
  if (!attacker || attacker === bot || attacker.npc && attacker.npc !== 'assistant' && attacker.npc !== 'aiduck') return
- bot.mind.chase = attacker; bot.mind.mode = 'chase'; bot.mind.talkTo = null
+ const m=bot.mind
+ ;(m.foes??=new Set()).add(attacker)
+ m.chase??=attacker; m.mode='chase'; m.talkTo=null
  bot.mind.swingReady = Math.max(bot.mind.swingReady, time + 300)
 }
 
@@ -98,7 +104,7 @@ export function provoke(bot, attacker, time) {
 // it will not forgive you twice.
 export function apologize(bot, player, time) {
  const m = bot.mind
- if (m.chase !== player) return false
+ if (m.chase !== player&&!m.foes?.has(player)) return false
  // Once for each bot and each person: this bot forgives this person (their account, or the duck
  // for a visitor without one) one time; another bot, or another person, starts fresh. Kept on the
  // bot itself so knocking it down or moving it does not wipe the slate.
@@ -106,8 +112,23 @@ export function apologize(bot, player, time) {
  bot.forgiven ??= new Set()
  if (bot.forgiven.has(who)) return false
  bot.forgiven.add(who)
- m.chase = null; m.mode = 'back'; m.goal = null; m.talkTo = player; m.until = time + 2600
+ m.foes?.delete(player)
+ if(m.chase===player){m.chase=null;m.mode='back';m.goal=null;m.talkTo=player;m.until=time+2600}
  return true
+}
+function pickFoe(bot,alive,sight,allowed=()=>true){
+ const m=bot.mind
+ if(m.swingAt||!m.foes?.size)return
+ let best=null,score=Infinity
+ for(const foe of m.foes){
+  const dx=foe.x-bot.x,dz=foe.z-bot.z,d=Math.hypot(dx,dz)
+  if(!alive(foe)||d>sight){m.foes.delete(foe);continue}
+  if(!allowed(foe))continue
+  const front=(dx*Math.sin(bot.yaw)+dz*Math.cos(bot.yaw))/(d||1)
+  const next=d*(1.25-front*.35)*(foe===m.chase?.75:1)
+  if(next<score){best=foe;score=next}
+ }
+ if(best&&best!==m.chase){m.chase=best;m.mode='chase';m.talkTo=null}
 }
 // A 손 흔들기 or 인사 near a calm bot: it turns to you and does the same.
 export function greetBack(bot, player, time) {
@@ -135,14 +156,20 @@ const floorOf = bot => bot.within ? bot.y ?? 0 : 0
 export const head = (bot, tx, tz, pace, dt, open, time) => {
  const m=bot.mind
  const swims=!!bot.swims,y=floorOf(bot)
- if(!clearPath(bot.x,bot.z,tx,tz,open,swims,y)){
+ const reach=Math.min(20,Math.hypot(tx-bot.x,tz-bot.z)+4)
+ const near=o=>Math.abs(o.x-bot.x)<reach&&Math.abs(o.z-bot.z)<reach
+ const cars=y<2?(open?.botTraffic?.cars??[]).filter(c=>near(c)&&!carOverlap(tx,tz,c,.6)&&!carOverlap(bot.x,bot.z,c,.15)):[]
+ const people=(open?.botTraffic?.people??[]).filter(p=>p!==bot&&near(p)&&Math.abs(p.y-y)<1.6&&
+  Math.hypot(p.x-tx,p.z-tz)>1.4&&Math.hypot(p.x-bot.x,p.z-bot.z)>.75)
+ const blocked=(x,z)=>cars.some(c=>carOverlap(x,z,c,.1))||people.some(p=>Math.hypot(p.x-x,p.z-z)<.7)
+ if(!clearPath(bot.x,bot.z,tx,tz,open,swims,y,blocked)){
   while(m.path.length&&Math.hypot(m.path[0].x-bot.x,m.path[0].z-bot.z)<.40)m.path.shift()
   if(time>=m.replanAt||Math.hypot(tx-m.navX,tz-m.navZ)>1.6){
-   m.path=routeAround(bot.x,bot.z,tx,tz,open,swims,y)
+   m.path=routeAround(bot.x,bot.z,tx,tz,open,swims,y,blocked)
    m.navX=tx;m.navZ=tz;m.replanAt=time+780
   }
   const next=m.path[0]
-  if(!next||!clearPath(bot.x,bot.z,next.x,next.z,open,swims,y))return stop(bot)
+  if(!next||!clearPath(bot.x,bot.z,next.x,next.z,open,swims,y,blocked))return stop(bot)
   tx=next.x;tz=next.z
  }else m.path=[]
  const dx = tx - bot.x, dz = tz - bot.z, d = Math.hypot(dx, dz)
@@ -156,6 +183,7 @@ export const head = (bot, tx, tz, pace, dt, open, time) => {
 // starts a baton swing (room.mjs lands it batonWindup ms later).
 export function think(bot, alive, time, dt, open) {
  const m = bot.mind
+ pickFoe(bot,alive,botSight)
  // Chasing whoever hurt it, until they fall or get out of sight.
  if (m.chase) {
   const t = m.chase
@@ -262,12 +290,16 @@ export function thinkCustom(bot, everyone, alive, time, dt, open) {
   }
   if (best) provoke(bot, best, time)
  }
- if (def.attitude === 'gentle') m.chase = null
+ if(def.attitude==='gentle'){m.chase=null;m.foes?.clear()}
+ else pickFoe(bot,alive,Math.max(def.sight*1.5,8),p=>p.car<0&&p.bus<0&&inside(p.x,p.z,p.y??0))
  if (m.chase) {
   const t = m.chase, dx = t.x - bot.x, dz = t.z - bot.z, d = Math.hypot(dx, dz)
   // It gives up when they get away (or it has strayed too far from its spot), and walks back.
   const strayed = Math.hypot(bot.x - hx, bot.z - hz) > def.sight + def.wander + 10
-  if (!alive(t) || t.car >= 0 || d > Math.max(def.sight * 1.5, 8) || strayed || !inside(t.x, t.z, t.y ?? 0)) {m.chase = null; m.goal = null; m.mode = 'home'; stop(bot); return false}
+  if (!alive(t) || t.car >= 0 || t.bus >= 0 || d > Math.max(def.sight * 1.5, 8) || strayed || !inside(t.x, t.z, t.y ?? 0)) {
+   if(strayed)m.foes?.clear();else m.foes?.delete(t)
+   m.chase=null;m.goal=null;m.mode='home';stop(bot);return false
+  }
   if (d > reach * .8) head(bot, t.x, t.z, 2 * (def.chase ?? 1), dt, open, time)
   else {stop(bot); face(bot, dx, dz, dt, 14)}
   if (def.damage > 0 && d < reach && time >= m.swingReady && !m.swingAt && clearPath(bot.x, bot.z, t.x, t.z, open, false, y)) {

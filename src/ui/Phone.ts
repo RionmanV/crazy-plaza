@@ -338,11 +338,13 @@ export class Phone{
  }
  // 전화: the taxi company first, then friends who are on to ring (the 친구 app keeps its 📞 too).
  private callApp(body:HTMLElement,view:PhoneView|null){
-  const taxi=el('div','phone-item'),acts=el('div','phone-acts')
-  const ring=this.action('📞 부르기','phone-btn-main',()=>{this.host.send({do:'callTaxi'});this.close(false)})
-  ring.setAttribute('aria-label','크레이지 택시 부르기');acts.append(ring)
-  taxi.append(this.person({name:'🚕 크레이지 택시'},`가장 가까운 택시가 와요 · 기본 ${taxiRules.base}G + ${Math.round(1/taxiRules.perMeter)}m마다 1G`),acts)
-  body.append(this.section('택시',taxi))
+  const taxi=el('div','phone-taxi')
+  const ring=this.action('택시 부르기','phone-btn-main',()=>{this.host.send({do:'callTaxi'});this.close(false)})
+  ring.setAttribute('aria-label','크레이지 택시 부르기')
+  const icon=el('span','phone-taxi-icon','🚕');icon.setAttribute('aria-hidden','true')
+  taxi.append(icon,el('strong','','크레이지 택시'),
+   el('span','phone-taxi-line',`기본 ${taxiRules.base}G · ${Math.round(1/taxiRules.perMeter)}m마다 1G`),ring)
+  body.append(taxi)
   const on=(view?.friends??[]).filter(f=>f.state==='friend'&&f.online)
   body.append(this.section('친구',...(on.length?on.map(f=>{
    const row=el('div','phone-item'),a=el('div','phone-acts')

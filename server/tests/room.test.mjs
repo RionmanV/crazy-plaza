@@ -29,6 +29,20 @@ function scenario(hooks) {
 }
 function player(snapshot,id){return snapshot.players.find(p=>p.id===id)}
 
+test('시민봇은 여러 공격자를 기억하고 가까운 공격자가 쓰러지면 다른 쪽을 쫓는다',async()=>{
+ const {botMind,provoke,think}=await import('../game/bots.mjs')
+ const bot={x:10,z:10,y:0,yaw:0,mind:botMind(10,10)}
+ const near={id:'near',x:10,z:13},far={id:'far',x:10,z:18}
+ const standing=new Set([near,far])
+ provoke(bot,far,100)
+ provoke(bot,near,200)
+ think(bot,p=>standing.has(p),300,.05,[])
+ assert.equal(bot.mind.chase,near)
+ standing.delete(near)
+ think(bot,p=>standing.has(p),400,.05,[])
+ assert.equal(bot.mind.chase,far)
+})
+
 test('내 차의 운전석과 조수석은 지정된 친구에게 각각 허용된다',async()=>{
  const saved=[]
  const phoneStore={
@@ -60,6 +74,10 @@ test('내 차의 운전석과 조수석은 지정된 친구에게 각각 허용�
  atDoor(driver,1);frame=send(driver,{board:true,interact:true})
  assert.equal(player(frame,driver.id).seat,0)
  assert.deepEqual(frame.cars.find(c=>c.id===car.id).frontSeats,[true,false])
+ advance(400);owner.send({phone:{do:'carSeats',car:'myCar',driver:[],passenger:['rider']}});await settle()
+ frame=send(driver)
+ assert.equal(player(frame,driver.id).car,-1,'정차 상태에서 허용이 해제되면 하차한다')
+ assert.equal(player(frame,rider.id).seat,1,'조수석 허용은 그대로 적용된다')
 })
 
 test('옷장 앞에서 E로 숨고 다시 E로 같은 층에 나온다',()=>{
@@ -4714,7 +4732,8 @@ test('내 집 팔기 · 내 침대 · 내 캠핑카 · /탈출',async()=>{
 
 // 택시 (shared/taxi.mjs, game/taxi.mjs): called on the phone it comes to the road beside you; in
 // the front seat a spot on the map starts the meter; out halfway, "손님?", then it comes after you.
-test('a taxi comes when called, drives to the spot picked and chases a passenger who runs off', () => {
+test('a taxi comes when called, drives to the spot picked and chases a passenger who runs off', async() => {
+ const {taxiStarts}=await import('../shared/taxi.mjs')
  let now=1000,seq=0,last=null,pending=null,dodging=false
  const room=createPlaza(()=>now,{taxis:true})
  const a=room.join('손님',null),me=room._find(a.id);me.defense=0
@@ -4722,7 +4741,7 @@ test('a taxi comes when called, drives to the spot picked and chases a passenger
  const advance=(ms,cmd)=>{for(let n=0;n<ms;n+=50){now+=50;if(dodging)me.dodgeEnd=now+1e5;room.tick();if(n%500===0){last=send(pending??cmd?.()??{});pending=null}}}
  const taxi=()=>last.cars.find(c=>c.kind==='taxi'&&c.taxi?.mode!=='cruise')
  advance(2000)
- assert.equal(last.cars.filter(c=>c.kind==='taxi').length,3)
+ assert.equal(last.cars.filter(c=>c.kind==='taxi').length,taxiStarts.length)
  room._place(a.token,180,0);pending={phone:{do:'callTaxi'}}
  advance(30000)
  assert.equal(taxi()?.taxi.mode,'wait')
