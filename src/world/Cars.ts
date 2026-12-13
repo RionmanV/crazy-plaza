@@ -2,7 +2,7 @@ import {duckScale} from '../../server/shared/world.mjs'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {waterDepth} from '../../server/shared/world.mjs'
-import {carSpawns,vehicles,isAquatic,aquaticY,busInside,camperInside,camperLightSwitch,camperRestSeat,camperBedSeat,hasCabin,cabinFloor,busDoorOutside,busStandFrom,type RideMotion} from '../../server/shared/cars.mjs'
+import {carSpawns,vehicles,isAquatic,aquaticY,busInside,camperInside,camperLightSwitch,camperRestSeat,camperBedSeat,hasCabin,cabinFloor,busDoorOutside,busStandFrom,velocityOf,type RideMotion} from '../../server/shared/cars.mjs'
 import {garageGround} from '../../server/shared/mansion.mjs'
 import {onBridge} from '../../server/shared/terrain.mjs'
 import {buildAvatar,coatMaterial,type WearMounts} from '../character/AvatarModel'
@@ -14,6 +14,7 @@ import type {PlayerSnapshot} from '../net/Network'
 import {BotModel} from '../character/NpcModels'
 import {Player} from '../character/Player'
 import {box as detailBox,cylinder as detailCylinder,textured} from '../core/shapes'
+import {sign} from '../core/textures'
 // The bus's window band and roof see-through while we are aboard and it stands still.
 // Measured once from the model at rest: each wheel's spot under the body and its tread width.
 // The roof sign's lettering (one canvas for every taxi).
@@ -39,7 +40,7 @@ type CabinShell={materials:{m:T.Material;base:number;clear:boolean}[];casters:T.
 type CamperPose={avatar:Player;id:string;seated:boolean;left:number}
 type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
  turn:number;crashes:number;jolt:number;joltSide:number;lean:number;pedal?:PedalRig;beam?:T.Group;leaves?:T.Group[];open?:number;shell?:CabinShell;camperDoor?:T.Group;cabinLamps?:T.Mesh[]}
-type CarState={id:number;kind?:string;x:number;z:number;yaw:number;crashes?:number;crash?:number;highBeam?:boolean;cabinLight?:boolean;heldBy?:string|null}&RideMotion
+type CarState={id:number;kind?:string;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;crashes?:number;crash?:number;highBeam?:boolean;cabinLight?:boolean;heldBy?:string|null}&RideMotion
 export class Cars{
  private models:Model[]=[]
  private readonly camperGlow=new T.PointLight(0xffd2a1,15,4.6,1.8)
@@ -250,7 +251,7 @@ export class Cars{
  private taxi(scene:T.Scene,p:{x:number;z:number;yaw:number}):Model{
   const root=new T.Group(),body=new T.Group(),wheels:T.Group[]=[],front:T.Group[]=[],riders:T.Group[]=[]
   root.add(body)
-  const paint=new T.MeshStandardMaterial({color:0xf5c518,metalness:.3,roughness:.35})
+  const paint=new T.MeshStandardMaterial({color:0xf2ae17,metalness:.3,roughness:.33})
   const trim=new T.MeshStandardMaterial({color:0x26292c,roughness:.65})
   const chrome=new T.MeshStandardMaterial({color:0xc2cbd0,metalness:.85,roughness:.2})
   const seatSkin=new T.MeshStandardMaterial({color:0x3b3f44,roughness:.85})
@@ -263,7 +264,7 @@ export class Cars{
   // Underside, the body's lower half (bonnet to boot), the bonnet and boot lids.
   box(2.1,.22,4.3,0,.42,0,trim)
   const panel=(w:number,h:number,d:number,y:number,z:number,r:number)=>add(new RoundedBoxGeometry(w,h,d,1,r),paint,0,y,z)
-  panel(2.2,.5,1.12,.78,1.69,.085);panel(2.2,.5,.72,.78,-1.89,.085)
+  panel(2.2,.5,1.12,.78,1.69,.115);panel(2.2,.5,.72,.78,-1.89,.105)
   for(const side of [-1,1])box(.15,.48,2.72,side*1.02,.78,-.17)
   panel(2.12,.08,1.3,1.06,1.55,.038);panel(2.12,.08,.95,1.06,-1.75,.038)
   // The cabin: floor, pillars, roof; glass all round.
@@ -288,10 +289,12 @@ export class Cars{
    // Door seams, handles and a checker band down each side.
    box(.02,.46,.02,side*1.105,.78,-.32,trim);box(.02,.46,.02,side*1.105,.78,.95,trim);box(.02,.46,.02,side*1.105,.78,-1.42,trim)
    for(const z of [.55,-.75])box(.03,.04,.18,side*1.115,.92,z,chrome)
+   box(.03,.055,2.53,side*1.108,.53,-.22,trim)
    for(let j=0;j<12;j++){box(.02,.07,.2,side*1.112,.7,-1.3+j*.22,j%2?trim:white);box(.02,.07,.2,side*1.112,.63,-1.3+j*.22,j%2?white:trim)}
-   box(.14,.08,.22,side*1.16,1.18,.9,trim)
+   const mirror=box(.15,.11,.24,side*1.18,1.18,.9,trim);mirror.rotation.y=side*.17
+   box(.14,.074,.021,side*1.18,1.18,.775,chrome)
   }
-  panel(2.16,.08,2.23,top+.02,-.27,.04)
+  panel(2.16,.105,2.23,top+.035,-.27,.052)
   // Seats: two rows of two, a steering wheel and a meter on the dash.
   const rows=[[.25,0],[-.85,2]] as const
   for(const [z,first] of rows)for(const side of [1,-1]){
@@ -315,7 +318,9 @@ export class Cars{
   }
   // Lamps, grille, bumpers, number plates.
   for(const side of [-1,1]){
-   box(.46,.16,.04,side*.7,.86,2.26,new T.MeshStandardMaterial({color:0xffefc4,emissive:0x655631}))
+   box(.52,.19,.035,side*.72,.86,2.258,trim)
+   box(.43,.144,.042,side*.73,.875,2.278,new T.MeshStandardMaterial({color:0xffefc4,emissive:0x655631}))
+   box(.37,.025,.012,side*.73,.94,2.303,white)
    box(.42,.14,.04,side*.74,.88,-2.26,new T.MeshStandardMaterial({color:0xc93532,emissive:0x50100d}))
   }
   box(.88,.19,.036,0,.84,2.26,trim)
@@ -325,13 +330,15 @@ export class Cars{
    box(.44,.034,.049,side*.7,.96,2.252,chrome)
    box(.15,.05,.045,side*.66,.86,-2.265,white)
   }
-  for(const z of [-2.28,2.28])box(2.22,.14,.12,0,.5,z,chrome)
+  for(const z of [-2.28,2.28]){box(2.22,.19,.12,0,.49,z,trim);box(2.08,.041,.045,0,.555,z+Math.sign(z)*.07,chrome)}
+  const plate=new T.Mesh(new T.PlaneGeometry(.39,.105),sign('크레이지  204','#ede9dc','#24272a',256,64))
+  plate.position.set(0,.64,2.283);body.add(plate)
   for(const side of [-1,1])box(.5,.12,.026,0,.65,side*2.26,white)
   // Roof sign.
-  const sign=box(.9,.26,.36,0,top+.21,-.25,new T.MeshStandardMaterial({color:0xfff6c8,emissive:0xf5c518,emissiveIntensity:.7}))
+  const roofSign=box(.9,.26,.36,0,top+.21,-.25,new T.MeshStandardMaterial({color:0xfff6c8,emissive:0xf5c518,emissiveIntensity:.7}))
   box(.94,.05,.4,0,top+.08,-.25,trim)
   const label=new T.Mesh(new T.PlaneGeometry(.78,.2),new T.MeshBasicMaterial({map:taxiLabel(),transparent:true}))
-  for(const side of [-1,1]){const l=label.clone();l.position.set(0,0,side*.185);l.rotation.y=side>0?0:Math.PI;sign.add(l)}
+  for(const side of [-1,1]){const l=label.clone();l.position.set(0,0,side*.185);l.rotation.y=side>0?0:Math.PI;roofSign.add(l)}
   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
   return {kind:'taxi',root,body,wheels,wheelRadius:.42,front,riders,looks:['','','',''],steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0}
  }
@@ -807,7 +814,7 @@ export class Cars{
  }
  // view: where the picture is seen from and how far it reaches (the top view around the duck, the 3D
  // view and the 전망대 telescope much further); vehicles past it are left out of the scene.
- update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[],localRide:RideMotion,insideCabin=-1,view:{x:number;z:number;reach:number}={x:position.x,z:position.z,reach:85}){
+ update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[],localRide:RideMotion,insideCabin=-1,view:{x:number;z:number;reach:number}={x:position.x,z:position.z,reach:85},snapshotAge=0){
   this.camperGlow.visible=false
   this.camperRising.clear()
   // Vehicles the server no longer lists (removed with /rv) disappear.
@@ -822,6 +829,10 @@ export class Cars{
    }
    const {root}=model,own=c.id===local,carrier=c.heldBy?players.find(p=>p.id===c.heldBy):undefined
    const target=own?position:carrier?new T.Vector3(carrier.x+Math.sin(carrier.yaw)*.77,carrier.y+.48,carrier.z+Math.cos(carrier.yaw)*.77):new T.Vector3(c.x,isAquatic(c)?aquaticY(c):0,c.z)
+   if(c.kind==='taxi'&&!own){
+    const velocity=velocityOf(c),lead=Math.min(.12,snapshotAge)
+    target.x+=velocity.x*lead;target.z+=velocity.z*lead
+   }
    const old=root.position.clone(),yaw=own?heading:c.yaw
    if(root.position.distanceTo(target)>8)root.position.copy(target);else root.position.lerp(target,own?1:1-Math.exp(-14*dt))
    // A vehicle driven into deep water sinks up to its windows.

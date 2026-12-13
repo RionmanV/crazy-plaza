@@ -3719,8 +3719,10 @@ test('비서봇 on 호위 knocks out whoever hit you once, and leaves them be wh
   if(me.hp<maxHealth*.3)room._place(a.token,me.x,me.z)
  }
  assert.ok(down>=0,'the 비서봇 knocked b out')
- // b is back a moment later (still inside 호위's 12 s): the robot does not go after b again.
- for(let t=0;t<5000;t+=100){advance(100);frame=a.send();b.send()}
+ // While b waits to respawn, the robot stays calm.
+ for(let t=0;t<9000;t+=100){advance(100);frame=a.send();b.send()}
+ assert.equal(player(frame,b.id).hp,0)
+ for(let t=0;t<1200;t+=100){advance(100);frame=a.send();b.send()}
  assert.ok(player(frame,b.id).hp>0,'b is back')
  assert.equal(player(frame,bot.id).angry,false)
 })
@@ -4324,7 +4326,7 @@ test('몬스터 빌딩: monsters keep to their floor, a fall returns you to the 
  // Beaten with no home: back at the fountain with full health, nothing lost.
  for(let i=0;i<400&&me().hp>0;i++){advance(100);frame=a.send()}
  assert.equal(me().hp,0)
- advance(2500);frame=a.send()
+ for(let i=0;i<10;i++){advance(1000);frame=a.send()}
  assert.ok(spawnPoints.some(([x,z])=>Math.hypot(me().x-x,me().z-z)<.5)&&me().y===0,'gets up by the fountain')
  assert.equal(me().hp,me().maxHp)
  // 관리인: a hunting job.
@@ -4701,7 +4703,8 @@ test('내 집 팔기 · 내 침대 · 내 캠핑카 · /탈출',async()=>{
  frame=a.send()
  {const me=player(frame,a.id);assert.equal(me.sitting,-1);assert.ok(Math.hypot(me.x-s.x,me.z-s.z)<2.5,'back beside the bed '+JSON.stringify([me.x,me.z,s.x,s.z]))}
  // Falling down: it gets up in that bed.
- room._hurt(a.id,99999);advance(2500);frame=a.send()
+ room._hurt(a.id,99999)
+ for(let i=0;i<10;i++){advance(1000);frame=a.send()}
  assert.equal(player(frame,a.id).sitting,bed,'wakes in the bed')
  // The 캠핑카 goes with its owner and stands in the same place when they come back.
  advance(500);a.send({interact:true,interactId:2});advance(500)
@@ -4734,6 +4737,7 @@ test('내 집 팔기 · 내 침대 · 내 캠핑카 · /탈출',async()=>{
 // the front seat a spot on the map starts the meter; out halfway, "손님?", then it comes after you.
 test('a taxi comes when called, drives to the spot picked and chases a passenger who runs off', async() => {
  const {taxiStarts}=await import('../shared/taxi.mjs')
+ const {busToWorld}=await import('../shared/cars.mjs')
  let now=1000,seq=0,last=null,pending=null,dodging=false
  const room=createPlaza(()=>now,{taxis:true})
  const a=room.join('손님',null),me=room._find(a.id);me.defense=0
@@ -4745,7 +4749,8 @@ test('a taxi comes when called, drives to the spot picked and chases a passenger
  room._place(a.token,180,0);pending={phone:{do:'callTaxi'}}
  advance(30000)
  assert.equal(taxi()?.taxi.mode,'wait')
- const t=taxi();room._place(a.token,t.x+2,t.z+1);advance(600);pending={interact:true,board:true};advance(1000)
+ const t=taxi(),door=busToWorld(t,-1.7,.5)
+ room._place(a.token,door.x,door.z);advance(600);pending={interact:true,board:true};advance(1000)
  assert.equal(me.car,t.id);assert.equal(me.seat,1)
  assert.equal(taxi().taxi.mode,'ride')
  pending={autoDrive:[-20,368]};advance(6000)

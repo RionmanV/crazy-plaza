@@ -10,8 +10,8 @@ function place(p:T.Object3D,x:number,y:number,z:number,yaw:number){
 export function modernSofa(parent:T.Object3D,x:number,y:number,z:number,yaw:number,w:number,d:number,seats:number,color=0xcebda7){
  const g=place(parent,x,y,z,yaw)
  for(const side of [-1,1])for(const end of [-1,1])box(g,0x45403a,side*(w-.23),.15,end*(d-.13),.13,.3,.14)
- box(g,0x66594c,0,.34,0,w*2,.34,d*2)
- box(g,color,0,.89,-d+.17,w*2,1.05,.31)
+ box(g,0x66594c,0,.34,0,w*2-.036,.34,d*2-.044)
+ box(g,color,0,.89,-d+.17,w*2-.026,1.05,.31)
  for(const side of [-1,1])box(g,color,side*(w-.14),.69,0,.28,.69,d*2)
  const span=(w*2-.58)/seats
  for(let i=0;i<seats;i++){

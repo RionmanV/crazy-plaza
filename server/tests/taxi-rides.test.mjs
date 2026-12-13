@@ -2,9 +2,26 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlaza} from '../game/room.mjs'
 import {taxiFare} from '../shared/taxi.mjs'
+import {busToWorld} from '../shared/cars.mjs'
 
 test('택시 기본 20G에 30m마다 1G가 붙는다',()=>{
  assert.deepEqual([0,29.9,30,60].map(taxiFare),[20,20,21,22])
+})
+
+test('택시 뒷좌석 두 자리에는 각각 F로 탈 수 있다',()=>{
+ let now=1000,sequence=0
+ const room=createPlaza(()=>now,{taxis:true})
+ const a=room.join('왼쪽 손님',null),b=room.join('오른쪽 손님',null)
+ const send=(who,extra={})=>room.input(who.token,{x:0,z:0,yaw:0,weapon:'fist',sequence:sequence++,...extra})
+ const taxi=send(a).cars.find(c=>c.kind==='taxi')
+ for(const [who,side,index] of [[a,1,2],[b,-1,3]]){
+  const door=busToWorld(taxi,side*1.7,-1.25);room._place(who.token,door.x,door.z)
+  now+=100
+  const frame=send(who,{board:true,interact:true})
+  assert.equal(frame.players.find(p=>p.id===who.id).seat,index)
+ }
+ now+=100;room.tick()
+ assert.equal(send(a).cars.find(c=>c.id===taxi.id).taxi.passenger,a.id)
 })
 
 test('손을 흔들면 근처 빈 택시가 멈추고 미탑승 손님은 추격하지 않는다',()=>{
@@ -59,11 +76,12 @@ test('택시 기사는 가까이서 한 사과를 한 번만 받아 준다',()=>
  }
  now+=100;attack();now+=100
  let frame=send({emote:'sorry'})
+ assert.ok(frame.chat.some(line=>line.text==='너 뭐야!!'))
  assert.equal(frame.cars.find(c=>c.id===taxi.id).taxi.mode,'return')
  assert.ok(frame.chat.some(line=>line.text.includes('이번 한 번만')))
  now+=800;attack();now+=100
  frame=send({emote:'sorry'})
- assert.equal(frame.cars.find(c=>c.id===taxi.id).taxi.mode,'chase')
+ assert.equal(frame.cars.find(c=>c.id===taxi.id).taxi.mode,'shoot')
  assert.ok(frame.chat.some(line=>line.text.includes('이번엔 안 속아')))
 })
 

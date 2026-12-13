@@ -8,12 +8,17 @@ const lines:Record<TaxiView['mode'],string>={
 }
 export class TaxiMeter{
  private readonly meter=document.createElement('aside')
+ private readonly head=document.createElement('span')
+ private readonly fare=document.createElement('b')
+ private readonly info=document.createElement('span')
  private readonly ask=document.createElement('div')
  private shown=''
  private pending:[number,number]|null=null
  private confirmTimer=0
  constructor(private go:(goal:[number,number])=>void,private pay:()=>void,private clearPreview:()=>void){
   this.meter.className='taxi-meter';this.meter.hidden=true;this.meter.setAttribute('aria-live','polite')
+  this.head.className='taxi-meter-head';this.fare.className='taxi-meter-fare';this.info.className='taxi-meter-info'
+  this.meter.append(this.head,this.fare,this.info,this.payButton)
   this.ask.className='taxi-ask';this.ask.hidden=true;this.ask.setAttribute('role','dialog');this.ask.setAttribute('aria-modal','true')
   document.body.append(this.meter,this.ask)
   window.addEventListener('keydown',e=>{
@@ -47,14 +52,18 @@ export class TaxiMeter{
  private paidMode=''
  private readonly payButton=(()=>{
   const b=document.createElement('button');b.type='button';b.className='taxi-pay'
-  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(b.disabled)return;b.disabled=true;this.paidMode=this.meter.dataset.mode??'';this.pay();setTimeout(()=>{b.disabled=false},1500)})
-  b.addEventListener('click',e=>e.stopPropagation())
+  b.addEventListener('pointerdown',e=>e.stopPropagation())
+  b.addEventListener('click',e=>{
+   e.stopPropagation();if(b.disabled)return
+   b.disabled=true;this.paidMode=this.meter.dataset.mode??'';this.pay()
+   setTimeout(()=>{b.disabled=false},1500)
+  })
   return b
  })()
  update(taxi:TaxiView|null,canSetDestination=false,viewer?:string,pickupMetres?:number){
   // Short: the fare, and a word only when there is something to say (where to, paid, …).
   const riding=!!taxi&&taxi.fare>0&&['ride','arrived','suspect','chase','shoot'].includes(taxi.mode)
-  const status=taxi?.paid?'결제 완료':taxi?.mode==='ride'&&!taxi.goal?(matchMedia('(pointer: coarse)').matches?'지도를 열고 목적지 길게 누르기':'M · 지도에서 목적지 우클릭'):taxi?lines[taxi.mode]:''
+  const status=taxi?.paid?'결제 완료':taxi?.mode==='ride'&&!taxi.goal?(matchMedia('(pointer: coarse)').matches?'지도 길게 누르기':'지도에서 우클릭'):taxi?lines[taxi.mode]:''
   const helping=!!(taxi&&canSetDestination&&taxi.passenger!==viewer)
   const pickup=pickupMetres!==undefined
   const text=taxi&&riding?`${taxi.fare}G|${status}|${taxi.mode}|${taxi.paid}|${helping}`:pickup?`${pickupMetres}m|택시가 오고 있어요`:''
@@ -63,18 +72,15 @@ export class TaxiMeter{
   this.shown=text;this.meter.hidden=!text
   if(!text)return
   const [fare,state]=text.split('|')
-  const head=document.createElement('span');head.className='taxi-meter-head';head.textContent=pickup?'🚕 호출':'🚕 미터기'
-  const money=document.createElement('b');money.className='taxi-meter-fare';money.textContent=fare
-  const info=document.createElement('span');info.className='taxi-meter-info';info.textContent=state
+  this.head.textContent=pickup?'🚕 호출':'🚕 미터기'
+  this.fare.textContent=fare
+  this.info.textContent=state;this.info.hidden=!state
   this.meter.dataset.mode=taxi?.mode??'pickup'
-  this.meter.replaceChildren(head,...fare?[money]:[],...state?[info]:[])
-  // 결제: under the meter, whenever there is a fare owed (paid, you may get out any time).
-  // One button kept across redraws (the fare goes up every few metres: a new button each time
-  // would lose a click made just then). Pressed on pointerdown, so a redraw cannot eat it.
+  // Keep the button in place while the fare changes, including between pointerdown and click.
+  this.payButton.hidden=!(taxi&&riding&&!taxi.paid)
   if(taxi&&riding&&!taxi.paid){
    this.payButton.textContent=helping?'대신 결제':'결제'
    if(taxi.mode!==this.paidMode)this.payButton.disabled=false
-   this.meter.append(this.payButton)
   }
  }
 }

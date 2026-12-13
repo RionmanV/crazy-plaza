@@ -18,9 +18,9 @@ export const taxiRules={
  warnAt:6,         // m the passenger may walk off before "너 뭐야!"
  chaseAt:14,
  rams:3,           // tries at running the runaway over before the AK-47
- giveUp:150,       // m: gone this far, the driver lets them go
+ giveUp:175,       // m: gone this far, the driver lets them go
  chaseFor:120000,  // ms before giving up
- shootRange:20,
+ shootRange:8.5,
  hailReach:22,hailWait:6000,minGold:100,pickupMisses:3,
  sorryReach:16,pardonFor:180000,fleeAt:40,fleeFor:25000,remountAt:30,
 }

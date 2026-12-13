@@ -2,7 +2,7 @@ import {goods,shops,shopKinds} from '../../server/shared/shops.mjs'
 import {machines,machineNames,type GachaMachine,type GachaSide} from '../../server/shared/gacha.mjs'
 import {dealerItems,type DealerEntry} from '../../server/shared/dealer.mjs'
 import {shopTitles,shopKeepers,goodName,type ShopGood,type ShopId} from '../../server/shared/shopgoods.mjs'
-import {halls,nearKeeper,listingRealty,realtyId,type Hall,homeKinds,homeKindOf,homeShortName} from '../../server/shared/realty.mjs'
+import {halls,nearKeeper,listingRealty,realtyId,type Hall,homeKinds,homeKindOf,homeLabel} from '../../server/shared/realty.mjs'
 import {apparel} from '../../server/shared/apparel.mjs'
 import {ownedCars,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
 
@@ -155,10 +155,10 @@ export class ShopWindow{
    if(!this.open||this.revision!==revision)return
    // Sold homes are off the list (for everyone, the buyer too).
    const homes=all.filter(h=>!h.ownerName&&homeKindOf(h.home)&&listingRealty(h.home)===this.realty)
-   this.line.textContent=mine?`부동산 오리: ${homeShortName(mine)} 주인님, 어서 오세요! 집은 한 사람당 한 채예요.`:
+   this.line.textContent=mine?`부동산 오리: ${homeLabel(mine)} 주인님, 어서 오세요! 집은 한 사람당 한 채예요.`:
     '부동산 오리: 어서 오세요! 집을 누르면 지도에서 어디인지 보여 드려요.'
    this.list.replaceChildren(...homes.map(({home,price,forSale})=>{
-    const entry=el('li'),name=el('b',homeShortName(home)),cost=el('span',price.toLocaleString('ko-KR')+' G'),buy=el('button')
+    const entry=el('li'),name=el('b',homeLabel(home)),cost=el('span',price.toLocaleString('ko-KR')+' G'),buy=el('button')
     const kind=homeKinds[homeKindOf(home)??'house']
     const tag=el('small',kind.name);tag.className='home-kind';tag.style.color=kind.color;name.prepend(tag)
     entry.classList.add('home-row');entry.title='지도에서 보기';entry.onclick=e=>{if(!(e.target as HTMLElement).closest('button'))this.onShowHome(home)}

@@ -1545,7 +1545,7 @@ renderer.setAnimationLoop((now:number)=>{
  const carView=camera.scoping?{x:camera.telescope.position.x,z:camera.telescope.position.z,reach:camera.telescope.far}
   :camera.aiming?{x:camera.eye.position.x,z:camera.eye.position.z,reach:camera.eye.far}
   :{x:camera.focus.x,z:camera.focus.z,reach:Math.max(85,camera.groundReach()+12)}
- cars.update(network.cars,dt,drive.id,drawnCar,drive.yaw+driveEase.y,network.players,drive,inBus?busId:riding&&hasCabin(riding)?riding.id:-1,carView)
+ cars.update(network.cars,dt,drive.id,drawnCar,drive.yaw+driveEase.y,network.players,drive,inBus?busId:riding&&hasCabin(riding)?riding.id:-1,carView,snapshotElapsed/1000)
  world.setSight(carView.x,carView.z,carView.reach)
  // Whoever stands in a bus moves with the bus as it is drawn this frame.
  if(inBus&&playing&&alive)cars.busPoint(busId,busSpot.side,busSpot.along,pos)

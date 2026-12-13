@@ -97,8 +97,11 @@ export class Apartments{
     const hinge=new T.Group();hinge.position.x=side*d.half;hold.add(hinge)
     const leaf=new T.Group();leaf.position.x=-side*half;hinge.add(leaf)
     if(d.room==='entrance'){
-     box(leaf,trim,0,height/2,0,half*2-.04,height-.04,.1)
-     box(leaf,glass,0,height/2+.1,0,half*2-.3,height-.5,.12)
+     for(const end of [-1,1]){
+      box(leaf,trim,end*(half-.08),height/2,0,.12,height-.04,.12)
+      box(leaf,trim,0,height/2+end*(height/2-.12),0,half*2-.28,.2,.12)
+     }
+     box(leaf,glass,0,height/2,0,half*2-.27,height-.43,.075)
      box(leaf,bronze,side*(-half+.18),height*.45,.09,.05,.5,.05)
     }else{
      box(leaf,d.room==='entry'?trim:0xe9e0d0,0,height/2,0,half*2-.06,height-.04,.08)
@@ -151,19 +154,19 @@ export class Apartments{
   const faceX=(g:T.Object3D,z:number,dir:number,x:number,w:number,y0:number,h:number,color:number,depth=out)=>box(g,color,x,y0+h/2,z+dir*depth/2,w,h,depth)
   const faceZ=(g:T.Object3D,x:number,dir:number,z:number,w:number,y0:number,h:number,color:number,depth=out)=>box(g,color,x+dir*depth/2,y0+h/2,z,depth,h,w)
   if(floor===0){
-   faceX(frameGroup,-D,-1,0,W*2+.12,0,1,stone,.08);faceZ(frameGroup,-W,-1,0,D*2+.12,0,1,stone,.08)
+   faceX(frameGroup,-D,-1,0,W*2-.02,0,1,stone,.08);faceZ(frameGroup,-W,-1,0,D*2+.12,0,1,stone,.08)
    faceX(nearGroup,D,1,-(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08);faceX(nearGroup,D,1,(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08)
    faceZ(nearGroup,W,1,0,D*2+.12,0,1,stone,.08)
   }else{
-   faceX(frameGroup,-D,-1,0,W*2+.3,y-.22,.3,band,.14);faceZ(frameGroup,-W,-1,0,D*2+.3,y-.22,.3,band,.14)
-   faceX(nearGroup,D,1,0,W*2+.3,y-.22,.3,band,.14);faceZ(nearGroup,W,1,0,D*2+.3,y-.22,.3,band,.14)
+   faceX(frameGroup,-D,-1,0,W*2-.02,y-.22,.3,band,.14);faceZ(frameGroup,-W,-1,0,D*2+.28,y-.22,.3,band,.14)
+   faceX(nearGroup,D,1,0,W*2-.02,y-.22,.3,band,.14);faceZ(nearGroup,W,1,0,D*2+.28,y-.22,.3,band,.14)
   }
   const lo=floor===0?1:y+.08,hi=y+H-.22
   // Corner pilasters, in the accent colour.
   for(const sx of [-1,1])for(const sz of [-1,1]){
    const g=sz>0||sx>0?nearGroup:frameGroup
-   faceX(g,sz*D,sz,sx*(W-.5),1.12,lo,hi-lo,accent,.1)
-   faceZ(g,sx*W,sx,sz*(D-.5),1.12,lo,hi-lo,accent,.1)
+   faceX(g,sz*D,sz,sx*(W-.5),1,lo,hi-lo,accent,.1)
+   faceZ(g,sx*W,sx,sz*(D-.5),1,lo,hi-lo,accent,.1)
   }
   // The hall's strip up the middle of the front and the back.
   faceX(nearGroup,D,1,0,C*2-.4,lo,hi-lo,warmPanel,.04)
@@ -302,12 +305,15 @@ export class Apartments{
    const lowered=(k:number)=>inside&&cut&&k===floor
    const walls=(k:number,a:number)=>a===1?!inside||!cut||k<=floor:seen(k,a)
    block.tall.forEach((row,k)=>row.forEach((g,a)=>g.visible=walls(k,a)&&!lowered(k)))
-   block.low.forEach((row,k)=>row.forEach((g,a)=>g.visible=walls(k,a)&&lowered(k)))
+   block.low.forEach((row,k)=>row.forEach((g,a)=>{
+    g.visible=walls(k,a)&&lowered(k)
+    fadeInteriorWalls(g,g.visible)
+   }))
    block.lamps.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)&&!lowered(k)))
    for(const d of block.doors){
     d.group.visible=d.areas[0]<0||d.areas.some(a=>seen(d.floor,a))
     d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?d.swing:0,10,dt)
-    d.hold.scale.y=lowered(d.floor)&&d.areas[0]>=0?cutHeight/2.4:1
+    fadeInteriorWalls(d.hold,lowered(d.floor)&&d.areas[0]>=0)
    }
    block.lift.cabin.visible=riding||inside
    block.lift.ceiling.visible=!showCutaway||!riding

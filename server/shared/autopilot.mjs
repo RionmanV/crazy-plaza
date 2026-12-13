@@ -239,7 +239,7 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
   }
  }
  auto.pedestrianWait=pedestrian&&Math.abs(speed)<.8?(auto.pedestrianWait??0)+dt:0
- if(!auto.loop&&pedestrian&&auto.pedestrianWait>1.5){
+ if(pedestrian&&auto.pedestrianWait>1.5){
   auto.pedestrianWait=0
   auto.avoid??=new Set()
   const distance=Math.max(1,Math.hypot(pedestrian.x-car.x,pedestrian.z-car.z))

@@ -81,8 +81,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const rays=createRepulsors(players,open,(attacker,target,damage,time,weapon='repulsor')=>{
   if(guarded(target,attacker))return
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
-  if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
- })
+ },vehicleTarget)
  // Knocked-over furniture and trees (id -> state); open.knocked stops them blocking.
  const knocked = new Map()
  open.knocked = new Set()
@@ -114,7 +113,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const arrows=createArrows(players,(attacker,target,damage,time,weapon)=>{
   if(guarded(target,attacker))return
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
-  if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
  },guarded)
  // 장난감 도구 (gadgets.mjs). A 분신 인형 is a still duck the server plays (npc 'decoy') wearing
  // its owner's look and name; every screen draws it as that duck.
@@ -513,7 +511,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   hurt(t,custom?bot.def.damage:batonDamage,bot);t.hit++;t.hitWeapon=custom?bot.weapon:'baton';bot.landed++
   t.knockX=d>.01?dx/d*knock:Math.sin(bot.yaw)*knock;t.knockZ=d>.01?dz/d*knock:Math.cos(bot.yaw)*knock
   // Knocked out: a 비서봇 on 호위 remembers it (and does not go after them again once they are back).
-  if(!t.hp){t.respawnAt=time+2200;t.punchAt=0;m.chase=null;m.mode='back';m.beaten=t;m.beatenAt=time}
+  if(!t.hp){m.chase=null;m.mode='back';m.beaten=t;m.beatenAt=time}
  }
  function setApparel(player,value){
   const clothing=normalizeApparel(value)
@@ -621,6 +619,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(player.npc==='custom'&&!player.def.attackable)return
   const before=player.hp
   player.hp=Math.max(0,player.hp-damageAfterDefense(damage,player.defense));player.hitAt=now()
+  if(before>0&&!player.hp){player.respawnAt=player.hitAt+10000;player.punchAt=0}
   if(player.monster&&before>0&&player.hp<=0)defeated(player,by)
   if(player.npc==='citizen'&&player.hp>0)provoke(player,by,now())
   if(player.npc==='custom'&&player.hp>0&&player.def.attitude!=='gentle')provoke(player,by,now())
@@ -638,7 +637,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      !clearAt((target.x+contactX)/2,(target.z+contactZ)/2,open,contactY))continue
    source.jetHits.set(target.id,time+jetSet.hitCooldown)
    hurt(target,jetSet.damage,source);target.hit++;target.hitWeapon='jetBall'
-   if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
   }
  }
  const driverOf=car=>[...players.values()].find(p=>p.car===car.id&&p.seat===0&&!p.respawnAt)
@@ -1200,7 +1198,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(!Array.isArray(goal)||goal.length!==2||!goal.every(n=>Number.isFinite(n)&&Math.abs(n)<halfSize))return
   if(Math.hypot(goal[0]-car.x,goal[1]-car.z)<5)return reply(player,'이미 거기 있어요.')
   if(!driveTo(car,goal))return reply(player,'거기까지 가는 길을 못 찾았어요. 다른 곳을 찍어 보세요.')
-  reply(player,(byBot?driver.name+'가 운전해요':'자율 주행 시작')+` → (${Math.round(goal[0])}, ${Math.round(goal[1])}) · 직접 운전하면 꺼져요`)
+  reply(player,byBot?driver.name+'가 운전해요.':'자율 주행을 시작했어요.')
  }
  // ── 내 차 (shared/cars.mjs ownedCars) ──
  // carOwners: car id -> owner key (account uid, or the guest's duck id). The car itself only
@@ -1215,6 +1213,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   return true
  }
  const mayDrive=(player,car)=>mayTakeSeat(player,car,0)
+ function vehicleTarget(player){
+  const car=cars[player.car],seat=car&&specOf(car).seatsAt[player.seat]
+  return seat?{...busToWorld(car,...seat),y:player.y+.24}:player
+ }
  function mayTakeSeat(player,car,seat){
   // A taxi's wheel is its driver's.
   if(taxis?.isTaxi(car))return seat!==0||player.npc==='taxi'
@@ -1222,7 +1224,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(key===undefined||seat>1||key===ownerKey(player))return true
   if((player.npc==='assistant'||player.npc==='aiduck')&&key===player.ownerUid)return true
   const access=places.get(key)?.seatAccess?.[car.item]
-  const allowed=seat===0?access?.driver??[]:access?.passenger
+  const allowed=seat===0?(access?access.driver:[]):access?.passenger
   return allowed==null||!player.npc&&!!player.uid&&allowed.includes(player.uid)&&phone.isFriend(key,player.uid)
  }
  function carView(car,player){
@@ -2003,7 +2005,17 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     // Taking the wheel (any key) turns the autopilot off.
     if(!driver.npc&&(Math.abs(driver.gas)>.05||Math.abs(driver.steer)>.05)){stopAuto(car);reply(driver,'직접 운전해서 자율 주행을 껐어요.')}
     else{
-     if(auto.replan){auto.replan=false;const route=planRoute(car.x,car.z,auto.goal[0],auto.goal[1],undefined,auto.avoid,car.kind??"car");if(route){Object.assign(auto,{route,i:0});if(car.auto)car.auto.route=route.map(([x,z])=>[r1(x),r1(z)])}}
+     if(auto.replan){
+      auto.replan=false
+      const rejoin=auto.loop?auto.route.findIndex(([x,z],i)=>i>auto.i&&Math.hypot(x-car.x,z-car.z)>=18):-1
+      const [x,z]=auto.route[rejoin]??auto.goal
+      const detour=planRoute(car.x,car.z,x,z,undefined,auto.avoid,car.kind??'car')
+      if(detour){
+       const route=rejoin<0?detour:[...detour,...auto.route.slice(rejoin+1)]
+       Object.assign(auto,{route,i:0})
+       if(car.auto)car.auto.route=route.map(([x,z])=>[r1(x),r1(z)])
+      }
+     }
      const bodies=[...players.values()].filter(p=>p.car<0&&!p.respawnAt&&!(p.bus>=0)&&p.y<1.5&&Math.hypot(p.x-car.x,p.z-car.z)<14)
      const others=activeCars().filter(o=>o!==car&&!o.heldBy&&!isAquatic(o)&&Math.hypot(o.x-car.x,o.z-car.z)<32)
      const step=autoSteer(car,auto,dt,bodies,others);gas=step.gas;steer=step.steer
@@ -2040,8 +2052,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const [i,j,power,towardB,towardA] of bumpVehicles(moving,open)){
    const a=moving[i],b=moving[j]
    crashed(a,power);crashed(b,power)
-   if(towardB>=4&&towardB>=towardA)taxis?.ram(b,driverOf(a),time)
-   if(towardA>=4&&towardA>=towardB)taxis?.ram(a,driverOf(b),time)
+   if(towardB>=2.5&&towardB>=towardA)taxis?.ram(b,driverOf(a),time)
+   if(towardA>=2.5&&towardA>=towardB)taxis?.ram(a,driverOf(b),time)
   }
   const minHitSpeed=6,fullDamageSpeed=21
   for(const car of moving){
@@ -2058,7 +2070,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     target.carHitAt=time+1000;hurt(target,damage,driverOf(car));target.hit++;target.hitWeapon='car'
     const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+speed
     target.knockX=v.x/speed*power+Math.sin(away)*8;target.knockZ=v.z/speed*power+Math.cos(away)*8;target.vy=9
-    if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
    }
   }
   for(const player of players.values()) {
@@ -2079,9 +2090,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(player.npc==='custom'&&!player.def.attackable)Object.assign(player,{hp:player.maxHp,knockX:0,knockZ:0,frozenUntil:0,respawnAt:0})
    if(player.respawnAt) {
     player.moving=false
-    // An admin-made NPC stays down for its own respawn time.
-    if(player.npc==='custom'&&!player.downAt){player.downAt=time;player.respawnAt=time+player.def.respawn*1000}
-    if(time>=player.respawnAt){spawn(player);if(player.npc==='citizen')player.mind=botMind(player.x,player.z);if(player.npc==='assistant'){player.mind=assistantMind();player.hp=player.maxHp}if(player.npc==='aiduck')ducks?.respawned(player);if(player.npc==='custom'){player.downAt=0;player.mind=customMind();player.yaw=player.def.yaw*Math.PI/180}}
+    if(time>=player.respawnAt){spawn(player);if(player.npc==='citizen')player.mind=botMind(player.x,player.z);if(player.npc==='assistant'){player.mind=assistantMind();player.hp=player.maxHp}if(player.npc==='aiduck')ducks?.respawned(player);if(player.npc==='custom'){player.mind=customMind();player.yaw=player.def.yaw*Math.PI/180}}
     continue
    }
    checkVisits(player,time)
@@ -2240,7 +2249,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      target.knockX=dist>.01?dx/dist*rule.knock:0
      target.knockZ=dist>.01?dz/dist*rule.knock:0
      target.vy=Math.max(target.vy,5)
-     if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
     }
     // Strong enough skills throw furniture away from the blast and fell trees. Walls shield:
     // a strike outside fells trees, one inside a house only moves that house's furniture.
@@ -2276,8 +2284,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(!inside(target.x,target.z,playerRadius))continue
     wave.hit.add(target);target.hit++;target.hitWeapon=wave.skill
     hurt(target,rule.damage,wave.caster)
-    if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
-    else if(target.npc!=='dummy'){
+    if(target.hp>0&&target.npc!=='dummy'){
      Object.assign(target,{waveRide:wave,sitting:-1,flying:false,knockX:0,knockZ:0,vy:0})
      wave.carried.add(target)
     }
@@ -2323,7 +2330,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
       yaw:Math.atan2(ux,uz),stab:flurry,color,until:time+270})
      if(bladeHits.length>96)bladeHits.shift()
     }
-    if(!target.hp){target.respawnAt=time+2200;target.punchAt=0}
    }
    // Scenery in the swing (same room of the same house) is shoved the way it was hit.
    if(w.smash>0&&!next){
@@ -2395,7 +2401,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  if(withTaxis)taxis=createTaxis({players,cars,open,addNpc,placeCar,driveTo,stopAuto,say,reply,notify:notifyTaxiFare,
   follow:(car,route,top)=>{autos.set(car.id,{goal:route.at(-1),route,i:0,loop:true,top});car.auto=null},
   autoOf:car=>autos.get(car.id),
-  rifle:(p,time,aim)=>rays.rifle(p,time,aim,'ak47'),
+  rifle:(p,time,aim)=>rays.rifle(p,time,aim,'ak47'),vehicleTarget,
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   // Paid from the account's gold, as much as it has (guests ride free): done(the amount paid).
   pay:(player,amount,done)=>{
@@ -2427,7 +2433,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   builtInNpcs:()=>[...players.values()].filter(p=>p.npc&&p.npc!=='custom'&&p.npc!=='decoy').map(p=>({name:p.name,kind:p.npc,...(fixedNpcIds.includes(p.npc)?{x:p.spawnAt[0],z:p.spawnAt[1]}:{x:+p.x.toFixed(1),z:+p.z.toFixed(1)})})),
   where:name=>{const p=findPlayer(name,null);return p&&!p.npc?{name:p.name,x:+p.x.toFixed(1),z:+p.z.toFixed(1),yaw:Math.round(p.yaw*180/Math.PI)}:null},
   // _hurt: a test hook for one hit from a player (falls like any knock-out).
-  _hurt:(id,damage,byToken)=>{const t=[...players.values()].find(p=>p.id===id);if(!t||t.respawnAt)return;hurt(t,damage,players.get(byToken));t.hit++;if(!t.hp)t.respawnAt=now()+2200},
+  _hurt:(id,damage,byToken)=>{const t=[...players.values()].find(p=>p.id===id);if(!t||t.respawnAt)return;hurt(t,damage,players.get(byToken));t.hit++},
   _place:(token,x,z,y)=>{const p=players.get(token);if(!p)return;Object.assign(p,{x,z},y===undefined?{}:{y,vy:0})
    // Standing in a bus: the place inside it is kept in bus coordinates.
    if(p.bus>=0&&cars[p.bus]){const at=worldToBus(cars[p.bus],x,z);Object.assign(p,{busSide:at.side,busAlong:at.along,busX:x,busZ:z})}},

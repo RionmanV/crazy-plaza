@@ -2,7 +2,7 @@ import {flightClear} from '../shared/flight.mjs'
 import {repulsor} from '../shared/repulsor.mjs'
 import {weapons,startAttack,rifleMuzzle,bow,bowDraw,ak47Magazine} from '../shared/weapons.mjs'
 
-export function createRepulsors(players,doors,onHit){
+export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
  const bolts=[],impacts=[],shots=[],beams=new Map(),darts=[]
  let nextId=0
  const allowed=(p,time)=>!p.respawnAt&&p.car<0&&p.sitting<0&&!p.waveRide&&!p.jetBall&&p.dodgeEnd<=time
@@ -23,7 +23,7 @@ export function createRepulsors(players,doors,onHit){
   const length=Math.hypot(dx,dy,dz)
   return length>.08?{x,y,z,ux:dx/length,uy:dy/length,uz:dz/length}:{x,y,z,ux,uy:0,uz}
  }
- function trace(origin,range,source,time,targets,radius=repulsor.radius){
+ function trace(origin,range,source,time,targets,radius=repulsor.radius,positionOf=p=>p){
   const {x,y,z,ux,uy=0,uz}=origin
   let distance=range,blocked=false
   const steps=Math.ceil(range/.16)
@@ -36,14 +36,15 @@ export function createRepulsors(players,doors,onHit){
   let victim
   for(const p of targets){
    if(p===source||p.respawnAt||p.dodgeEnd>time)continue
-   const dx=p.x-x,dz=p.z-z,horizontal=ux*ux+uz*uz
+   const position=positionOf(p)
+   const dx=position.x-x,dz=position.z-z,horizontal=ux*ux+uz*uz
    const projection=dx*ux+dz*uz,c=dx*dx+dz*dz-radius*radius
    const discriminant=projection*projection-horizontal*c
    if(discriminant<0||horizontal<1e-8&&c>0)continue
    const half=Math.sqrt(discriminant)
    const enter=horizontal<1e-8?-Infinity:(projection-half)/horizontal
    const exit=horizontal<1e-8?Infinity:(projection+half)/horizontal
-   const bottom=p.y+.03,top=p.y+1.41
+   const bottom=position.y+.03,top=position.y+1.41
    if(!uy&&(y<bottom||y>top))continue
    const lower=uy?(bottom-y)/uy:-Infinity,upper=uy?(top-y)/uy:Infinity
    const hit=Math.max(0,enter,Math.min(lower,upper))
@@ -70,7 +71,8 @@ export function createRepulsors(players,doors,onHit){
   const mx=(sin*rifleMuzzle.forward+cos*rifleMuzzle.side)*distanceToTip
   const mz=(cos*rifleMuzzle.forward-sin*rifleMuzzle.side)*distanceToTip
   const reach=Math.hypot(mx,mz)
-  const pre=trace({x,y,z,ux:mx/reach,uz:mz/reach},reach,p,time,players.values(),.54)
+  const target=p.npc==='taxi'?vehicleTarget:undefined
+  const pre=trace({x,y,z,ux:mx/reach,uz:mz/reach},reach,p,time,players.values(),.54,target)
   const shot=(x,z,tx,tz,impact,ty=y)=>shots.push({id:++nextId,by:p.id,x,y,z,tx,ty,tz,impact,until:time+210})
   if(pre.blocked||pre.victim){
    shot(x,z,x+mx*pre.distance/reach,z+mz*pre.distance/reach,true)
@@ -83,7 +85,7 @@ export function createRepulsors(players,doors,onHit){
   const by=p.repulsorPitch&&aim?aim[1]-y:0,flat=aimDistance>.03?Math.hypot(aim[0]-sx,aim[2]-sz):1
   const slope=by/Math.max(.5,flat),norm=Math.hypot(1,slope)
   const ux=bx/len/norm,uz=bz/len/norm,uy=slope/norm
-  const {distance,victim,blocked}=trace({x:sx,y,z:sz,ux,uy,uz},range-reach,p,time,players.values(),.54)
+  const {distance,victim,blocked}=trace({x:sx,y,z:sz,ux,uy,uz},range-reach,p,time,players.values(),.54,target)
   shot(sx,sz,sx+ux*distance,sz+uz*distance,blocked||!!victim,y+uy*distance)
   if(victim)onHit(p,victim,damage[0],time,gun)
  }

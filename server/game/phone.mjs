@@ -99,10 +99,10 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
   carSeats(player,{car,driver,passenger}){
    if(!member(player)||!setCarSeats)return
    const valid=ids=>Array.isArray(ids)&&ids.length<=100&&ids.every(uid=>typeof uid==='string'&&isFriend(player.uid,uid))
-   if(!valid(driver)||passenger!==null&&!valid(passenger))return notify(player,'좌석에 허용할 친구 목록을 다시 선택해 주세요.',false)
+   if(driver!==null&&!valid(driver)||passenger!==null&&!valid(passenger))return notify(player,'좌석에 허용할 친구 목록을 다시 선택해 주세요.',false)
    if(savingSeats.has(player.uid))return notify(player,'좌석 설정을 저장하고 있어요.',false)
    savingSeats.add(player.uid)
-   Promise.resolve().then(()=>setCarSeats(player,car,{driver:[...new Set(driver)],passenger:passenger&&[...new Set(passenger)]}))
+   Promise.resolve().then(()=>setCarSeats(player,car,{driver:driver&&[...new Set(driver)],passenger:passenger&&[...new Set(passenger)]}))
     .then(ok=>notify(player,ok?'탑승 설정을 저장했어요.':'보유한 차만 설정할 수 있어요.',ok),()=>notify(player,'탑승 설정을 저장하지 못했어요.',false))
     .finally(()=>savingSeats.delete(player.uid))
   },

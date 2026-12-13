@@ -36,9 +36,9 @@ const pedalReverseSpeed=scooterSpeed.stopPush/6
 export const vehicles={
  car:{w:1.12,l:1.98,radius:1.1,offsets:[-.88,0,.88],seats:2,mass:3,top:22,reverse:8,accel:17,brake:30,coast:4.5,turn:2.4,
   seatsAt:seatLayout([[.53,-.05],[-.53,-.05]])},
- // 택시: the car's body painted yellow with a roof sign; the driver (a robot) and one passenger.
- taxi:{w:1.12,l:1.98,radius:1.1,offsets:[-.88,0,.88],seats:2,mass:3,top:22,reverse:8,accel:17,brake:30,coast:4.5,turn:2.4,
-  seatsAt:seatLayout([[.53,-.05],[-.53,-.05]])},
+ // 택시: driver and front passenger, then left and right rear passengers.
+ taxi:{w:1.12,l:2.28,radius:1.1,offsets:[-1.15,0,1.15],seats:4,mass:3,top:22,reverse:8,accel:17,brake:30,coast:4.5,turn:2.4,
+  seatsAt:seatLayout([[.5,.25],[-.5,.25]],[[.5,-.85],[-.5,-.85]])},
  bike:{w:.42,l:1.05,radius:.5,offsets:[-.55,.55],seats:1,mass:1,top:27,reverse:5,accel:24,brake:34,coast:5,turn:3.3,
   seatsAt:[[0,-.42]]},
  retona:{w:1.34,l:2.32,radius:1.3,offsets:[-1.05,0,1.05],seats:4,mass:7,top:21,reverse:7,accel:15,brake:27,coast:4,turn:2.1,

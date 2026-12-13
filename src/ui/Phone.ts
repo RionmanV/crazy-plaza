@@ -51,7 +51,7 @@ export class Phone{
  private readonly toast=el('div','phone-toast')
  private readonly badge=el('span','phone-badge')
  private app:AppId|undefined
- private carEdit?:{id:OwnedCarId;driver:Set<string>;passenger:Set<string>;everyone:boolean}
+ private carEdit?:{id:OwnedCarId;driver:Set<string>;passenger:Set<string>;driverEveryone:boolean;passengerEveryone:boolean}
  private seen=''
  private noticeSeq=0
  private photos:Photo[]=[]
@@ -108,7 +108,7 @@ export class Phone{
   if(restoreFocus)this.trigger.focus()
   else if(this.root.contains(document.activeElement)||document.activeElement===this.trigger)(document.activeElement as HTMLElement).blur()
  }
- openApp(app:AppId){if(!this.open)this.show();this.app=app;this.render(true)}
+ openApp(app:AppId){if(!this.open)this.show();if(app!=='cars')this.carEdit=undefined;this.app=app;this.render(true)}
  refresh(){if(this.open&&this.app==='cars')this.render(false)}
  // Every frame: the badge (requests, invitations), notices, and the open app when its data changed.
  update(now:number){
@@ -370,10 +370,11 @@ export class Phone{
    const invite=this.action('파티 초대','phone-btn-soft',()=>this.host.send({do:'invite',id:f.id!}))
    more.append(invite)
   }
+  const remove=this.action('×','phone-btn-icon phone-unfriend',()=>{if(confirm(f.name+' 님을 친구 목록에서 지울까요?'))this.host.send({do:'unfriend',uid:f.uid})})
+  remove.title='친구 끊기';remove.setAttribute('aria-label',f.name+' 님과 친구 끊기');acts.append(remove)
   top.append(this.person(f,f.online?(inParty?'파티 중 · 접속 중':'접속 중'):'오프라인',f.online),acts)
   row.append(top)
-  more.append(this.action('친구 끊기','phone-btn-danger',()=>{if(confirm(f.name+' 님을 친구 목록에서 지울까요?'))this.host.send({do:'unfriend',uid:f.uid})}))
-  row.append(more)
+  if(more.childElementCount>1)row.append(more)
   return row
  }
  private addApp(body:HTMLElement,view:PhoneView|null){
@@ -508,7 +509,8 @@ export class Phone{
    }))
    if(view?.member)acts.append(this.action('탑승 설정','phone-btn-soft',()=>{
     const access=view.carSeats?.[id]
-    this.carEdit={id,driver:new Set(access?.driver),passenger:new Set(access?.passenger??[]),everyone:access?.passenger==null}
+    this.carEdit={id,driver:new Set(access?.driver??[]),passenger:new Set(access?.passenger??[]),
+     driverEveryone:access?.driver===null,passengerEveryone:access?.passenger==null}
     this.render(true)
    }))
    const who=el('div','phone-person');who.append(el('span','phone-face phone-car','🚘'))
@@ -519,10 +521,19 @@ export class Phone{
  private carSeatsApp(body:HTMLElement,view:PhoneView|null,edit:NonNullable<Phone['carEdit']>){
   const friends=view?.friends?.filter(f=>f.state==='friend')??[]
   const hasPassenger=specOf({kind:ownedCars[edit.id]}).seatsAt.length>1
-  const field=(title:string,selected:Set<string>)=>{
+  const field=(title:string,selected:Set<string>,mode:'driverEveryone'|'passengerEveryone')=>{
    const group=el('fieldset','phone-seat-access')
    group.append(el('legend','',title))
+   const modes=el('div','phone-seat-modes')
    const rows=el('div','phone-seat-friends')
+   const choices=[true,false].map(everyone=>this.action(everyone?'아무나':'친구 선택','phone-btn-soft',()=>{
+    edit[mode]=everyone;paintMode()
+   }))
+   const paintMode=()=>{
+    choices.forEach((choice,i)=>choice.setAttribute('aria-pressed',String(edit[mode]===(i===0))))
+    rows.hidden=edit[mode]
+   }
+   modes.append(...choices);paintMode()
    for(const friend of friends){
     const row=el('label','phone-seat-friend'),check=el('input')
     check.type='checkbox';check.checked=selected.has(friend.uid)
@@ -530,21 +541,16 @@ export class Phone{
     row.append(check,el('span','',friend.name));rows.append(row)
    }
    if(!friends.length)rows.append(this.empty('등록된 친구가 없어요.'))
-   group.append(rows)
-   return {group,rows}
+   group.append(modes,rows)
+   return group
   }
-  const driver=field('운전석',edit.driver)
-  const passenger=field('조수석',edit.passenger)
-  const anyone=el('label','phone-seat-friend'),check=el('input')
-  check.type='checkbox';check.checked=edit.everyone
-  check.onchange=()=>{edit.everyone=check.checked;passenger.rows.hidden=edit.everyone}
-  anyone.append(check,el('span','','누구나 탑승'))
-  passenger.group.insertBefore(anyone,passenger.rows);passenger.rows.hidden=edit.everyone
+  const driver=field('운전석',edit.driver,'driverEveryone')
+  const passenger=field('조수석',edit.passenger,'passengerEveryone')
   const save=this.action('저장','phone-btn-main',()=>{
    const allowed=(selected:Set<string>)=>friends.filter(f=>selected.has(f.uid)).map(f=>f.uid)
-   this.host.send({do:'carSeats',car:edit.id,driver:allowed(edit.driver),passenger:hasPassenger&&!edit.everyone?allowed(edit.passenger):null})
+   this.host.send({do:'carSeats',car:edit.id,driver:edit.driverEveryone?null:allowed(edit.driver),passenger:hasPassenger&&!edit.passengerEveryone?allowed(edit.passenger):null})
   })
   body.append(this.section(vehicleName(ownedCars[edit.id]),el('p','phone-lead','주인은 항상 두 좌석을 이용할 수 있어요.'),
-   driver.group,...hasPassenger?[passenger.group]:[],save))
+   driver,...hasPassenger?[passenger]:[],save))
  }
 }

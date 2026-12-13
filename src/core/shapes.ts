@@ -92,19 +92,25 @@ uniform vec3 cutPlayer;
 uniform vec2 cutDir;`)
    .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
  float camSide=dot(vCutWorld.xz-cutPlayer.xz,cutDir);
+ float coverage=16.;
  if(vCut.x>.5){
   if(abs(vCut.x-cutA)<.5){
    if(vCutWorld.y>cutFloorA+3.25)discard;
-   if(vCut.y<.5&&vCutWorld.y>cutFloorA+1.05&&camSide>.35)discard;
+   if(vCut.y<.5&&camSide>.35){
+    if(vCutWorld.y>cutFloorA+1.05)discard;
+    coverage=3.;
+   }
   }else if(abs(vCut.x-cutB)<.5){
    vec2 rel=vCutWorld.xz-cutBArea.xy,inB=vec2(rel.x*cutBRot.x-rel.y*cutBRot.y,rel.x*cutBRot.y+rel.y*cutBRot.x);
    if(cutFade>.4&&abs(inB.x)<cutBArea.z-.6&&abs(inB.y)<cutBArea.w-.6&&vCutWorld.y<cutBTop-.4)discard;
-   // 4x4 ordered dither: at full fade about a fifth of the pixels stay (frosted glass).
-   ivec2 q=ivec2(mod(gl_FragCoord.xy,4.));
-   int k=q.x+q.y*4;
-   float bayer[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-   if(bayer[k]>=16.-cutFade*13.)discard;
+   coverage=16.-cutFade*13.;
   }
+ }
+ if(coverage<16.){
+  ivec2 q=ivec2(mod(gl_FragCoord.xy,4.));
+  int k=q.x+q.y*4;
+  float bayer[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+  if(bayer[k]>=coverage)discard;
  }`)
    // Where a wall is cut, its inside shows: paint the cut faces a dark, even colour.
    .replace('#include <dithering_fragment>',`#include <dithering_fragment>

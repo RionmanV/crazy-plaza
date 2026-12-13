@@ -122,12 +122,12 @@ const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:f
 export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
  |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
- |{do:'carSeats';car:string;driver:string[];passenger:string[]|null}
+ |{do:'carSeats';car:string;driver:string[]|null;passenger:string[]|null}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
 export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null}
 export type PhoneView={notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
- carSeats?:Record<string,{driver:string[];passenger:string[]|null}>;
+ carSeats?:Record<string,{driver:string[]|null;passenger:string[]|null}>;
  party:{leader:string;members:{id:string;name:string;x:number;z:number;hp:number;max:number;duck?:boolean}[]}|null;friends:PhoneFriend[]|null;duck?:PhoneDuck|null
  // 전화: a call ringing (in: to me, out: from me), and the friend whose call was answered (talk).
  call?:{id:number;role:'in'|'out';uid:string;name:string}|null;talk?:{uid:string;name:string;seq:number}|null}
