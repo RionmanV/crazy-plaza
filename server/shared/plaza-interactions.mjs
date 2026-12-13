@@ -190,13 +190,12 @@ export const campfires=[camp,jungleCamp]
 export const nearClerk=(player,clerk)=>Math.abs(player.y??0)<.75&&insideBuilding(center,player.x,player.z)&&
  Math.hypot(clerk.x-player.x,clerk.z-player.z)<clerkReach
 
-// mayDrive(car): false keeps the driver's seat for someone else (내 차: its owner).
-export function chooseVehicle(player,cars,players,open,yaw,mayDrive=()=>true){
+export function chooseVehicle(player,cars,players,open,yaw,mayTakeSeat=()=>true){
  const candidates=[]
  for(const car of cars){
   if(!canReachCar(player,car,open))continue
   const taken=new Set(players.filter(p=>p.hp>0&&p.car===car.id).map(p=>p.seat))
-  if(!mayDrive(car))taken.add(0)
+  for(const seat of [0,1])if(!mayTakeSeat(car,seat))taken.add(seat)
   const seat=freeSeat(player,car,taken)
   if(seat>=0)candidates.push({kind:'car',id:car.id,seat,x:car.x,z:car.z})
  }

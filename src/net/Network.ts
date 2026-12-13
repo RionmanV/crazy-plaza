@@ -20,7 +20,7 @@ import type {RideMotion} from '../../server/shared/cars.mjs'
 import type {ChiefVisit} from '../../server/shared/chief-gift.mjs'
 export type CarSnapshot={id:number;kind?:string;display?:boolean;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;horn?:boolean;highBeam?:boolean;cabinLight?:boolean;crashes?:number;crash?:number;heldBy?:string|null
  // 내 차: the owner's duck id and name (public cars: null). auto: where it drives itself to (자율 주행).
- owner?:string|null;ownerName?:string|null;course?:number;auto?:{goal:[number,number];route:[number,number][];at?:number}|null;taxi?:TaxiView}&RideMotion
+ owner?:string|null;ownerName?:string|null;parkedAt?:unknown;frontSeats?:[boolean,boolean];course?:number;auto?:{goal:[number,number];route:[number,number][];at?:number}|null;taxi?:TaxiView}&RideMotion
 export interface PlayerCommand {
  x:number; z:number; yaw:number; run:boolean; dodge:boolean; attack:boolean; jump:boolean; interact:boolean
  weapon:WeaponName; sequence:number; jumpId?:number; interactId?:number; useYaw?:number; board?:boolean; vehicleSeat?:number; horn?:boolean; hornTap?:boolean; highBeam?:boolean; roast?:boolean; eat?:boolean; cocoa?:boolean; donate?:boolean; boardFlip?:boolean; boardRing?:boolean; boardStart?:boolean; boardAct?:string; dialogNext?:number
@@ -122,10 +122,12 @@ const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:f
 export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
  |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
+ |{do:'carSeats';car:string;driver:string[];passenger:string[]|null}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
 export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null}
 export type PhoneView={notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
+ carSeats?:Record<string,{driver:string[];passenger:string[]|null}>;
  party:{leader:string;members:{id:string;name:string;x:number;z:number;hp:number;max:number;duck?:boolean}[]}|null;friends:PhoneFriend[]|null;duck?:PhoneDuck|null
  // 전화: a call ringing (in: to me, out: from me), and the friend whose call was answered (talk).
  call?:{id:number;role:'in'|'out';uid:string;name:string}|null;talk?:{uid:string;name:string;seq:number}|null}

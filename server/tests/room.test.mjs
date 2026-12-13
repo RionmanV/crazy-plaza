@@ -29,6 +29,39 @@ function scenario(hooks) {
 }
 function player(snapshot,id){return snapshot.players.find(p=>p.id===id)}
 
+test('내 차의 운전석과 조수석은 지정된 친구에게 각각 허용된다',async()=>{
+ const saved=[]
+ const phoneStore={
+  friends:async uid=>uid==='owner'?[{uid:'driver',state:'friend'},{uid:'rider',state:'friend'}]:[],
+  spendGold:async()=> '900',
+  setCarSeats:async(...args)=>saved.push(args),
+ }
+ const {room,advance,connect}=scenario({phoneStore})
+ const owner=connect('차주',{uid:'owner',gold:'1000',gear:['myCar']})
+ const driver=connect('운전 친구',{uid:'driver'}),rider=connect('동승 친구',{uid:'rider'}),stranger=connect('다른 사람',{uid:'stranger'})
+ const settle=()=>new Promise(resolve=>setImmediate(resolve))
+ advance(100);owner.send({phoneOpen:true});await settle()
+ advance(350);owner.send({phone:{do:'carSeats',car:'myCar',driver:['driver'],passenger:['stranger']}});await settle()
+ assert.equal(saved.length,0,'친구가 아닌 계정은 지정할 수 없다')
+ advance(350);owner.send({phone:{do:'carSeats',car:'myCar',driver:['driver'],passenger:['rider']}});await settle()
+ assert.deepEqual(saved,[['owner','myCar',{driver:['driver'],passenger:['rider']}]])
+ advance(350);owner.send({phone:{do:'callCar',car:'myCar'}});await settle()
+ advance(100);const car=owner.send({phoneOpen:true}).cars.find(c=>c.owner===owner.id)
+ assert.ok(car)
+ const send=(who,command={})=>{advance(100);return who.send(command)}
+ const atDoor=(who,side)=>room._place(who.token,car.x+Math.cos(car.yaw)*side*1.7,car.z-Math.sin(car.yaw)*side*1.7,0)
+ atDoor(stranger,-1)
+ let frame=send(stranger,{board:true,interact:true})
+ assert.deepEqual(frame.cars.find(c=>c.id===car.id).frontSeats,[false,false])
+ assert.equal(player(frame,stranger.id).car,-1)
+ atDoor(rider,-1);frame=send(rider,{board:true,interact:true})
+ assert.equal(player(frame,rider.id).seat,1)
+ assert.equal(player(send(rider,{vehicleSeat:0}),rider.id).seat,1)
+ atDoor(driver,1);frame=send(driver,{board:true,interact:true})
+ assert.equal(player(frame,driver.id).seat,0)
+ assert.deepEqual(frame.cars.find(c=>c.id===car.id).frontSeats,[true,false])
+})
+
 test('옷장 앞에서 E로 숨고 다시 E로 같은 층에 나온다',()=>{
  const {room,advance,connect}=scenario(),a=connect('숨는 오리')
  const id=seats.findIndex(s=>s.kind==='wardrobe'&&standFrom(s,[]))

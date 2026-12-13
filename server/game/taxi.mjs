@@ -50,6 +50,20 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   if(t.driver.weapon==='ak47')t.driver.weapon='fist'
   set(t,'return',time)
  }
+ function retaliate(t,attacker,time,collision=false){
+  if(!attacker||attacker.npc||attacker.respawnAt||attacker.car===t.car.id||players.get(attacker.token)!==attacker||t.driver.respawnAt||angry(t))return
+  if(t.passenger){
+   if(collision&&time>=(t.warningAt??0)){t.warningAt=time+4500;talk(t,'조심 좀 해요! 손님이 타고 있잖아요!',attacker)}
+   return
+  }
+  reset(t,time);stopAuto(t.car);t.passenger=attacker.id
+  set(t,'chase',time)
+  talk(t,collision?'내 택시를 왜 들이받아! 거기 안 서?':'잠깐, 거기 서!',attacker)
+ }
+ function ram(car,attacker,time){
+  const taxi=taxis.find(t=>t.car===car)
+  if(taxi)retaliate(taxi,attacker,time,true)
+ }
  // The phone's 택시 call: the nearest taxi that is free.
  function call(player,time){
   if(player.respawnAt||player.car>=0||player.bus>=0)return reply(player,'걸어 다닐 때만 택시를 부를 수 있어요.')
@@ -142,10 +156,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    const attacker=driver.hurtBy
    if(attacker&&!attacker.npc&&!attacker.respawnAt&&(driver.hurtAt??0)>(t.handledHit??-Infinity)){
     t.handledHit=driver.hurtAt
-    if(!angry(t)&&!t.passenger&&attacker.car!==car.id&&players.get(attacker.token)===attacker){
-     reset(t,time);stopAuto(car);t.passenger=attacker.id
-     set(t,'chase',time);talk(t,'잠깐, 거기 서!')
-    }
+    retaliate(t,attacker,time)
    }
    // Back in the driver's seat (after getting out to shoot, or the respawn).
    if(driver.car!==car.id&&t.mode!=='shoot'){
@@ -257,5 +268,5 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   }
  }
  // Leaving the plaza (closing the game) counts as getting away.
- return {tick,call,go,payNow,isTaxi:car=>taxis.some(t=>t.car===car),driverOf:car=>taxis.find(t=>t.car===car)?.driver??null}
+ return {tick,call,go,payNow,ram,isTaxi:car=>taxis.some(t=>t.car===car),driverOf:car=>taxis.find(t=>t.car===car)?.driver??null}
 }

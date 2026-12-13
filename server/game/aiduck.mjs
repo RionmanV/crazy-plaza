@@ -36,8 +36,8 @@ const seatName = seat => seat.kind === 'cafeChair' && cafeTables[seat.table]?.ga
 const emoteNames = Object.fromEntries(emotes.map(e => [e.id, e.name]))
 
 export function createDucks({players, cars, open, addNpc, input, say, reply, findPlayer, store = null, brain = null, clock = Date.now, dailyUsd = 3,
- mayDrive = () => true, seatTaken = () => false, driveTo = null, leaderOf = () => null, boardOf = () => null, rides = () => null}) {
- const follower = createFollower({players, cars, open, mayDrive, seatTaken, driveTo, reach: aiDuck.follow, catchUp: aiDuck.catchUp})
+ mayDrive = () => true, mayTakeSeat = (duck,car,seat)=>seat!==0||mayDrive(duck,car), seatTaken = () => false, driveTo = null, leaderOf = () => null, boardOf = () => null, rides = () => null}) {
+ const follower = createFollower({players, cars, open, mayDrive, mayTakeSeat, seatTaken, driveTo, reach: aiDuck.follow, catchUp: aiDuck.catchUp})
  const spends = new Map()  // owner uid -> [{at, usd}] (the hour's answers, whichever duck)
  let day = '', spentToday = 0
  const spendOf = uid => {if (!spends.has(uid)) spends.set(uid, []); return spends.get(uid)}
@@ -88,10 +88,10 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
  const isOwnerWord = (t, owner) => ['주인', '주인님', '나', '저', 'me', owner.name].includes(t.trim())
  // A car to get into: by name, else the owner's, else the nearest one (not the bus: that one is
  // by its door) within 30 m that has the seat it wants free.
- const seatsFree = car => {const taken = new Set([...players.values()].filter(p => p.car === car.id && !p.respawnAt).map(p => p.seat)); return specOf(car).seatsAt.map((_, i) => i).filter(i => !taken.has(i) && !camperBedSeat(car, i))}
+ const seatsFree = (car,duck=null) => {const taken = new Set([...players.values()].filter(p => p.car === car.id && !p.respawnAt).map(p => p.seat)); return specOf(car).seatsAt.map((_, i) => i).filter(i => !taken.has(i) && !camperBedSeat(car, i) && (!duck||mayTakeSeat(duck,car,i)))}
  function carFor(duck, owner, name, wheel) {
   const mine = c => [duck.car, duck.bus, owner.car, owner.bus].includes(c.id)
-  const ok = c => !c.gone && (!isBus(c) || mine(c)) && !c.heldBy && (!wheel ? seatsFree(c).length : wheelFor(duck, c) && mayDrive(duck, c))
+  const ok = c => !c.gone && (!isBus(c) || mine(c)) && !c.heldBy && (!wheel ? seatsFree(c,duck).length : wheelFor(duck, c) && mayDrive(duck, c))
   // The vehicle it is in (or the owner is in) first.
   for (const id of [duck.car, duck.bus, owner.car, owner.bus]) if (id >= 0 && cars[id] && ok(cars[id]) && !name) return cars[id]
   const near = cars.filter(c => ok(c) && dist(c, duck) < 30).sort((a, b) => dist(a, duck) - dist(b, duck))
@@ -103,7 +103,7 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
  function takeWheel(duck, car) {
   const bot = helperAt(duck, car)
   if (bot) {
-   const free = seatsFree(car).filter(i => i !== 0)
+   const free = seatsFree(car,bot).filter(i => i !== 0)
    if (duck.car === car.id && duck.seat > 0) bot.seat = duck.seat
    else if (free.length) bot.seat = free[0]
    else if (hasCabin(car)) follower.standIn(bot, car)
@@ -380,13 +380,17 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
    if (inside && plan.wheel && !(duck.car === car.id && duck.seat === 0) && wheelFor(duck, car) && mayDrive(duck, car)) {if (Math.abs(car.speed ?? 0) > .6) return; takeWheel(duck, car)}
    if (duck.car === car.id) {duck.plan = {kind: 'ride', drive: plan.drive, cruise: plan.cruise, label: plan.label}; return}
    if (car.gone || time > plan.until) {duck.plan = {kind: 'stay'}; return}
-   if (inside) {follower.board(duck, car, seatsFree(car).find(i => i !== 0) ?? 0); duck.plan = {kind: 'ride', drive: plan.drive}; return}
+   if (inside) {
+    const free=seatsFree(car,duck),seat=free.find(i=>i!==0)??free[0]
+    if(seat!==undefined){follower.board(duck,car,seat);duck.plan={kind:'ride',drive:plan.drive}}
+    return
+   }
    if (duck.car >= 0 || duck.bus >= 0) {follower.leaveCar(duck); return}
    if (Math.abs(car.speed ?? 0) > 3) {walkTo(duck, car.x, car.z, 2, time, dt); return}
    // Walks up to it and gets in (the wheel when it wants to drive and may), as the 비서봇 does.
    if (!walkTo(duck, car.x, car.z, specOf(car).w + 1.8, time, dt)) return
    if (plan.wheel && wheelFor(duck, car) && mayDrive(duck, car)) {takeWheel(duck, car); duck.plan = {kind: 'ride', drive: plan.drive, cruise: plan.cruise, label: plan.label}; return}
-   const free = seatsFree(car), seat = free.find(i => i !== 0) ?? (free.includes(0) && mayDrive(duck, car) ? 0 : undefined)
+   const free = seatsFree(car,duck), seat = free.find(i => i !== 0) ?? free[0]
    if (seat === undefined) {duck.plan = {kind: 'stay'}; return}
    follower.board(duck, car, seat); duck.plan = {kind: 'ride', drive: plan.drive}; return
   }

@@ -319,6 +319,7 @@ network.onJoin=(next,_,name)=>{equip(next);if(name)document.querySelector('#hud-
 let interaction:'use'|'board'|undefined,castSlot=-1,vehicleSeat:number|undefined,hornUntil=0,highBeam=false,beamTap=false,beamCar=-1
  const seatPanel=document.querySelector<HTMLElement>('#vehicle-seats')!
  let seatPanelKey=''
+ const canTakeSeat=(car:PlazaNetwork['cars'][number],seat:number)=>car.frontSeats?.[seat]??true
  function requestSeat(index:number){
   const rider=network.players.find(p=>p.id===network.id)
   if((rider?.car??-1)<0)return false
@@ -328,7 +329,7 @@ let interaction:'use'|'board'|undefined,castSlot=-1,vehicleSeat:number|undefined
  function showSeats(car:PlazaNetwork['cars'][number]|undefined,self:PlayerSnapshot|undefined){
   seatPanel.hidden=!car||!self||specOf(car).seatsAt.length<=1
   const occupied=car?network.players.filter(p=>p.car===car.id&&p.hp>0).map(p=>p.seat):[]
-  const key=car?JSON.stringify([car.id,self?.seat,occupied]):''
+  const key=car?JSON.stringify([car.id,self?.seat,occupied,car.frontSeats]):''
   if(key===seatPanelKey)return
   seatPanelKey=key;seatPanel.replaceChildren()
   if(seatPanel.hidden||!car)return
@@ -336,7 +337,7 @@ let interaction:'use'|'board'|undefined,castSlot=-1,vehicleSeat:number|undefined
    const b=document.createElement('button');b.type='button';b.textContent=String(index+1)
    b.title=seatLabel(index,car)+(index<9?' · Ctrl+'+(index+1)+' 또는 Alt+'+(index+1):'')
    b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(index===self?.seat))
-   b.disabled=occupied.includes(index)&&index!==self?.seat
+   b.disabled=index!==self?.seat&&(occupied.includes(index)||!canTakeSeat(car,index))
    b.onclick=()=>requestSeat(index);seatPanel.append(b)
   }
  }
@@ -1786,12 +1787,13 @@ renderer.setAnimationLoop((now:number)=>{
   const busExit=onFoot&&!!cabin&&hasCabin(cabin)&&atBusDoorInside(busSpot,cabin)
   const camperEnter=onFoot&&!inBus&&network.cars.some(c=>c.kind==='camper'&&canEnterCamper(pos,c))
   const occupied=new Set(network.players.filter(p=>p.hp>0&&p.car===busId).map(p=>p.seat??0))
+  if(cabin)for(const index of [0,1])if(!canTakeSeat(cabin,index))occupied.add(index)
   // Buses and campers: F at the door gets in and out, E sits down inside and gets up again.
   const camperUse=onFoot&&cabin?.kind==='camper'?camperTarget(cabin,busSpot,occupied,useYaw,'use'):undefined
   const camperRest=!!riding&&hasCabin(riding)
   const busSeat=onFoot&&inBus&&isBus(cabin)?busSeatNear(busSpot,occupied,cabin,useYaw):-1
   const target=onFoot&&!inBus?chooseInteraction({id:network.id,x:pos.x,y:pos.y,z:pos.z},network.players,network.doors,useYaw,network.cars):undefined
-  const vehicle=onFoot&&!inBus&&!busEnter&&!camperEnter?chooseVehicle(pos,network.cars,network.players,network.doors,useYaw,car=>!(car as {owner?:string|null}).owner||(car as {owner?:string|null}).owner===network.id):undefined
+  const vehicle=onFoot&&!inBus&&!busEnter&&!camperEnter?chooseVehicle(pos,network.cars,network.players,network.doors,useYaw,canTakeSeat):undefined
   const dropping=onFoot&&snackHeld&&!keepsHeld(target?.kind)
  // E: seats, things to use, bus doors. F: boarding, getting off any vehicle, a bus seat from the aisle.
  const action=!!(scope||seat||target||dropping||camperUse||busSeat>=0||camperRest||nearLiftPanel&&!mansionControls.panelOpen)

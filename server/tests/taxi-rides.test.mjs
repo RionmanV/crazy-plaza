@@ -7,6 +7,24 @@ test('택시 기본 20G에 30m마다 1G가 붙는다',()=>{
  assert.deepEqual([0,29.9,30,60].map(taxiFare),[20,20,21,22])
 })
 
+test('차로 빈 택시를 들이받으면 기사가 화를 내고 요금 없이 들이받은 운전자를 쫓는다',()=>{
+ let now=1000,sequence=0
+ const room=createPlaza(()=>now,{taxis:true})
+ const player=room.join('운전자',null)
+ const send=()=>room.input(player.token,{x:0,z:0,yaw:0,weapon:'fist',sequence:sequence++})
+ const frame=send(),taxi=frame.cars.find(car=>car.kind==='taxi')
+ const ram=frame.cars.find(car=>car.kind==='car'&&!car.display)
+ const {x,z,yaw}=taxi
+ Object.assign(ram,{x:x-Math.sin(yaw)*3.95,z:z-Math.cos(yaw)*3.95,yaw,speed:15,vx:0,vz:0})
+ Object.assign(room._find(player.id),{car:ram.id,seat:0})
+ for(let i=0;i<5;i++){now+=50;room.tick()}
+ const result=send(),view=result.cars.find(car=>car.id===taxi.id).taxi
+ assert.equal(view.mode,'chase')
+ assert.equal(view.passenger,player.id)
+ assert.equal(view.fare,0)
+ assert.ok(result.chat.some(line=>line.npc&&line.text.includes('들이받아')&&!line.bubbleOnly))
+})
+
 test('택시 동승자가 요금을 내면 한 번만 차감되고 하차 대기 시간이 지나면 모두 내린다',async()=>{
  let now=1000
  const charges=[]

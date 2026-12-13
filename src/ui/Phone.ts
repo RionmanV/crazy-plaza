@@ -1,4 +1,4 @@
-import {ownedCars,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
+import {ownedCars,specOf,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
 import {taxiRules} from '../../server/shared/taxi.mjs'
 import type {PhoneAction,PhoneView,PhoneFriend,DuckOrder,HomeView} from '../net/Network'
 import {listPhotos,deletePhoto,downloadPhoto,type Photo} from './PhotoAlbum'
@@ -51,6 +51,7 @@ export class Phone{
  private readonly toast=el('div','phone-toast')
  private readonly badge=el('span','phone-badge')
  private app:AppId|undefined
+ private carEdit?:{id:OwnedCarId;driver:Set<string>;passenger:Set<string>;everyone:boolean}
  private seen=''
  private noticeSeq=0
  private photos:Photo[]=[]
@@ -75,7 +76,7 @@ export class Phone{
   const back=this.button('뒤로 가기','phone-back','‹')
   const home=this.button('홈','phone-home','')
   const close=this.button('휴대폰 닫기','phone-close','×')
-  back.onclick=()=>{if(this.viewing){this.viewing=null;this.render(false)}else if(this.app)this.home();else this.close()}
+  back.onclick=()=>{if(this.carEdit){this.carEdit=undefined;this.render(true)}else if(this.viewing){this.viewing=null;this.render(false)}else if(this.app)this.home();else this.close()}
   home.onclick=()=>this.home();close.onclick=()=>this.close()
   bar.append(back,home,close)
   this.toast.setAttribute('role','status')
@@ -102,7 +103,7 @@ export class Phone{
  }
  close(restoreFocus=true){
   if(!this.open)return
-  this.root.hidden=true;this.trigger.setAttribute('aria-expanded','false');this.viewing=null
+  this.root.hidden=true;this.trigger.setAttribute('aria-expanded','false');this.viewing=null;this.carEdit=undefined
   this.freeUrls()
   if(restoreFocus)this.trigger.focus()
   else if(this.root.contains(document.activeElement)||document.activeElement===this.trigger)(document.activeElement as HTMLElement).blur()
@@ -166,7 +167,7 @@ export class Phone{
  }
  private home(){
   const was=this.app
-  this.app=undefined;this.viewing=null;this.render(!was)
+  this.app=undefined;this.viewing=null;this.carEdit=undefined;this.render(!was)
   if(was)this.screen.querySelector<HTMLButtonElement>(`[data-launch=${was}]`)?.focus()
  }
  private button(label:string,className:string,text=''){
@@ -206,7 +207,7 @@ export class Phone{
   else if(app.id==='party')this.partyApp(body,view)
   else if(app.id==='duck')this.duckApp(body,view)
   else if(app.id==='home')this.homeApp(body,view)
-  else this.carsApp(body)
+  else this.carsApp(body,view)
   if(app){
    const head=el('header','phone-app-head');head.append(this.icon(app),title)
    this.screen.replaceChildren(head,body)
@@ -490,7 +491,8 @@ export class Phone{
   body.append(this.section('집 팔기',el('p','phone-lead',`팔면 ${refund}를 돌려받아요 (산 값의 80%). 2주 넘게 접속하지 않으면 자동으로 팔려요.`),
    this.action(`${refund} 받고 팔기`,'phone-btn-danger',()=>{if(confirm(mine.label+'을(를) 팔까요? 되돌릴 수 없어요.')){this.host.sellHome();this.say('집을 파는 중이에요…',true)}})))
  }
- private carsApp(body:HTMLElement){
+ private carsApp(body:HTMLElement,view:PhoneView|null){
+  if(this.carEdit){this.carSeatsApp(body,view,this.carEdit);return}
   const owned=this.host.owned(),gold=this.host.gold()
   const ticket=el('div','phone-ticket')
   ticket.append(el('strong','','차량 호출 서비스'),el('span','',`한 번에 ${won(carPrice)} · 내 골드 ${gold===null?'-':won(gold)}`))
@@ -502,9 +504,45 @@ export class Phone{
     if(gold!==null&&Number(gold)<carPrice){this.say(`차를 부르려면 ${won(carPrice)}가 필요해요.`,false);return}
     this.host.send({do:'callCar',car:id});this.close(false)
    }))
+   if(view?.member)acts.append(this.action('탑승 설정','phone-btn-soft',()=>{
+    const access=view.carSeats?.[id]
+    this.carEdit={id,driver:new Set(access?.driver),passenger:new Set(access?.passenger??[]),everyone:access?.passenger==null}
+    this.render(true)
+   }))
    const who=el('div','phone-person');who.append(el('span','phone-face phone-car','🚘'))
    const text=el('div','phone-who');text.append(el('strong','',vehicleName(ownedCars[id])),el('small','','내 옆으로 불러와요'));who.append(text)
    row.append(who,acts);return row
   })))
+ }
+ private carSeatsApp(body:HTMLElement,view:PhoneView|null,edit:NonNullable<Phone['carEdit']>){
+  const friends=view?.friends?.filter(f=>f.state==='friend')??[]
+  const hasPassenger=specOf({kind:ownedCars[edit.id]}).seatsAt.length>1
+  const field=(title:string,selected:Set<string>)=>{
+   const group=el('fieldset','phone-seat-access')
+   group.append(el('legend','',title))
+   const rows=el('div','phone-seat-friends')
+   for(const friend of friends){
+    const row=el('label','phone-seat-friend'),check=el('input')
+    check.type='checkbox';check.checked=selected.has(friend.uid)
+    check.onchange=()=>{if(check.checked)selected.add(friend.uid);else selected.delete(friend.uid)}
+    row.append(check,el('span','',friend.name));rows.append(row)
+   }
+   if(!friends.length)rows.append(this.empty('등록된 친구가 없어요.'))
+   group.append(rows)
+   return {group,rows}
+  }
+  const driver=field('운전석',edit.driver)
+  const passenger=field('조수석',edit.passenger)
+  const anyone=el('label','phone-seat-friend'),check=el('input')
+  check.type='checkbox';check.checked=edit.everyone
+  check.onchange=()=>{edit.everyone=check.checked;passenger.rows.hidden=edit.everyone}
+  anyone.append(check,el('span','','누구나 탑승'))
+  passenger.group.insertBefore(anyone,passenger.rows);passenger.rows.hidden=edit.everyone
+  const save=this.action('저장','phone-btn-main',()=>{
+   const allowed=(selected:Set<string>)=>friends.filter(f=>selected.has(f.uid)).map(f=>f.uid)
+   this.host.send({do:'carSeats',car:edit.id,driver:allowed(edit.driver),passenger:hasPassenger&&!edit.everyone?allowed(edit.passenger):null})
+  })
+  body.append(this.section(vehicleName(ownedCars[edit.id]),el('p','phone-lead','주인은 항상 두 좌석을 이용할 수 있어요.'),
+   driver.group,...hasPassenger?[passenger.group]:[],save))
  }
 }

@@ -20,7 +20,7 @@ import {createFollower} from './follow.mjs'
 
 const batonEvery=1000
 export const assistantMind=()=>({chase:null,beaten:null,beatenAt:0,swingAt:0,swingReady:0,path:[],navX:Infinity,navZ:Infinity,replanAt:0})
-export function createAssistants({players,cars,open,addNpc,alive,speak,reply,setGold,hire,fire,ownedCar,carOut,driveTo,seatTaken,mayDrive=()=>true,clock=Date.now}){
+export function createAssistants({players,cars,open,addNpc,alive,speak,reply,setGold,hire,fire,ownedCar,carOut,driveTo,seatTaken,mayDrive=()=>true,mayTakeSeat,clock=Date.now}){
  let price=assistant.price
  const bots=assistant.desks.map(([x,z],desk)=>{
   const bot=addNpc('assistant',assistant.name,x,z,assistant.deskYaw)
@@ -34,7 +34,7 @@ export function createAssistants({players,cars,open,addNpc,alive,speak,reply,set
  }
  const botOf=player=>player.uid?bots.find(b=>b.ownerUid===player.uid)??null:null
  // Riding along and walking behind the owner: the same rules as the AI 오리 (follow.mjs).
- const {follow,leaveCar,board,hopTo}=createFollower({players,cars,open,mayDrive,seatTaken,driveTo,reach:assistant.reach,catchUp:assistant.catchUp})
+ const {follow,leaveCar,board,hopTo}=createFollower({players,cars,open,mayDrive,mayTakeSeat,seatTaken,driveTo,reach:assistant.reach,catchUp:assistant.catchUp})
  const release=bot=>{leaveCar(bot);Object.assign(bot,{ownerUid:null,hiredUntil:0,order:'follow',guard:false,wheel:true,fetching:null});bot.mind.chase=null;bot.mind.swingAt=0}
  function fight(bot,t,time,dt){
   const m=bot.mind,dx=t.x-bot.x,dz=t.z-bot.z,d=Math.hypot(dx,dz)

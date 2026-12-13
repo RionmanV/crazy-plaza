@@ -3,6 +3,27 @@ import assert from 'node:assert/strict'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 import {createPostgresStore} from '../db/postgres.mjs'
 
+test('PostgreSQL: 차량별 앞좌석 설정이 집 저장과 재접속 뒤에도 유지된다',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href)
+ const subject='seats-'+randomUUID(),hash=randomBytes(32).toString('hex')
+ try{
+  await store.createSession(hash,{sub:subject,email:subject+'@example.test',name:'좌석 테스트'})
+  const {id}=await store.session(hash)
+  const sedan={driver:[randomUUID()],passenger:[]},retona={driver:[],passenger:[randomUUID()]}
+  await Promise.all([store.setCarSeats(id,'myCar',sedan),store.setCarSeats(id,'myRetona',retona)])
+  await store.setPlaces(id,{last:{x:10,z:20}})
+  const {places}=await store.session(hash)
+  assert.deepEqual(places.seatAccess,{myCar:sedan,myRetona:retona})
+  assert.deepEqual(places.last,{x:10,z:20})
+ }finally{
+  await store.revoke(hash)
+  await store.close()
+ }
+})
+
 test('PostgreSQL: nickname friend requests, duplicate requests, acceptance and guests',
  {skip:!process.env.TEST_DATABASE_URL},async()=>{
  const url=new URL(process.env.TEST_DATABASE_URL)

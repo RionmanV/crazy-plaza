@@ -129,7 +129,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  let helpers=null,ducks=null,taxis=null
  const spending=new Set()
  // 휴대폰 (phone.mjs): friends and gold through phoneStore (DB 043), parties, the paid car call.
- const phone=createPhone({players,reply,setGold,spending,store:phoneStore,now:()=>now(),duckOf:uid=>ducks?.duckOf(uid)??null,callCar:(p,car)=>{
+ const phone=createPhone({players,reply,setGold,spending,store:phoneStore,now:()=>now(),duckOf:uid=>ducks?.duckOf(uid)??null,
+  carSeats:p=>places.get(p.uid)?.seatAccess??{},setCarSeats,callCar:(p,car)=>{
   const called=ownedCar(p,car,false);if(called)reply(p,'내 '+vehicleName(ownedCars[car])+'를 불렀어요.');return called
  }})
  let gacha=publicMachines(emptyGacha())
@@ -333,7 +334,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   setApparel(player,clothing)
   // Quests from the admin-made NPCs this account has taken (false) or finished (true).
   player.quests=new Map(Object.entries(account?.quests??{}).map(([id,done])=>[Number(id),done===true]))
-  if(player.uid&&account?.places&&typeof account.places==='object'&&!places.has(player.uid))places.set(player.uid,{bed:account.places.bed??null,camper:account.places.camper??null,last:account.places.last??null})
+  if(player.uid&&account?.places&&typeof account.places==='object'&&!places.has(player.uid))places.set(player.uid,{
+   bed:account.places.bed??null,camper:account.places.camper??null,last:account.places.last??null,seatAccess:account.places.seatAccess??{}
+  })
   restoreCamper(player)
   placeDuck(player)
   if(!backWhereLeft(player))wakeAtBed(player)
@@ -763,7 +766,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   player.horn=command.horn===true
   if(player.car>=0&&!player.respawnAt){
    const car=cars[player.car],seat=command.vehicleSeat
-   if(Number.isInteger(seat)&&seat>=0&&seat<specOf(car).seatsAt.length&&seat!==player.seat&&(seat!==0||mayDrive(player,car))&&
+   if(Number.isInteger(seat)&&seat>=0&&seat<specOf(car).seatsAt.length&&seat!==player.seat&&mayTakeSeat(player,car,seat)&&
     ![...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt))player.seat=seat
    if(player.seat===0&&hasHorn(car)&&command.hornTap===true)player.hornUntil=time+120
    if(player.seat!==0)player.hornUntil=0
@@ -923,7 +926,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    quests.push({id:-1,title:job.title,goal:back?`${keeper.name}에게 돌아가 E`:`${name} ${h.kills}/${job.count}마리 잡기 (${dungeon.name})`,giver:keeper.name,reward:job.reward,done:false,repeat:true,
     x:Math.round(back?keeper.x:dungeon.x),z:Math.round(back?keeper.z:dungeon.z)})
   }
-  return {playerCount,estate,quests,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},nap:napView(player),home:homeView(player),trade:player.trade,charity:player.charity??null,phone:phone.view(player),board:boardView(player),dialog:player.dialog?{name:player.dialog.npc.name,me:player.dialog.lines[player.dialog.index].me,text:player.dialog.lines[player.dialog.index].text,index:player.dialog.index,count:player.dialog.lines.length}:null,repulsors:rays.snapshot(time),gold:player.gold,coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),toys:toys.snapshot(time,player),arrows:arrows.snapshot(time),bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),cars:activeCars(),doors:open,fires:[...fires],props:propSnapshot(knocked,time),chat:news,players:occupants.map(p=>({
+  return {playerCount,estate,quests,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},nap:napView(player),home:homeView(player),trade:player.trade,charity:player.charity??null,phone:phone.view(player),board:boardView(player),dialog:player.dialog?{name:player.dialog.npc.name,me:player.dialog.lines[player.dialog.index].me,text:player.dialog.lines[player.dialog.index].text,index:player.dialog.index,count:player.dialog.lines.length}:null,repulsors:rays.snapshot(time),gold:player.gold,coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),toys:toys.snapshot(time,player),arrows:arrows.snapshot(time),bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),cars:activeCars().map(car=>carView(car,player)),doors:open,fires:[...fires],props:propSnapshot(knocked,time),chat:news,players:occupants.map(p=>({
    ...(seats[p.sitting]?.kind==='spinner'&&!p.respawnAt?{ridePush:time-p.seen<300?Math.sign(p.steer??0):0}:{}),
    swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,seatWarp:p.seatWarp!==undefined&&p.seatWarp===p.warped,
@@ -1192,13 +1195,28 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // carOwners: car id -> owner key (account uid, or the guest's duck id). The car itself only
  // carries the owner's duck id and name (what screens may see).
  const carOwners=new Map(),ownerKey=p=>p.uid??'guest:'+p.id
- const mayDrive=(player,car)=>{
+ async function setCarSeats(player,item,access){
+  if(typeof item!=='string'||!Object.hasOwn(ownedCars,item)||!player.gear.has(item))return false
+  if(typeof phoneStore?.setCarSeats==='function')await phoneStore.setCarSeats(player.uid,item,access)
+  const place=placeOf(player.uid)
+  place.seatAccess??={}
+  place.seatAccess[item]=access
+  return true
+ }
+ const mayDrive=(player,car)=>mayTakeSeat(player,car,0)
+ function mayTakeSeat(player,car,seat){
   // A taxi's wheel is its driver's.
-  if(taxis?.isTaxi(car))return player.npc==='taxi'
+  if(taxis?.isTaxi(car))return seat!==0||player.npc==='taxi'
   const key=carOwners.get(car.id)
-  if(key===undefined)return true
-  if(player.npc==='assistant'||player.npc==='aiduck')return !!player.ownerUid&&key===player.ownerUid
-  return key===ownerKey(player)
+  if(key===undefined||seat>1||key===ownerKey(player))return true
+  if((player.npc==='assistant'||player.npc==='aiduck')&&key===player.ownerUid)return true
+  const access=places.get(key)?.seatAccess?.[car.item]
+  const allowed=seat===0?access?.driver??[]:access?.passenger
+  return allowed==null||!player.npc&&!!player.uid&&allowed.includes(player.uid)&&phone.isFriend(key,player.uid)
+ }
+ function carView(car,player){
+  if(!car.owner&&!car.taxi)return car
+  return {...car,frontSeats:[mayTakeSeat(player,car,0),mayTakeSeat(player,car,1)]}
  }
  function placeCar(kind,x,z,yaw){
   const fresh={kind,x,z,yaw,speed:0,vx:0,vz:0,spin:0,cycle:0,pedaling:false,standing:false,pushCoast:false,backPushing:false,reverseCycle:0,summoned:0,auto:null,owner:null,ownerName:null,item:null,parkedAt:null}
@@ -1745,8 +1763,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(seat.kind==='spinner'?spinnerLaunch(playground,seat,roundabout):swingLaunch(playground,seat.ride,swingFrame.rope))})
   player.jumps++;player.swingJump=++player.warped
  }
- function cabinSeatsTaken(car){
-  return new Set([...players.values()].filter(p=>p.hp>0&&p.car===car.id).map(p=>p.seat))
+ function cabinSeatsTaken(car,player){
+  const taken=new Set([...players.values()].filter(p=>p.hp>0&&p.car===car.id).map(p=>p.seat))
+  for(const seat of [0,1])if(!mayTakeSeat(player,car,seat))taken.add(seat)
+  return taken
  }
  function takeCabinSeat(player,car,seat,time){
   Object.assign(player,{car:car.id,seat,bus:-1,x:car.x,z:car.z,horn:false,hornUntil:0,interactReady:time+450})
@@ -1774,13 +1794,13 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const spot={side:player.busSide,along:player.busAlong}
    if(board){if(atBusDoorInside(spot,car))leaveCabin(player,car);return}
    if(car.kind==='camper'){
-    const target=camperTarget(car,spot,cabinSeatsTaken(car),aim,'use')
-    if(target?.kind==='seat'&&(target.seat?true:mayDrive(player,car)))takeCabinSeat(player,car,target.seat,time)
+    const target=camperTarget(car,spot,cabinSeatsTaken(car,player),aim,'use')
+    if(target?.kind==='seat')takeCabinSeat(player,car,target.seat,time)
     else if(target?.kind==='light')car.cabinLight=!(car.cabinLight??true)
     return
    }
-   const seat=busSeatNear(spot,cabinSeatsTaken(car),car,aim)
-   if(seat>=0&&(!seat?mayDrive(player,car):true))takeCabinSeat(player,car,seat,time)
+   const seat=busSeatNear(spot,cabinSeatsTaken(car,player),car,aim)
+   if(seat>=0)takeCabinSeat(player,car,seat,time)
    return
   }
   if(board&&player.car<0){
@@ -1788,7 +1808,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const cabin=player.flying?null:activeCars().find(c=>c.kind==='camper'?canEnterCamper(player,c):isBus(c)&&atBusDoorOutside(player,c)&&Math.abs(c.speed||0)<4)
    if(cabin&&cabin.parkedAt&&carOwners.get(cabin.id)!==ownerKey(player)){player.interactReady=time+700;return reply(player,'주차된 차는 주인만 탈 수 있어요.')}
    if(cabin){enterCabin(player,cabin,time);return}
-   const target=chooseVehicle(player,activeCars(),[...players.values()],open,aim,car=>mayDrive(player,car))
+   const target=chooseVehicle(player,activeCars(),[...players.values()],open,aim,(car,seat)=>mayTakeSeat(player,car,seat))
    if(!target)return
    const car=cars[target.id]
    if(car.parkedAt&&carOwners.get(car.id)!==ownerKey(player)){player.interactReady=time+700;return reply(player,'주차된 차는 주인만 탈 수 있어요.')}
@@ -1981,7 +2001,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
   // Vehicles that run into each other crash: shoved apart by mass, skidding and spinning.
   const moving=activeCars().filter(car=>!isAquatic(car)&&!car.display)
-  for(const [i,j,power] of bumpVehicles(moving,open)){crashed(moving[i],power);crashed(moving[j],power)}
+  for(const [i,j,power,towardB,towardA] of bumpVehicles(moving,open)){
+   const a=moving[i],b=moving[j]
+   crashed(a,power);crashed(b,power)
+   if(towardB>=4&&towardB>=towardA)taxis?.ram(b,driverOf(a),time)
+   if(towardA>=4&&towardA>=towardB)taxis?.ram(a,driverOf(b),time)
+  }
   const minHitSpeed=6,fullDamageSpeed=21
   for(const car of moving){
    // A vehicle rolling at speed runs players over; slower it just nudges them aside.
@@ -2327,7 +2352,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   speak:(bot,to,text)=>say(text,{from:bot.name,by:bot.id,to:to.id,bubble:true}),
   hire:(uid,desk,price)=>onHire?onHire(uid,desk):{gold:null,price},
   fire:uid=>onFire?.(uid),
-  ownedCar,driveTo,clock,mayDrive,
+  ownedCar,driveTo,clock,mayDrive,mayTakeSeat,
   carOut,
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt)}):null
  // 택시: three on the 광장 순환도로 (shared/taxi.mjs, game/taxi.mjs).
@@ -2343,7 +2368,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    Promise.resolve(phoneStore.spendGold(player.uid,have)).then(gold=>{if(gold==null)return done(0);setGold(player.uid,gold);done(have)}).catch(()=>done(0))
   }})
  // AI 오리: robot ducks by the 비서봇 desks; E takes one along (admins only for now). Played through input() like a player.
- if(aiDucks)ducks=createDucks({players,cars,open,addNpc,input,say,reply,findPlayer,store:duckStore,brain:duckBrain,clock,dailyUsd:duckDailyUsd,mayDrive,driveTo,boardOf:boardView,rides:()=>playground,
+ if(aiDucks)ducks=createDucks({players,cars,open,addNpc,input,say,reply,findPlayer,store:duckStore,brain:duckBrain,clock,dailyUsd:duckDailyUsd,mayDrive,mayTakeSeat,driveTo,boardOf:boardView,rides:()=>playground,
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   // Following behind the owner's 비서봇 when it walks with them (a line, not a heap).
   leaderOf:owner=>{const bot=helpers?.botOf(owner);return bot&&bot.order==='follow'&&!bot.fetching&&!bot.mind.chase?bot:null}})

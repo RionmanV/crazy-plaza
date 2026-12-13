@@ -9,8 +9,10 @@ export const callRing=20000
 
 // duckOf: the AI 오리 a player has taken along (aiduck.mjs), or null. It can be put in its owner's
 // party (no invitation to answer) and leaves it with them.
-export function createPhone({players,reply,setGold,spending,store,callCar,duckOf=()=>null,now=()=>Date.now()}){
+export function createPhone({players,reply,setGold,spending,store,callCar,carSeats,setCarSeats,duckOf=()=>null,now=()=>Date.now()}){
  const friendLists=new Map(),loading=new Set()
+ const isFriend=(owner,uid)=>!!friendLists.get(owner)?.some(f=>f.uid===uid&&f.state==='friend')
+ const savingSeats=new Set()
  const parties=new Map(),invites=new Map()
  let partySerial=0
  const byId=id=>{for(const p of players.values())if(p.id===id&&!p.npc)return p;return null}
@@ -93,6 +95,16 @@ export function createPhone({players,reply,setGold,spending,store,callCar,duckOf
   unfriend(player,{uid}){
    if(!member(player)||typeof uid!=='string')return
    Promise.resolve().then(()=>store.removeFriend(player.uid,uid)).then(()=>{notify(player,'친구 목록에서 지웠어요.');load(player.uid);load(uid)},()=>notify(player,'처리하지 못했어요.',false))
+  },
+  carSeats(player,{car,driver,passenger}){
+   if(!member(player)||!setCarSeats)return
+   const valid=ids=>Array.isArray(ids)&&ids.length<=30&&ids.every(uid=>typeof uid==='string'&&isFriend(player.uid,uid))
+   if(!valid(driver)||passenger!==null&&!valid(passenger))return notify(player,'좌석에 허용할 친구 목록을 다시 선택해 주세요.',false)
+   if(savingSeats.has(player.uid))return notify(player,'좌석 설정을 저장하고 있어요.',false)
+   savingSeats.add(player.uid)
+   Promise.resolve().then(()=>setCarSeats(player,car,{driver:[...new Set(driver)],passenger:passenger&&[...new Set(passenger)]}))
+    .then(ok=>notify(player,ok?'탑승 설정을 저장했어요.':'보유한 차만 설정할 수 있어요.',ok),()=>notify(player,'탑승 설정을 저장하지 못했어요.',false))
+    .finally(()=>savingSeats.delete(player.uid))
   },
   // 전화: ring an online friend (their screen shows the call and plays a ringtone).
   call(player,{uid}){
@@ -215,6 +227,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,duckOf
     invites:(invites.get(player.id)??[]).filter(i=>parties.has(i.party)),
     party:party?{leader:party.leader,members:[...party.members].map(id=>memberById(id,party)).filter(Boolean).map(p=>({id:p.id,name:p.name,x:Math.round(p.x),z:Math.round(p.z),hp:p.hp,max:p.maxHp,...(p.npc?{duck:true}:{})}))}:null,
     friends:null,member:!!member(player),
+    ...(player.phoneOpen&&member(player)&&carSeats?{carSeats:carSeats(player)}:{}),
     duck:null,
    }
    const duck=!player.npc&&duckOf(player.uid)
@@ -229,6 +242,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,duckOf
    return view
   },
   refresh(uid){if(uid)load(uid)},
+  isFriend,
   // 파티 채팅: the ids of everyone in the player's party (null without one).
   partyIds(player){const party=partyOf(player);return party?[...party.members].filter(id=>memberById(id,party)):null},
   // 친구 대화: the friend (by account id) if they are friends and on the plaza now.

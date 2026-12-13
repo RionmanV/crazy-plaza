@@ -18,6 +18,7 @@ import {box as detailBox,cylinder as detailCylinder,textured} from '../core/shap
 // Measured once from the model at rest: each wheel's spot under the body and its tread width.
 // The roof sign's lettering (one canvas for every taxi).
 let taxiText:T.CanvasTexture|null=null
+const taxiRoofY=2.02
 function taxiLabel(){
  if(taxiText)return taxiText
  const c=document.createElement('canvas');c.width=256;c.height=64
@@ -262,12 +263,13 @@ export class Cars{
   // Underside, the body's lower half (bonnet to boot), the bonnet and boot lids.
   box(2.1,.22,4.3,0,.42,0,trim)
   const panel=(w:number,h:number,d:number,y:number,z:number,r:number)=>add(new RoundedBoxGeometry(w,h,d,1,r),paint,0,y,z)
-  panel(2.2,.5,4.5,.78,0,.085)
+  panel(2.2,.5,1.12,.78,1.69,.085);panel(2.2,.5,.72,.78,-1.89,.085)
+  for(const side of [-1,1])box(.15,.48,2.72,side*1.02,.78,-.17)
   panel(2.12,.08,1.3,1.06,1.55,.038);panel(2.12,.08,.95,1.06,-1.75,.038)
   // The cabin: floor, pillars, roof; glass all round.
   box(1.96,.06,2.5,0,.56,-.2,trim)
   // Share sill and roof edges so the glazing and pillars meet even in side view.
-  const sill=1.035,top=1.75,mid=(sill+top)/2,rise=top-sill
+  const sill=1.035,top=taxiRoofY,mid=(sill+top)/2,rise=top-sill
   const pane=new T.BufferGeometry()
   pane.setAttribute('position',new T.Float32BufferAttribute([
    0,sill,-1.64, 0,sill,1.15, 0,top,.78, 0,top,-1.32
@@ -289,7 +291,7 @@ export class Cars{
    for(let j=0;j<12;j++){box(.02,.07,.2,side*1.112,.7,-1.3+j*.22,j%2?trim:white);box(.02,.07,.2,side*1.112,.63,-1.3+j*.22,j%2?white:trim)}
    box(.14,.08,.22,side*1.16,1.18,.9,trim)
   }
-  panel(2.16,.08,2.23,1.77,-.27,.04)
+  panel(2.16,.08,2.23,top+.02,-.27,.04)
   // Seats: two rows of two, a steering wheel and a meter on the dash.
   const rows=[[.25,0],[-.85,2]] as const
   for(const [z,first] of rows)for(const side of [1,-1]){
@@ -326,8 +328,8 @@ export class Cars{
   for(const z of [-2.28,2.28])box(2.22,.14,.12,0,.5,z,chrome)
   for(const side of [-1,1])box(.5,.12,.026,0,.65,side*2.26,white)
   // Roof sign.
-  const sign=box(.9,.26,.36,0,1.96,-.25,new T.MeshStandardMaterial({color:0xfff6c8,emissive:0xf5c518,emissiveIntensity:.7}))
-  box(.94,.05,.4,0,1.83,-.25,trim)
+  const sign=box(.9,.26,.36,0,top+.21,-.25,new T.MeshStandardMaterial({color:0xfff6c8,emissive:0xf5c518,emissiveIntensity:.7}))
+  box(.94,.05,.4,0,top+.08,-.25,trim)
   const label=new T.Mesh(new T.PlaneGeometry(.78,.2),new T.MeshBasicMaterial({map:taxiLabel(),transparent:true}))
   for(const side of [-1,1]){const l=label.clone();l.position.set(0,0,side*.185);l.rotation.y=side>0?0:Math.PI;sign.add(l)}
   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
@@ -931,7 +933,13 @@ export class Cars{
     if(model.looks[seat]!==key){
      rider.clear();const body=new T.Group(),face=new T.Group(),arms:[T.Group,T.Group]=[new T.Group(),new T.Group()]
      const wear=createWearMounts()
-     rider.add(body);const feet=buildAvatar(body,face,arms,appearance,wear);setWearMeshes(wear,occupant.clothing)
+     const feet=buildAvatar(body,face,arms,appearance,wear);setWearMeshes(wear,occupant.clothing)
+     if(model.kind==='taxi'){
+      // Measure with clothing in rider-local coordinates so taller hats stay below the roof.
+      const bounds=new T.Box3().setFromObject(body)
+      rider.scale.setScalar(Math.min(.565,(taxiRoofY-rider.position.y-.09)/bounds.max.y))
+     }
+     rider.add(body)
      this.riderWear.set(rider,wear)
      if(model.pedal)model.pedal.avatar={feet,arms,wear,legs:pedalLegs(rider,coatMaterial(characters[appearance.animal].colors[appearance.color].fur))}
      arms.forEach(arm=>arm.rotation.x=model.kind==='bike'?-1.25:seat<2?-.7:-.25)

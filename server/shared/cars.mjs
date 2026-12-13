@@ -390,12 +390,13 @@ export function bumpVehicles(cars,open){
   else if(carBlocked(b,b.x-nx*moveB,b.z-nz*moveB,b.yaw,open)){moveA+=moveB;moveB=0}
   a.x+=nx*moveA;a.z+=nz*moveA;b.x-=nx*moveB;b.z-=nz*moveB
   // Crash: the closing speed along the contact normal is shared out by mass.
-  const va=velocityOf(a),vb=velocityOf(b),closing=(va.x-vb.x)*nx+(va.z-vb.z)*nz
+  const va=velocityOf(a),vb=velocityOf(b)
+  const towardB=-(va.x*nx+va.z*nz),towardA=vb.x*nx+vb.z*nz,closing=-(towardA+towardB)
   if(closing>=0)continue
   const impulse=-(1+bounciness)*closing/(ia+ib)
   push(a,nx*impulse*ia,nz*impulse*ia);push(b,-nx*impulse*ib,-nz*impulse*ib)
   twist(a,cx,cz,nx*impulse,nz*impulse);twist(b,cx,cz,-nx*impulse,-nz*impulse)
-  if(closing<-1.5)bumps.push([i,j,-closing])
+  if(closing<-1.5)bumps.push([i,j,-closing,towardB,towardA])
  }
  return bumps
 }

@@ -13,9 +13,13 @@ import {clearAt} from '../shared/world.mjs'
 import {head,stop,face} from './bots.mjs'
 import {exitCar,specOf,isBus,hasCabin,cabinFloor,busToWorld,worldToBus,busDoorOutside,busFloorFree,busStandFrom,camperBedSeat} from '../shared/cars.mjs'
 
-export function createFollower({players,cars,open,mayDrive=()=>true,seatTaken,driveTo,reach=2.2,catchUp=45}){
+export function createFollower({players,cars,open,mayDrive=()=>true,mayTakeSeat=(bot,car,seat)=>seat!==0||mayDrive(bot,car),seatTaken,driveTo,reach=2.2,catchUp=45}){
  // Seats taken by others (not the robot itself).
- const takenSeats=(car,bot=null)=>new Set([...players.values()].filter(p=>p!==bot&&p.car===car.id&&!p.respawnAt).map(p=>p.seat))
+ const takenSeats=(car,bot)=>{
+  const taken=new Set([...players.values()].filter(p=>p!==bot&&p.car===car.id&&!p.respawnAt).map(p=>p.seat))
+  for(const seat of [0,1])if(!mayTakeSeat(bot,car,seat))taken.add(seat)
+  return taken
+ }
  // Takes the wheel (driver's seat) when it may: the owner's choice in its window (mind.wheel,
  // on unless turned off), the seat free, the owner not driving, and allowed to drive this one.
  const wantsWheel=(bot,car,owner)=>bot.mind.wheel!==false&&!(owner.car===car.id&&owner.seat===0)&&!takenSeats(car,bot).has(0)&&mayDrive(bot,car)
@@ -33,7 +37,11 @@ export function createFollower({players,cars,open,mayDrive=()=>true,seatTaken,dr
   }
   return false
  }
- const board=(bot,car,seat)=>{Object.assign(bot,{car:car.id,seat,bus:-1,x:car.x,z:car.z,moveX:0,moveZ:0,running:false});bot.warped++;bot.mind.path=[]}
+ const board=(bot,car,seat)=>{
+  if(!mayTakeSeat(bot,car,seat))return
+  Object.assign(bot,{car:car.id,seat,bus:-1,x:car.x,z:car.z,moveX:0,moveZ:0,running:false})
+  bot.warped++;bot.mind.path=[]
+ }
  // Out of the bus / cabin by its door.
  const offBus=(bot,bus)=>{
   const out=busDoorOutside(bus)

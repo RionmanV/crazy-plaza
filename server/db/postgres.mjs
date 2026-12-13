@@ -60,7 +60,7 @@ export function postgresStore(pool) {
     (SELECT json_object_agg(w.weapon_id,w.stars) FROM plaza.user_weapons w WHERE w.user_id=u.id) AS stars,
     (SELECT coalesce(json_agg(k.skill_id ORDER BY k.acquired_at),'[]') FROM plaza.user_skills k WHERE k.user_id=u.id) AS skills,
     (SELECT coalesce(json_agg(g.item_id),'[]') FROM plaza.user_gear g WHERE g.user_id=u.id) AS gear,
-    (SELECT json_build_object('bed',l.bed,'camper',l.camper,'last',l.last) FROM plaza.user_places l WHERE l.user_id=u.id) AS places
+    (SELECT json_build_object('bed',l.bed,'camper',l.camper,'last',l.last,'seatAccess',l.seat_access) FROM plaza.user_places l WHERE l.user_id=u.id) AS places
     FROM plaza.sessions s JOIN plaza.users u ON u.id=s.user_id
     JOIN plaza.profiles p ON p.user_id=u.id JOIN plaza.user_roles r ON r.user_id=u.id
     WHERE s.token_hash=$1 AND s.expires_at>now()`,[hash])
@@ -150,6 +150,7 @@ export function postgresStore(pool) {
   async homeExpire(){return (await pool.query('SELECT home,owner::text AS owner,refund::text AS refund FROM plaza.home_expire()')).rows},
   // The bed a duck gets up in and where its 캠핑카 stood (DB 050).
   async setPlaces(uid,places){await pool.query('SELECT plaza.place_set($1,$2::jsonb,$3::jsonb,$4::jsonb)',[uid,...['bed','camper','last'].map(k=>places[k]?JSON.stringify(places[k]):null)])},
+  async setCarSeats(uid,car,access){await pool.query('SELECT plaza.car_seats_set($1,$2,$3::jsonb)',[uid,car,JSON.stringify(access)])},
   async gachaList(){return (await pool.query('SELECT machine,price::int AS price,revision,prizes FROM plaza.gacha_list()')).rows},
   async setGacha({machine,revision,price,prizes}){
    if(!(await pool.query('SELECT plaza.gacha_set($1,$2,$3,$4) AS saved',[machine,revision,price,JSON.stringify(prizes)])).rows[0].saved)return null
@@ -433,7 +434,15 @@ export function memoryStoreForTests({clock=Date.now}={}) {
   },
   async homeSeen(){},
   async homeExpire(){return []},
-  async setPlaces(uid,places){userPlaces.set(uid,structuredClone(places));for(const u of sessions.values())if(u.id===uid)u.places=structuredClone(places)},
+  async setPlaces(uid,places){
+   const updated={...structuredClone(places),seatAccess:userPlaces.get(uid)?.seatAccess??{}}
+   userPlaces.set(uid,updated);for(const u of sessions.values())if(u.id===uid)u.places=structuredClone(updated)
+  },
+  async setCarSeats(uid,car,access){
+   const previous=userPlaces.get(uid)
+   const updated={...previous,seatAccess:{...previous?.seatAccess,[car]:structuredClone(access)}}
+   userPlaces.set(uid,updated);for(const u of sessions.values())if(u.id===uid)u.places=structuredClone(updated)
+  },
   async homeParkingList(){return structuredClone(parkingRows)},
   async homePark(uid,home,slot,item){
    if(!homeRows.some(h=>h.home===home&&h.owner===uid))return {status:'none'}

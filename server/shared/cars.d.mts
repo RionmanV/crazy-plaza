@@ -20,7 +20,7 @@ export function seatNear(player:{x:number;z:number},car:Car):number;
 export function freeSeat(player:{x:number;z:number},car:Car,taken:ReadonlySet<number>):number;
 export function velocityOf(car:Car):{x:number;z:number};
 export function driveCar(car:Car,gas:number,steer:number,dt:number,open?:ArrayLike<unknown>,parked?:boolean,hitProp?:(id:number,vx:number,vz:number)=>boolean,sprint?:boolean,motion?:{x:number;z:number}):number;
-export function bumpVehicles(cars:Car[],open?:ArrayLike<unknown>):[number,number,number][];
+export function bumpVehicles(cars:Car[],open?:ArrayLike<unknown>):[number,number,number,number,number][];
 export function carOverlap(x:number,z:number,car:Car,margin?:number):{x:number;z:number}|null;
 export function pushFromCars(position:{x:number;z:number;y?:number},cars:readonly Car[],open?:ArrayLike<unknown>):void;
 
