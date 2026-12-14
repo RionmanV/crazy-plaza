@@ -1,6 +1,6 @@
 // 솔바람 저택 1~3호: three 중형 저택 in a row west of the 스킬 가게, on a street of their own.
 // Each is a two-storey house with a 옥탑방 (a small room on the roof, the rest of the roof a deck
-// with a parapet), three parking spaces on its east side, and a 소방봉: a hole in the upstairs
+// with a parapet), a parking space on its east side, and a 소방봉: a hole in the upstairs
 // floor with a brass pole through it, so you drop straight to the living room (E at the pole goes
 // back up). Houses face +z (front door on the street side). Local coordinates: x across the front,
 // z towards the front, both from the middle of the house.
@@ -26,9 +26,9 @@ export const villaStairs = [
 export const villaAttic = {left: -5, right: 3.9, back: -D, front: -1.8}
 export const villaPole = {x: -7.2, z: 5.5, hole: {left: -W, right: -6.5, back: 4.7, front: D}}
 export const villaBath = {left: 1, right: 5.84, back: 1.4, front: D, doorZ: 4.8}
-// Parking: three spaces east of the house, noses to the street.
+// Parking: one space east of the house, facing the street.
 export const villaParkingSpace = {w: 1.55, d: 2.9}
-export const villaParkingX = [10.6, 13.8, 17]
+export const villaParkingX = [10.6]
 export const villaParkingZ = D - villaParkingSpace.d - .1
 
 const local = (v, x, z) => ({x: v.x + x, z: v.z + z})

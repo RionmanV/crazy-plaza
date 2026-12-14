@@ -63,7 +63,7 @@ export class World {
  private viewerZ=0
  private actorFloorView:ReturnType<typeof cutawayActorView>
  private city!:City
- private jungle!:Jungle
+
  private plazas!:Plazas
  private playground!:Playground
  piano!:StepPiano
@@ -111,7 +111,7 @@ export class World {
   this.fence(s)
   await step(.4,'도시와 정글을 만드는 중…')
   this.city=new City(s,scene)
-  this.jungle=new Jungle(s,scene)
+  new Jungle(s)
   this.fires=campfires.map(({x,z})=>new Campfire(s,scene,x,z))
   scene.add(this.fireLight)
   this.plazas=new Plazas(s,scene)
@@ -547,7 +547,7 @@ export class World {
   this.landscape.update(dt,this.viewerX,this.viewerZ,sees)
   this.waterways.update(dt,submerged)
   this.city.update(dt)
-  this.jungle.update(dt,this.viewerX,this.viewerZ,sees)
+
   this.plazas.update(dt,this.viewerX,this.viewerZ,sees)
   this.playground.update(this.viewerX,this.viewerZ,sees)
   this.christmas.update(dt,this.viewerX,this.viewerZ,sees)

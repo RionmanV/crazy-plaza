@@ -11,7 +11,7 @@ import {gearNames} from './shared/gear.mjs'
 import {apparel} from './shared/apparel.mjs'
 import {ownedCars} from './shared/cars.mjs'
 import {weapons} from './shared/weapons.mjs'
-import {normalizeNpc,npcLooks,npcAttitudes,npcMoves,npcWeapons,npcLimit,questGoals,npcPoses,questItems} from './shared/npcs.mjs'
+import {normalizeNpc,npcLooks,npcAttitudes,npcMoves,npcWeapons,npcLimit,questGoals,npcPoses,questItems,questRewardItems,maxQuestSlot,checkQuestChains} from './shared/npcs.mjs'
 import {clerks} from './shared/center.mjs'
 import {gachaCatalog,machines,normalizeGachaEdit,publicMachines} from './shared/gacha.mjs'
 import {normalizeChiefGift} from './shared/chief-gift.mjs'
@@ -39,6 +39,7 @@ export function createAdminServer({store, plaza, music, port=8090}) {
  const npcList = async () => ({
   npcs: await store.npcs(), limit: npcLimit,
   looks: npcLooks.map(({id,name})=>({id,name})), attitudes: npcAttitudes, moves: npcMoves, goals: questGoals, poses: npcPoses, items: questItems,
+  questRewards:questRewardItems,maxQuestSlot,
   // The game's own NPCs: only outdoor stationary NPCs have editable coordinates.
   builtIn: [
    ...clerks.map(c=>({name:c.name,kind:'clerk',where:'크레이지 센터 카운터',x:c.x,z:c.z})),
@@ -213,6 +214,7 @@ export function createAdminServer({store, plaza, music, port=8090}) {
   }
   if (req.method==='POST'&&path==='/npcs') {
    const def = normalizeNpc(body)
+   checkQuestChains([...await store.npcs(),{id:0,def}])
    const id = await store.saveNpc(null, def)
    await store.adminNote(null, 'npc-add', {id, name: def.name})
    return {id, ...await syncNpcs()}
@@ -221,10 +223,12 @@ export function createAdminServer({store, plaza, music, port=8090}) {
   if (npc&&req.method==='POST') {
    const id = Number(npc[1])
    if (npc[2]) {
+    checkQuestChains((await store.npcs()).filter(row=>row.id!==id))
     if (!await store.deleteNpc(id)) throw fail(404, '없는 NPC예요')
     await store.adminNote(null, 'npc-remove', {id})
    } else {
     const def = normalizeNpc(body)
+    checkQuestChains((await store.npcs()).map(row=>row.id===id?{id,def}:row))
     if (await store.saveNpc(id, def)==null) throw fail(404, '없는 NPC예요')
     await store.adminNote(null, 'npc-edit', {id, name: def.name})
    }

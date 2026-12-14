@@ -1868,23 +1868,21 @@ test('F selects the reachable car on the pointed side when two cars overlap in r
 test('E toggles only the nearby campfire and the room shares its state with every join',async()=>{
  const {campfires}=await import('../shared/plaza-interactions.mjs')
  const {room,advance,connect}=scenario(),a=connect(),b=connect()
- const [plazaCamp,jungleCamp]=campfires
+ const [plazaCamp]=campfires
  room._place(a.token,plazaCamp.x+8,plazaCamp.z)
- assert.deepEqual(a.send({interact:true,interactId:1}).fires,[false,false])
+ assert.deepEqual(a.send({interact:true,interactId:1}).fires,[false])
  advance(250)
  room._place(a.token,plazaCamp.x+2,plazaCamp.z)
- assert.deepEqual(a.send({interact:true,board:true,interactId:2}).fires,[false,false])
+ assert.deepEqual(a.send({interact:true,board:true,interactId:2}).fires,[false])
  advance(250)
- assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true,false])
- assert.deepEqual(b.send().fires,[true,false])
+ assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true])
+ assert.deepEqual(b.send().fires,[true])
  const late=connect()
- assert.deepEqual(late.send().fires,[true,false])
+ assert.deepEqual(late.send().fires,[true])
  advance(250)
- assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true,false])
+ assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true])
  advance(50)
- assert.deepEqual(a.send({interact:true,interactId:4}).fires,[false,false])
- room._place(b.token,jungleCamp.x+2,jungleCamp.z)
- assert.deepEqual(b.send({interact:true,interactId:1}).fires,[false,true])
+ assert.deepEqual(a.send({interact:true,interactId:4}).fires,[false])
 })
 test('/lock feedback is private while the room and its visible lock state change for everyone',()=>{
  const {advance,connect}=scenario()
@@ -2523,7 +2521,7 @@ test('a marshmallow from the tub puts the weapon away, toasts only over a lit fi
  for(let i=0;i<10;i++){advance(100);me=player(a.send({roast:true}),a.id)}
  assert.equal(me.snack,0)
  advance(300)
- assert.deepEqual(a.send({interact:true,interactId:2}).fires,[true,false])
+ assert.deepEqual(a.send({interact:true,interactId:2}).fires,[true])
  for(let i=0;i<30;i++){advance(100);me=player(a.send({roast:true}),a.id)}
  assert.ok(Math.abs(me.snack-3/roastTime)<.03,String(me.snack))
  advance(50)
@@ -2533,7 +2531,7 @@ test('a marshmallow from the tub puts the weapon away, toasts only over a lit fi
  assert.equal(player(a.send({weapon:'hammer'}),a.id).weapon,'hammer')
 })
 
-test('marshmallows turn golden while the player stays seated at either campfire',async()=>{
+test('marshmallows turn golden while the player stays seated by the campfire',async()=>{
  const {campfires,seats}=await import('../shared/plaza-interactions.mjs')
  const {marshmallowBoxes}=await import('../shared/world.mjs')
  const {roastStage}=await import('../shared/marshmallow.mjs')
@@ -2972,6 +2970,41 @@ test('우는 아이 (027·028 마이그레이션): 잘 구운 마시멜로를 �
  assert.equal(frame.dialog,null)
  for(let i=0;i<5;i++)await new Promise(done=>setImmediate(done))
  assert.equal(finished.length,3)
+})
+
+test('선행 퀘스트 완료 뒤 다른 NPC의 추가 퀘스트가 열리고 골드와 장비를 지급한다',async()=>{
+ const {normalizeNpc,questId,checkQuestChains}=await import('../shared/npcs.mjs')
+ const q1={title:'첫 심부름',text:'우편을 전해 주세요.',goal:'talk',npc:2}
+ const q2={slot:2,title:'다음 심부름',text:'안내로봇을 찾아가세요.',goal:'talk',npc:1,
+  locked:'먼저 우편부터 전해 주세요.',requires:[1],reward:25,rewardItem:'straw'}
+ const rows=[
+  {id:1,def:normalizeNpc({name:'안내로봇',x:-60,z:-60,quest:q1})},
+  {id:2,def:normalizeNpc({name:'우편여우',x:-70,z:-60,quests:[q2]})}
+ ]
+ checkQuestChains(rows)
+ assert.throws(()=>checkQuestChains(rows.slice(1)),/선행 퀘스트가 없어요/)
+ const cycle=structuredClone(rows)
+ cycle[0].def.quest.requires=[questId(2,2)]
+ assert.throws(()=>checkQuestChains(cycle),/순환 연결/)
+ const finished=[]
+ const {room,advance,connect}=scenario({onQuest:{start:async()=>{},finish:async(...args)=>{finished.push(args);return args[2]?'125':'100'}}})
+ room.setNpcs(rows)
+ const a=connect('철수',{uid:'u1',gold:'100'})
+ const interact=(x,id)=>{
+  room._place(a.token,x,-58.8)
+  advance(850)
+  return a.send({interact:true,interactId:id,useYaw:Math.PI})
+ }
+ assert.ok(interact(-70,1).chat.some(m=>m.text===q2.locked))
+ assert.deepEqual(interact(-60,2).quests.map(q=>q.title),[q1.title])
+ interact(-70,3)
+ await new Promise(setImmediate)
+ assert.deepEqual(interact(-70,4).quests.map(q=>[q.id,q.done]),[[1,true],[questId(2,2),false]])
+ interact(-60,5)
+ await new Promise(setImmediate)
+ assert.deepEqual(finished,[['u1',1,0,false,undefined],['u1',questId(2,2),25,false,'straw']])
+ advance(100)
+ assert.equal(a.send().gold,'125')
 })
 
 test('관리자 NPC: 공격 NPC는 보이면 때리고, 무적은 안 다치고, 중립은 맞으면 반격하고, 퀘스트는 한 번만 보상',async()=>{
@@ -4645,13 +4678,14 @@ test('솔바람 저택: a car left in the owner\'s space stays put, goes and com
  room.setHomes(states)
  let a=connect('집주인',{uid:'a',gear:['myCar']})
  const b=connect('이웃',{uid:'b',gear:['myBike']})
- const index=parkingSpots.findIndex(s=>s.home==='villa1'&&s.slot===1),spot=parkingSpots[index]
+ const index=parkingSpots.findIndex(s=>s.home==='villa1'&&s.slot===0),spot=parkingSpots[index]
  room._place(a.token,spot.x,spot.z+spot.d+.8);advance(800)
  let frame=a.send({parkCar:{car:'myCar',spot:index}})
+ assert.equal(frame.home.mine.parking,1)
  let car=frame.cars.find(c=>c.owner===a.id)
  assert.ok(car&&Math.hypot(car.x-spot.x,car.z-spot.z)<.1,'taken out into the space')
  advance(700);await settle()
- assert.deepEqual(parks,[['a','villa1',1,'myCar']],'remembered as parked')
+ assert.deepEqual(parks,[['a','villa1',0,'myCar']],'remembered as parked')
  // b may not get in, nor take a car out in a's space.
  room._place(b.token,car.x+1.6,car.z);advance(800)
  frame=b.send({interact:true,board:true,yaw:-Math.PI/2})
@@ -4665,7 +4699,7 @@ test('솔바람 저택: a car left in the owner\'s space stays put, goes and com
  // Called with the phone: the parked car leaves the space, which is empty again.
  room._place(a.token,60,60);advance(1600);frame=a.send({callCar:'myCar',yaw:0});await settle()
  assert.ok(frame.cars.find(c=>c.owner===a.id).z>61)
- assert.deepEqual(unparks,[['villa1',1]])
+ assert.deepEqual(unparks,[['villa1',0]])
  // 소방봉: E at the pole downstairs takes you up beside the hole.
  const v=villaSpots[0]
  room._place(a.token,v.x+villaPole.x+.5,v.z+villaPole.z-1.4);advance(1600)

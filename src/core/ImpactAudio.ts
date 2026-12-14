@@ -156,6 +156,10 @@ export class ImpactAudio {
  ring(){
   for(let i=0;i<8;i++){const t=i*.075+(i>3?.32:0);this.tone('sine',i%2?1180:1480,i%2?1175:1475,.07,.1,7000,t);this.tone('triangle',i%2?2360:2960,i%2?2350:2950,.05,.025,9000,t)}
  }
+ dial(){
+  this.tone('sine',440,440,.72,.085,1900)
+  this.tone('sine',480,480,.72,.055,1900)
+ }
  // 구세군's little hand bell: a soft "딸랑", quiet even right next to him.
  handBell(loudness:number){
   if(loudness<=.02)return

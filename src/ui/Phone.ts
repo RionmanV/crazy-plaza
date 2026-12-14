@@ -36,6 +36,7 @@ export type PhoneHost={
  sellHome:()=>void
  // 전화: one ring of the ringtone (played every couple of seconds while a call rings here).
  ring:()=>void
+ dial:()=>void
 }
 const carPrice=100
 const won=(n:number|string)=>Number(n).toLocaleString('ko-KR')+'G'
@@ -63,6 +64,7 @@ export class Phone{
  private readonly callCard=el('aside','phone-call')
  private callKey=''
  private ringAt=0
+ private dialAt=-Infinity
  private talkSeq=-1
  private callNoteTimer=0
 
@@ -139,6 +141,7 @@ export class Phone{
   if(talk&&this.talkSeq<0)this.talkSeq=talk.seq
   else if(talk&&talk.seq!==this.talkSeq){this.talkSeq=talk.seq;this.close(false);this.host.talk(talk.uid,talk.name)}
   if(call?.role==='in'&&now-this.ringAt>2400){this.ringAt=now;this.host.ring();navigator.vibrate?.([300,150,300])}
+  if(call?.role==='out'&&now-this.dialAt>2600){this.dialAt=now;this.host.dial()}
   const key=call?call.role+call.id:''
   if(key===this.callKey)return
   this.callKey=key
@@ -319,7 +322,7 @@ export class Phone{
   who.append(face,text);return who
  }
  private dialButton(label:string,run:()=>void){
-  const call=this.action('','phone-btn-icon phone-dial',run)
+  const call=this.action('','phone-btn-icon phone-dial',()=>{this.dialAt=performance.now();this.host.dial();run()})
   const icon=el('span','phone-white-handset','📞');icon.setAttribute('aria-hidden','true')
   call.append(icon);call.title=label;call.setAttribute('aria-label',label)
   return call
@@ -474,7 +477,8 @@ export class Phone{
   }
   const guests=mine.guests,ids=guests.map(g=>g.id)
   const ticket=el('div','phone-ticket')
-  ticket.append(el('strong','',mine.label),el('span','',(mine.id==='mansion'?'지하 차고 6칸':mine.id.startsWith('villa')?'주차칸 3칸':'주차칸 1칸')+' · 주인과 허락한 사람만 들어가요. 집 침대에서 자면 그곳에서 일어나요.'))
+  const garage=mine.id.startsWith('mansion'),parking=mine.parking??(garage?6:1)
+  ticket.append(el('strong','',mine.label),el('span','',(garage?'지하 차고 ':'주차칸 ')+parking+'칸 · 주인과 허락한 사람만 들어가요. 집 침대에서 자면 그곳에서 일어나요.'))
   body.append(ticket)
   const save=(next:string[])=>{this.host.setGuests(next);this.say('출입 명단을 저장하는 중이에요…',true)}
   body.append(this.section(`출입 허락 ${guests.length}/30명`,...(guests.length?guests.map(g=>{
@@ -513,7 +517,7 @@ export class Phone{
     this.render(true)
    }))
    const who=el('div','phone-person');who.append(el('span','phone-face phone-car','🚘'))
-   const text=el('div','phone-who');text.append(el('strong','',vehicleName(ownedCars[id])),el('small','','내 옆으로 불러와요'));who.append(text)
+   const text=el('div','phone-who');text.append(el('strong','',vehicleName(ownedCars[id])));who.append(text)
    row.append(who,acts);return row
   })))
  }

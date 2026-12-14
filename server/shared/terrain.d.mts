@@ -61,7 +61,6 @@ export type RoadSpec={key?:string;width:number;color:string;points:number[][];ki
 export const editableRoads:EditableRoad[]
 export function editRoadSpec(spec:RoadSpec,change:import('./map-layout.mjs').BaseRoadEdit|undefined):RoadSpec|null
 export function layPlazaRoads(specs:RoadSpec[],layout?:import('./map-layout.mjs').Layout):Ribbon[]
-export const jungleRoads:readonly (RoadSpec&{key:string;kind:'trail';name:string;points:[number,number][]})[]
 export function plazaRoadsFor(layout:import('./map-layout.mjs').Layout,ring?:number[][]):RoadSpec[]
 export function nearestOnLines(x:number,z:number,lines:readonly (readonly (readonly number[])[])[]):[number,number]|undefined
 export function mansionApproach(front:[number,number],lines:readonly (readonly (readonly number[])[])[]):number[][]

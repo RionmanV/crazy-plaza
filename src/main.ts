@@ -186,7 +186,7 @@ const plazaLock=document.querySelector<HTMLElement>('#plaza-lock')!
 const audio=new ImpactAudio()
 const music=new PlazaMusic(document.querySelector<HTMLButtonElement>('#music-button')!)
 player.onClap=()=>audio.clap()
-window.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target instanceof HTMLElement&&e.target.closest('#touch-controls'))audio.unlock()})
+window.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target instanceof Element&&e.target.closest('#touch-controls,#open-phone,#plaza-phone'))audio.unlock()})
 window.addEventListener('keydown',e=>{if(!e.repeat&&(['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code)||e.code.startsWith('Control')||e.code.startsWith('Shift')))audio.unlock()})
 window.addEventListener('blur',()=>{audio.horn(0);audio.jetRush(0);audio.piano()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){audio.horn(0);audio.jetRush(0);audio.piano()}else previous=performance.now()})
@@ -273,6 +273,7 @@ const phone=new Phone(document.querySelector<HTMLButtonElement>('#open-phone')!,
  onOpen:()=>{inventory.close();skills.close();questLog.close(false);mansionControls.closePanel();mansionControls.closeGarage();chat.close();photoCamera.close()},
  home:()=>network.home,setGuests:uids=>network.setHomeGuests(uids),sellHome:()=>network.sellHome(),
  ring:()=>audio.ring(),
+ dial:()=>audio.dial(),
 })
 // 휴대폰 카메라: the game without its buttons; a photo is drawn once at the best graphics (and at
 // least twice the screen's pixels), then saved in the 갤러리 (PhotoAlbum.ts). The best graphics are

@@ -61,7 +61,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
   duckStore:store.aiDuck?{load:uid=>store.aiDuck(uid),save:(uid,duck)=>store.saveAiDuck(uid,duck)}:null,
   onHire:(uid,desk)=>store.hireAssistant?store.hireAssistant(uid,desk):null,onFire:uid=>store.fireAssistant?.(uid),
   phoneStore:store.friends?store:null,onDonate:(uid,amount)=>store.donate(uid,amount),onCharity:uid=>store.charity(uid),
-  onQuest:{start:(uid,id)=>store.startQuest(uid,id),drop:(uid,id)=>store.dropQuest?.(uid,id),finish:(uid,id,reward,repeat)=>store.finishQuest(uid,id,reward,repeat)},
+  onQuest:{start:(uid,id)=>store.startQuest(uid,id),drop:(uid,id)=>store.dropQuest?.(uid,id),finish:(uid,id,reward,repeat,gear)=>store.finishQuest(uid,id,reward,repeat,gear)},
   // 몬스터 빌딩: monsters' gold and 관리인's job rewards.
   dungeonNpcs:true,onLoot:(uid,amount)=>store.giveGold(uid,amount),
   onEquip:(uid,weapon)=>{

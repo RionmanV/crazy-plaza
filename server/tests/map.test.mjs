@@ -53,11 +53,11 @@ test('택시는 건물 안 목적지를 실외에 정하고 보행자가 서 있
 })
 import {houses as routeHouses} from '../shared/world.mjs'
 import assert from 'node:assert/strict'
-import {cameraClearAt,clearAt,walkTerrain,fall,grounded,jumpSpeed,obstacles,benches,lamps,roads,houses,house,props,trees,halfSize,playerRadius,groundAt,doors,firstBuildingDoor,inDoorway,regions,openGround} from '../shared/world.mjs'
+import {cameraClearAt,clearAt,walkTerrain,fall,grounded,jumpSpeed,obstacles,benches,lamps,roads,houses,house,props,trees,halfSize,playerRadius,groundAt,waterDepth,doors,firstBuildingDoor,inDoorway,regions,openGround} from '../shared/world.mjs'
 import {buildings,corners,boxesTouch,inCity,parkTrees,parkBenches,parkLamps} from '../shared/city.mjs'
 import {storey,storeyAt,toWorld,wall} from '../shared/buildings.mjs'
 import {inJungle} from '../shared/jungle.mjs'
-import {temple,templeStair,templeTop,treeLedges,giantTrees} from '../shared/jungle.mjs'
+import {giantTrees} from '../shared/jungle.mjs'
 import {knockProp} from '../shared/props.mjs'
 import {carSpawns,carBlocked,driveCar} from '../shared/cars.mjs'
 import {mansion,mansionRamp,mansionBays,mansionStairs,mansionDoors,mansionBookcaseDoor,mansionFixtures,mansionLiftExit,garageGround} from '../shared/mansion.mjs'
@@ -244,16 +244,11 @@ test('the city and the jungle are round regions that do not overlap anything els
  for(const [x,z] of trees)assert.ok(!(inCity(x,z)&&inJungle(x,z)))
 })
 
-test('the temple stair climbs to the top tier; tiers can be jumped up one by one',()=>{
- const body={x:templeStair.from+2,z:temple.z,y:0,vy:0}
- assert.ok(walkTo(body,temple.x+2,temple.z,20),'up the stair, y='+body.y)
- assert.ok(Math.abs(body.y-templeTop)<.02)
- // Each tier is lower than a jump.
- assert.ok(temple.rise<1.15)
- // The tree house planks: each one a jump higher than the last, and the deck one more.
- const planks=treeLedges.filter(l=>!l.deck)
- for(let i=1;i<planks.length;i++)assert.ok(planks[i].top-planks[i-1].top<1.1)
- assert.ok(treeLedges.find(l=>l.deck).top-planks.at(-1).top<1.1)
+test('the former jungle temple and pool are dry ground',()=>{
+ for(const [x,z] of [[-315,185],[-442,120]]){
+  assert.equal(groundAt(x,z,20),0)
+  assert.equal(waterDepth(x,z),0)
+ }
 })
 
 test('furniture never pokes through a wall, however it is hit',()=>{

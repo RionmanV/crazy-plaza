@@ -1,7 +1,7 @@
 import {canReachCar,freeSeat,isTube} from './cars.mjs'
 import {camp,carousel,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {createPlayground} from './playground-motion.mjs'
-import {jungleCamp} from './jungle.mjs'
+
 import {clearAt,groundAt,houseAt,houses,props,doors,marshmallowBoxes,fountainSite} from './world.mjs'
 import {shops,counterNear,shopPoint,gachaLocations,nearGachaLocation} from './shops.mjs'
 import {grandma} from './cocoa.mjs'
@@ -186,7 +186,7 @@ export function standFrom(seat,open){
  return null
 }
 export const nearFountain=({x,y,z})=>y<.65&&Math.hypot(x-fountainSite.x,z-fountainSite.z)<3.75
-export const campfires=[camp,jungleCamp]
+export const campfires=[camp]
 export const nearClerk=(player,clerk)=>Math.abs(player.y??0)<.75&&insideBuilding(center,player.x,player.z)&&
  Math.hypot(clerk.x-player.x,clerk.z-player.z)<clerkReach
 

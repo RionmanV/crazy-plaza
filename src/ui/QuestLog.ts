@@ -74,7 +74,8 @@ export class QuestLog{
   state.textContent=quest.done?'완료':quest.repeat?'반복 · 진행 중':'진행 중'
   state.dataset.done=String(quest.done)
   goal.textContent='🎯 '+quest.goal
-  detail.textContent='🧑 '+quest.giver+(quest.reward?' · 💰 보상 '+quest.reward.toLocaleString('ko-KR')+'G':'')
+  const rewards=[quest.reward?quest.reward.toLocaleString('ko-KR')+'G':'',quest.rewardItem].filter(Boolean)
+  detail.textContent='🧑 '+quest.giver+(rewards.length?' · 보상 '+rewards.join(' + '):'')
   header.append(title,state)
   card.append(header,goal,detail)
   const row=document.createElement('div');row.className='quest-actions'

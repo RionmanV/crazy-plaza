@@ -1,31 +1,7 @@
-import type {Ribbon} from './terrain.mjs'
 import type {Blob} from './blob.mjs'
 export const jungleArea:Blob
+export function inJungle(x:number,z:number,margin?:number):boolean
 export function jungleDepth(x:number,z:number):number
-export const lagoon:{x:number;z:number;r:number}
-export const trailSpecs:Ribbon[]
-export const trails:(Ribbon&{kind:string})[]
-export const temple:{x:number;z:number;tiers:number;half:number;shrink:number;rise:number}
-export const templeStair:{steps:number;rise:number;from:number;half:number;run:number}
-export const templeTop:number
-export const templePlaza:{x:number;z:number;w:number;d:number}
-export const templeParts:{x:number;z:number;w:number;d:number;top:number;tier?:number;step?:number}[]
-export const shrinePillars:number[][]
-export const columns:number[][]
-export const cliff:{x:number;z:number;w:number;d:number;h:number}
-export const pool:{x:number;z:number;r:number}
-export const stream:Ribbon
-export const streamBox:{x0:number,x1:number,z0:number,z1:number}
-export const treeHouse:{x:number;z:number;trunk:number;deck:number}
-export const treeLedges:{x:number;z:number;w:number;d:number;top:number;bottom?:number;deck?:boolean}[]
-export const deckRails:{x:number;z:number;w:number;d:number;top:number;bottom:number}[]
-export const ruins:{x:number;z:number;r:number}
-export const ruinWalls:{x:number;z:number;w:number;d:number;top:number}[]
-export const jungleCamp:{x:number;z:number;r:number}
-export const campTents:number[][]
-export const jungleRegions:{x:number;z:number;label:string}[]
-export function jungleClear(x:number,z:number,clearance?:number):boolean
 export const giantTrees:number[][]
+export const baseGiantTrees:number[][]
 export const jungleTrees:number[][]
-export const jungleObstacles:object[]
-export const inJungle:(x:number,z:number,margin?:number)=>boolean

@@ -1,7 +1,7 @@
 import type {TaxiView} from '../../server/shared/taxi.mjs'
 import type {ShopTrade} from '../ui/ShopWindow'
 import {homeBarrier} from '../../server/shared/homes.mjs'
-export type HomeView={locked:string[];mine?:{id:string;label:string;guests:{id:string;name:string|null}[];refund?:number}}
+export type HomeView={locked:string[];mine?:{id:string;label:string;guests:{id:string;name:string|null}[];refund?:number;parking?:number}}
 import type {TalkLine} from '../ui/TalkDialog'
 import type {PhonePose} from '../character/Player'
 import type {RepulsorBolt,RepulsorBeam,RepulsorImpact} from '../../server/shared/repulsor.mjs'
@@ -52,7 +52,7 @@ export type AssistantView={desk:number;owner:string|null;mine:boolean;left?:numb
 // by: the speaker's player id (for the speech bubble); system: a reply to a command.
 // bubbleOnly: someone else's private NPC line — shown as a speech bubble, kept out of the chat box.
 // A 마시멜로 or 코코아 cup lying where someone dropped it (age: ms since).
-export type QuestEntry={id:number;title:string;goal:string;giver:string;reward:number;done:boolean;repeat?:boolean;x:number;z:number}
+export type QuestEntry={id:number;title:string;goal:string;giver:string;reward:number;rewardItem?:string;done:boolean;repeat?:boolean;x:number;z:number}
 export type BoardCard={fruit:'banana'|'strawberry'|'lime'|'plum';count:number}
 export type BoardView=HalliView|YachtView
 export type YachtView={table:number;name:string;game:'yacht';phase:'waiting'|'playing'|'over';seated:number;host:{id:string;name:string;me:boolean}|null;canStart:boolean

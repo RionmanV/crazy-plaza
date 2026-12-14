@@ -3,6 +3,7 @@ import {attendanceRewards,attendanceDay,attendanceState} from '../shared/attenda
 import {randomInt} from 'node:crypto'
 import {emptyGacha} from '../shared/gacha.mjs'
 import {defaultChiefGift} from '../shared/chief-gift.mjs'
+import {questId,questRef} from '../shared/npcs.mjs'
 import {defaultDealer} from '../shared/dealer.mjs'
 import {napDay,napGold,napDailyMinutes} from '../shared/nap.mjs'
 import {defaultShopGoods} from '../shared/shopgoods.mjs'
@@ -41,17 +42,20 @@ export function postgresStore(pool) {
   async npcs() {return (await pool.query('SELECT id,def FROM plaza.list_npcs()')).rows.map(r=>({id:Number(r.id),def:r.def}))},
   async saveNpc(id,def) {const row=(await pool.query('SELECT plaza.save_npc($1,$2) AS id',[id??null,JSON.stringify(def)])).rows[0];return row.id==null?null:Number(row.id)},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
-  async questStates(uid) {return Object.fromEntries((await pool.query('SELECT npc_id,done FROM plaza.npc_quest_states($1)',[uid])).rows.map(r=>[Number(r.npc_id),r.done]))},
-  async startQuest(uid,id) {await pool.query('SELECT plaza.start_npc_quest($1,$2)',[uid,id])},
+  async questStates(uid) {return Object.fromEntries((await pool.query('SELECT * FROM plaza.quest_chain_states($1)',[uid])).rows.map(r=>[questId(r.npc_id,r.slot),r.done]))},
+  async startQuest(uid,id) {const {npc,slot}=questRef(id);await pool.query('SELECT plaza.start_quest_step($1,$2,$3)',[uid,npc,slot])},
   // 퀘스트 포기 (DB 043): only a quest still in progress goes.
-  async dropQuest(uid,id) {await pool.query('SELECT plaza.drop_npc_quest($1,$2)',[uid,id])},
+  async dropQuest(uid,id) {const {npc,slot}=questRef(id);await pool.query('SELECT plaza.drop_quest_step($1,$2,$3)',[uid,npc,slot])},
   // repeat: a repeat quest (the reward every time; afterwards it can be taken again).
   // 화이트리스트 (DB 029): whether the mode is on and the members on the list.
   async whitelist() {const r=(await pool.query('SELECT enabled,ids::text[] AS ids FROM plaza.whitelist_state()')).rows[0];return {enabled:!!r?.enabled,ids:r?.ids??[]}},
   async setWhitelistMode(on) {await pool.query('SELECT plaza.set_whitelist_mode($1)',[on])},
   async addWhitelist(ids) {return (await pool.query('SELECT plaza.whitelist_add($1::uuid[]) AS n',[ids])).rows[0].n},
   async removeWhitelist(ids) {return (await pool.query('SELECT plaza.whitelist_remove($1::uuid[]) AS n',[ids])).rows[0].n},
-  async finishQuest(uid,id,reward,repeat=false) {return (await pool.query(repeat?'SELECT plaza.repeat_npc_quest($1,$2,$3)::text AS gold':'SELECT plaza.finish_npc_quest($1,$2,$3)::text AS gold',[uid,id,reward])).rows[0].gold},
+  async finishQuest(uid,id,reward,repeat=false,gear='') {
+   const {npc,slot}=questRef(id)
+   return (await pool.query('SELECT plaza.finish_quest_step($1,$2,$3,$4,$5,$6)::text AS gold',[uid,npc,slot,reward,repeat,gear])).rows[0].gold
+  },
   async session(hash) {
    if (!hash) return null
    const {rows} = await pool.query(`SELECT u.id,u.display_name AS name,u.email,p.nickname,p.gold::text,r.role,u.is_guest AS guest,
@@ -253,14 +257,19 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    else if(!npcList.has(id))return null
    npcList.set(id,structuredClone(def));return id
   },
-  async deleteNpc(id){for(const q of quests.values())q.delete(id);return npcList.delete(id)},
+  async deleteNpc(id){for(const q of quests.values())for(const key of q.keys())if(questRef(key).npc===id)q.delete(key);return npcList.delete(id)},
   async questStates(uid){return Object.fromEntries(quests.get(uid)??[])},
   async dropQuest(uid,id){if(quests.get(uid)?.get(id)===false)quests.get(uid).delete(id)},
-  async startQuest(uid,id){if(!npcList.has(id))return;if(!quests.has(uid))quests.set(uid,new Map());if(!quests.get(uid).has(id))quests.get(uid).set(id,false)},
-  async finishQuest(uid,id,reward,repeat=false){
+  async startQuest(uid,id){if(!npcList.has(questRef(id).npc))return;if(!quests.has(uid))quests.set(uid,new Map());if(!quests.get(uid).has(id))quests.get(uid).set(id,false)},
+  async finishQuest(uid,id,reward,repeat=false,gear=''){
    if(quests.get(uid)?.get(id)!==false)return null
-   if(repeat)quests.get(uid).delete(id);else quests.get(uid).set(id,true)
-   return this.giveGold(uid,reward)
+   quests.get(uid).set(id,true)
+   try {
+    const balance=await this.giveGold(uid,reward)
+    if(gear)gearOf(uid).add(gear)
+    if(repeat)quests.get(uid).delete(id)
+    return balance
+   } catch(error){quests.get(uid).set(id,false);throw error}
   },
   async attendance(uid){return attendanceState(attended.get(uid),attendanceDay(clock()))},
   async claimAttendance(uid){

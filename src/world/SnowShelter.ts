@@ -3,7 +3,7 @@ import {house,houses} from '../../server/shared/world.mjs'
 import {buildings} from '../../server/shared/city.mjs'
 import {storey} from '../../server/shared/buildings.mjs'
 import {shops,shopHeight} from '../../server/shared/shops.mjs'
-import {treeHouse} from '../../server/shared/jungle.mjs'
+
 import {mansion} from '../../server/shared/mansion.mjs'
 import {villaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {halls,hallHeight} from '../../server/shared/realty.mjs'
@@ -19,7 +19,7 @@ const roofs=[
  ...villaSpots.map(v=>({x:v.x,z:v.z,w:villaSize.w,d:villaSize.d,yaw:0,top:villaSize.roof})),
  ...halls.map(h=>({x:h.x,z:h.z,w:h.w,d:h.d,yaw:h.yaw,top:hallHeight})),
  ...apartmentSpots.map(a=>({x:a.x,z:a.z,w:apartmentSize.w,d:apartmentSize.d,yaw:0,top:apartmentRoof})),
- {x:treeHouse.x,z:treeHouse.z,w:2.4,d:2.4,yaw:0,top:treeHouse.deck+2.6},
+
 ].map(roof=>{
  const {x,z,w,d,yaw,top}=roof,octagon='octagon' in roof&&roof.octagon,c=Math.cos(yaw),s=Math.sin(yaw)
  return {x,z,w,d,c,s,top,octagon,rx:Math.abs(c)*w+Math.abs(s)*d,rz:Math.abs(s)*w+Math.abs(c)*d}

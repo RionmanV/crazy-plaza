@@ -1,5 +1,6 @@
 import {baseMapTrees,baseOutdoorProps,firstJungleTree,outdoorAnchors} from '../../server/shared/world.mjs'
 import {baseCityScenery} from '../../server/shared/city.mjs'
+import {baseGiantTrees} from '../../server/shared/jungle.mjs'
 import {baseBoulders,onBridge} from '../../server/shared/terrain.mjs'
 import {storedMapLayout,landmarkAt,sceneryKey,type SceneryKind} from '../../server/shared/map-layout.mjs'
 import {hash,meadowPatches,pineAt,treeSeed} from '../world/Meadow'
@@ -22,6 +23,7 @@ export function mapScenery(){
  for(const {kind,x,z,yaw,style} of baseOutdoorProps)
   items.push(item(kind,x,z,yaw,style==='camp'?'campBench':kind==='lamp'&&style==='park'?'parkLamp':kind))
  for(const {x,z} of baseCityScenery)items.push(item('tree',x,z))
+ for(const [x,z,r] of baseGiantTrees)items.push(item('tree',x,z,0,'broadleaf',r*3.1))
  const plants=meadowPatches().filter(p=>{
   if(p.kind==='flowers')return true
   if(p.kind==='bush')items.push(item('bush',p.x,p.z,0,'bush',.45+hash(p.i+77)*.35))

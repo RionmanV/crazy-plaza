@@ -204,7 +204,7 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .phone-tip:first-of-type{border-top:0}
 .phone-empty{margin:4px 0 8px;color:var(--ph-soft);font-size:12px;line-height:1.5;text-align:center}
 .phone-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--ph-line)}
-.phone-card h3+.phone-item{border-top:0}
+.phone-card h3+.phone-item,.phone-card>.phone-item:first-child{border-top:0}
 .phone-friend{flex-direction:column;align-items:stretch}
 .phone-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .phone-person{display:flex;align-items:center;gap:9px;min-width:0}
@@ -249,7 +249,7 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .phone-seat-friend{display:flex;align-items:center;gap:7px;min-height:29px;font-size:12px;overflow-wrap:anywhere}
 .phone-seat-friend input{accent-color:#6c5ce7}
 .phone-seat-modes{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px}
-.phone-seat-modes button[aria-pressed=true]{background:#6451c9;color:#fff;border-color:#6451c9}
+#plaza-phone .phone-seat-modes .phone-btn[aria-pressed=true]{background:#6451c9;color:#fff;border-color:#6451c9}
 #plaza-phone .phone-unfriend{background:#ffe8ec;color:#bf2449;font-weight:900}
 .phone-hero,.phone-lock{font-size:52px;text-align:center;filter:drop-shadow(0 8px 14px #6c5ce733)}
 #plaza-phone .phone-lens{width:100%;height:130px;padding:0;border:0;border-radius:22px;background:radial-gradient(circle at 50% 50%,#3c3a52 0 26px,#1b1a24 27px 40px,#56546b 41px 44px,transparent 45px),linear-gradient(150deg,#2d2b3a,#14131b)}
@@ -491,13 +491,12 @@ aside section{width:clamp(125px,24vw,205px)}
 #view-button[aria-pressed=true]{background:#e48b3b;color:#fff}
 @media(pointer:coarse){#view-button{display:inline-block}}
 /* 전체 화면: words on computers, the corners icon on phones and tablets. */
-.fullscreen-icon{display:none}
-/* Phones and tablets: 감정표현, 전체 화면 and U are the same small square (icon or letter right in the
-   middle); 전체 화면 is lit while on. 설정 keeps its words. */
+.fullscreen-icon,.settings-icon{display:none}
+/* Compact icon buttons in the mobile footer. */
 @media(pointer:coarse){
- footer #emote-button,footer #fullscreen-button:not([hidden]),footer #view-button{display:inline-grid;place-items:center;width:30px;height:30px;min-width:0;padding:0;box-sizing:border-box}
- footer #emote-button svg,footer .fullscreen-icon{display:block;width:18px;height:18px;margin:0;vertical-align:0}
- footer #emote-button span,footer .fullscreen-words{display:none}
+ footer #settings-button,footer #emote-button,footer #fullscreen-button:not([hidden]),footer #view-button{display:inline-grid;place-items:center;width:30px;height:30px;min-width:0;padding:0;box-sizing:border-box}
+ footer #emote-button svg,footer .fullscreen-icon,footer .settings-icon,footer #view-button svg{display:block;width:18px;height:18px;margin:0;vertical-align:0}
+ footer #emote-button span,footer .fullscreen-words,footer .settings-words{display:none}
  footer #view-button{font-size:14px;line-height:1}
  /* The minimap is just tapped: no '전체 지도 M' label under it. */
  #mini-map-button span{display:none}

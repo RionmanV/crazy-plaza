@@ -4,7 +4,7 @@ import {createHooks} from './hooks.mjs'
 import {createPhone} from './phone.mjs'
 import {createArrows} from './arrows.mjs'
 import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSight,batonDamage,swingReach,customMind,thinkCustom} from './bots.mjs'
-import {npcAppearance,holdsQuestItem,questItems,endingLine} from '../shared/npcs.mjs'
+import {npcAppearance,holdsQuestItem,questItems,endingLine,npcQuestEntries,questId,questRewardItems} from '../shared/npcs.mjs'
 import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,jetSet} from '../shared/apparel.mjs'
 import {emoteIds} from '../shared/emotes.mjs'
 import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
@@ -211,7 +211,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   barrierFor(player)
   const mine=myHome(player)
   if(!player.locked.size&&!mine)return undefined
-  return {locked:[...player.locked],...(mine?{mine:{id:mine.home,label:homeLabel(mine.home),guests:mine.guests,refund:Math.floor((mine.paid??mine.price)*.8)}}:{})}
+  return {locked:[...player.locked],...(mine?{mine:{id:mine.home,label:homeLabel(mine.home),guests:mine.guests,refund:Math.floor((mine.paid??mine.price)*.8),
+   parking:mine.home.startsWith('mansion')?mansionBays.length:parkingSpots.filter(spot=>spot.home===mine.home).length}}:{})}
  }
  function setGacha(rows){
   for(const row of publicMachines(rows)) {
@@ -386,7 +387,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  function applyNpc(bot,def){
   const w=weapons[def.weapon]??weapons.fist,look=npcAppearance(def.look)
-  bot.def=def;bot.name=def.name;bot.spawnAt=[def.x,def.z]
+  bot.def=def;bot.questsOffered=npcQuestEntries(def);bot.name=def.name;bot.spawnAt=[def.x,def.z]
   bot.swing={reach:Math.max(1.7,w.range*.85),windup:Math.max(110,w.windup),every:Math.max(900,w.recover+300)}
   bot.robot=look.robot??null;bot.size=def.size??1;bot.pose=def.pose??'stand'
   bot.appearance=normalizeAppearance(look.appearance)
@@ -402,18 +403,32 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const questStep=(player,work)=>{player.questWork=(player.questWork??Promise.resolve()).then(work,work);return player.questWork}
  // A quest is done: its reward (once per account, or again every time for a repeat quest), and
  // the NPC that was asked (or the system) says so.
- function finishQuest(player,giver,speaker){
-  const q=giver.def.quest,id=giver.npcId
-  player.quests.set(id,true)
+ const questReady=(player,q)=>(q.requires??[]).every(id=>player.quests.get(id)===true)
+ const questActive=(player,giver,q)=>{
+  const id=questId(giver.npcId,q.slot)
+  return player.quests.get(id)===false&&!player.questFinishing?.has(id)
+ }
+ const questReward=q=>[q.reward?`${q.reward}G`:'',questRewardItems[q.rewardItem]].filter(Boolean).join(' + ')
+ function finishQuest(player,giver,speaker,q){
+  const id=questId(giver.npcId,q.slot)
+  player.questFinishing??=new Set()
+  player.questFinishing.add(id)
   const title=`퀘스트 완료: ${q.title}`
   const reward=()=>{
    // A repeat quest goes back to not taken, so the NPC asks again next time.
-   const after=()=>{if(q.repeat)player.quests.delete(id)}
+   const after=()=>{
+    player.questFinishing.delete(id)
+    if(q.repeat)player.quests.delete(id);else player.quests.set(id,true)
+   }
    if(!player.uid||!onQuest){after();return reply(player,title)}
-   questStep(player,()=>onQuest.finish(player.uid,id,q.reward,q.repeat===true)).then(gold=>{
-    if(gold!=null)setGold(player.uid,gold)
-    after();reply(player,title+(q.reward&&gold!=null?` · 보상 ${q.reward}G`:''))
-   },()=>{player.quests.set(id,false);reply(player,'퀘스트 보상을 주지 못했어요. 잠시 후 다시 해 보세요.')})
+   questStep(player,()=>onQuest.finish(player.uid,id,q.reward,q.repeat===true,q.rewardItem)).then(gold=>{
+    if(gold!=null){
+     setGold(player.uid,gold)
+     if(q.rewardItem)receiveChiefGift(player.uid,q.rewardItem)
+    }
+    const items=gold!=null&&questReward(q)
+    after();reply(player,title+(items?` · 보상 ${items}`:''))
+   },()=>{player.questFinishing.delete(id);reply(player,'퀘스트 보상을 주지 못했어요. 잠시 후 다시 해 보세요.')})
   }
   // The ending: a talk window on the player's screen, one line at a time (다음 moves on), the
   // player standing still; each line also shows as a speech bubble. The reward comes at the end.
@@ -456,38 +471,52 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const speak=text=>say(text,{from:bot.name,by:bot.id,to:player.id,bubble:true})
   if(bot.keeper)return talkKeeper(player,bot,speak)
   for(const giver of players.values()){
-   const q=giver.def?.quest
-   if(giver.npc==='custom'&&q?.goal==='talk'&&q.npc===bot.npcId&&giver!==bot&&player.quests.get(giver.npcId)===false)return finishQuest(player,giver,bot)
+   if(giver.npc!=='custom'||giver===bot)continue
+   const q=giver.questsOffered?.find(q=>q.goal==='talk'&&q.npc===bot.npcId&&questActive(player,giver,q))
+   if(q)return finishQuest(player,giver,bot,q)
   }
-  const q=bot.def.quest,state=player.quests.get(bot.npcId)
+  const available=q=>!player.quests.has(questId(bot.npcId,q.slot))&&questReady(player,q)
+  const offers=bot.questsOffered??[]
+  const q=offers.find(q=>questActive(player,bot,q))
+   ??offers.find(q=>!q.repeat&&available(q))??offers.find(available)
+  const id=q?questId(bot.npcId,q.slot):null,state=player.quests.get(id)
   // A bring quest: holding what it asked for, it takes it and the quest is done (taken on the spot
   // if it had not been asked yet).
   if(q?.goal==='bring'&&state!==true&&holdsQuestItem(q.item,player)){
-   if(state===undefined&&player.uid&&onQuest)questStep(player,()=>onQuest.start(player.uid,bot.npcId)).catch(()=>{})
+   if(state===undefined){
+    player.quests.set(id,false)
+    if(player.uid&&onQuest)questStep(player,()=>onQuest.start(player.uid,id)).catch(()=>{})
+   }
    player.snack=null;player.roasting=false
-   return finishQuest(player,bot,bot)
+   return finishQuest(player,bot,bot,q)
   }
   if(q&&state===undefined){
-   player.quests.set(bot.npcId,false)
-   if(player.uid&&onQuest)questStep(player,()=>onQuest.start(player.uid,bot.npcId)).catch(()=>{})
-   speak(q.text);return reply(player,`[퀘스트] ${q.title} — ${questGoal(q)}${q.reward?` · 보상 ${q.reward}G`:''}`)
+   player.quests.set(id,false)
+   if(player.uid&&onQuest)questStep(player,()=>onQuest.start(player.uid,id)).catch(()=>{
+    if(!player.questFinishing?.has(id)&&player.quests.get(id)===false)player.quests.delete(id)
+   })
+   const items=questReward(q)
+   speak(q.text);return reply(player,`[퀘스트] ${q.title} — ${questGoal(q)}${items?` · 보상 ${items}`:''}`)
   }
-  if(q&&state===false){speak(q.text);return reply(player,`[진행 중] ${q.title} — ${questGoal(q)}`)}
+  if(q&&state===false){speak(q.progress||q.text);return reply(player,`[진행 중] ${q.title} — ${questGoal(q)}`)}
+  const locked=offers.find(q=>q.locked&&!player.quests.has(questId(bot.npcId,q.slot))&&!questReady(player,q))
+  if(locked)return speak(locked.locked)
   const lines=bot.def.lines
   if(lines.length){
    player.lineAt??=new Map()
    const next=((player.lineAt.get(bot.npcId)??-1)+1)%lines.length
    player.lineAt.set(bot.npcId,next);return speak(lines[next])
   }
-  speak(q?(q.done||'고마워요!'):'...')
+  const done=offers.find(q=>player.quests.get(questId(bot.npcId,q.slot))===true)
+  speak(done?(done.done||'고마워요!'):'...')
  }
  // Visit quests: done on arriving near the spot.
  function checkVisits(player,time){
   if(player.npc||!player.quests?.size||time<(player.visitCheck??0))return
   player.visitCheck=time+250
   for(const giver of players.values()){
-   const q=giver.def?.quest
-   if(giver.npc==='custom'&&q?.goal==='visit'&&player.quests.get(giver.npcId)===false&&Math.hypot(player.x-q.x,player.z-q.z)<=q.radius)finishQuest(player,giver,null)
+   if(giver.npc!=='custom'||!giver.questsOffered?.length)continue
+   for(const q of giver.questsOffered)if(q.goal==='visit'&&questActive(player,giver,q)&&Math.hypot(player.x-q.x,player.z-q.z)<=q.radius)finishQuest(player,giver,null,q)
   }
  }
  const alive=p=>players.get(p.token)===p&&!p.respawnAt
@@ -686,7 +715,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    Object.assign(player.hunt,{taken:false,kills:0})
    reply(player,`의뢰를 포기했어요. ${keeper.name}에게 다시 말을 걸면 또 받을 수 있어요.`)
   }
-  if(Number.isSafeInteger(command.questDrop)&&player.quests?.get(command.questDrop)===false){
+  if(Number.isSafeInteger(command.questDrop)&&player.quests?.get(command.questDrop)===false&&!player.questFinishing?.has(command.questDrop)){
    const id=command.questDrop;player.quests.delete(id)
    if(player.uid&&onQuest?.drop)questStep(player,()=>onQuest.drop(player.uid,id)).catch(()=>{})
    reply(player,'퀘스트를 포기했어요. 주민에게 다시 말을 걸면 또 받을 수 있어요.')
@@ -924,11 +953,15 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators,apartmentTv:[...apartmentTv]}:{}),lift,liftSite:player.ridingLift}
   const quests=[]
   if(player.quests?.size)for(const bot of occupants){
-   if(bot.npc!=='custom'||!bot.def.quest||!player.quests.has(bot.npcId))continue
-   const q=bot.def.quest
-   // Where to go, for 지도에 표시: the spot, the NPC to talk to, or (bring) the giver itself.
-   const goal=q.goal==='visit'?q:q.goal==='talk'?occupants.find(p=>p.npc==='custom'&&p.npcId===q.npc)??bot:bot
-   quests.push({id:bot.npcId,title:q.title,goal:questGoal(q),giver:bot.name,reward:q.reward,done:player.quests.get(bot.npcId),repeat:q.repeat===true,x:Math.round(goal.x),z:Math.round(goal.z)})
+   if(bot.npc!=='custom'||!bot.questsOffered?.length)continue
+   for(const q of bot.questsOffered){
+    const id=questId(bot.npcId,q.slot)
+    if(!player.quests.has(id))continue
+    // Where to go, for 지도에 표시: the spot, the NPC to talk to, or (bring) the giver itself.
+    const goal=q.goal==='visit'?q:q.goal==='talk'?occupants.find(p=>p.npc==='custom'&&p.npcId===q.npc)??bot:bot
+    quests.push({id,title:q.title,goal:questGoal(q),giver:bot.name,reward:q.reward,
+     ...(q.rewardItem?{rewardItem:questRewardItems[q.rewardItem]}:{}),done:player.quests.get(id),repeat:q.repeat===true,x:Math.round(goal.x),z:Math.round(goal.z)})
+   }
   }
   // 관리인's hunting job (id -1).
   if(player.hunt?.taken){
@@ -952,7 +985,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(p.npc==='aiduck'&&ducks?{aiduck:ducks.viewOf(p,player)}:{}),
    ...(p.npc==='assistant'?{assistant:{desk:p.desk,owner:helpers?.ownerOf(p)?.name??(p.ownerUid?'(자리 비움)':null),mine:!!helpers?.isMine(p,player),left:helpers?.isMine(p,player)?helpers.leftOf(p):null,order:p.order,guard:!!p.guard,wheel:p.wheel!==false,price:helpers?.price??0}}:{}),
    ...(p.npc&&p.npc!=='decoy'?{npc:p.npc,dealt:Math.round(p.dealt),bonks:p.bonks,bonkX:p.bonkX,bonkZ:p.bonkZ,angry:!!p.mind?.chase}:{}),
-   ...(p.npc==='custom'?{robot:p.robot,npcId:p.npcId,monster:p.monster,talk:!!(p.def.lines.length||p.def.quest),attitude:p.def.attitude,invincible:!p.def.attackable,size:p.size??1,pose:p.pose??'stand'}:{})
+   ...(p.npc==='custom'?{robot:p.robot,npcId:p.npcId,monster:p.monster,talk:!!(p.def.lines.length||p.questsOffered?.length),attitude:p.def.attitude,invincible:!p.def.attackable,size:p.size??1,pose:p.pose??'stand'}:{})
   }))}
  }
  // A chat line. Lines starting with / are commands (admins only).

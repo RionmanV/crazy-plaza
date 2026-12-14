@@ -1,8 +1,7 @@
 import * as T from 'three'
 import {riverDistance,terrainFloor,riverLevel,pond} from '../../server/shared/world.mjs'
 import {lakes,lakeBank,river,riverBankBounds,riverFlow} from '../../server/shared/terrain.mjs'
-import {pool,lagoon,stream} from '../../server/shared/jungle.mjs'
-import {distanceToLine} from '../../server/shared/curve.mjs'
+
 
 // The river and the two lakes it joins, sunk below the grass: a sloped earth bank all round
 // (the same slope ducks walk down: bankHeight) and one shared water surface over both lakes and
@@ -23,11 +22,8 @@ const riverBasin:Basin={
   })],
  edge:(x:number,z:number)=>Math.min(riverDistance(x,z)-river.width/2-river.bank,...lakes.map(l=>shore(l,x,z)-lakeBank))
 }
-export const jungleWaterBounds=bounds(Math.min(pool.x-pool.r,lagoon.x-lagoon.r)-3,Math.max(pool.x+pool.r,lagoon.x+lagoon.r)+3,
- Math.min(pool.z-pool.r,lagoon.z-lagoon.r)-3,Math.max(pool.z+pool.r,lagoon.z+lagoon.r)+3)
-const jungleBasin={...jungleWaterBounds,level:0,edge:(x:number,z:number)=>Math.min(shore(pool,x,z),shore(lagoon,x,z),distanceToLine(x,z,stream.points)-stream.width/2)}
 const pondBasin={...bounds(pond.x-pond.r-2,pond.x+pond.r+2,pond.z-pond.r-2,pond.z+pond.r+2),level:0,edge:(x:number,z:number)=>shore(pond,x,z)}
-const basins=[riverBasin,jungleBasin,pondBasin]
+const basins=[riverBasin,pondBasin]
 
 // Sample only the columns alongside a shore or channel. Lakes may be moved far apart, so scanning
 // their whole bounding rectangle would make the map build cost depend on all the empty land inside.
@@ -194,9 +190,7 @@ float ripple(vec2 p){
 
 // The outline of the sunken ground (river, lakes and their banks together), traced from the same
 // grid (marching squares) just outside the top of the banks: the holes cut in the grass plane.
-let jungleShore:T.Vector2[][]|undefined
-export const jungleWaterOutlines=()=>jungleShore??=waterOutlines(jungleBasin)
-export const waterwayOutlines=()=>[...waterOutlines(riverBasin),...jungleWaterOutlines(),...waterOutlines(pondBasin)]
+export const waterwayOutlines=()=>[...waterOutlines(riverBasin),...waterOutlines(pondBasin)]
 function waterOutlines(box:Basin):T.Vector2[][]{
  const {nz,cells}=grid(box)
  const margin=.1

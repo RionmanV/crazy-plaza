@@ -5,7 +5,7 @@ import {mapScenery,type Scenery} from './MapScenery'
 import './map-editor.css'
 import {arena,baseHouses,halfSize,house,pond,regions} from '../../server/shared/world.mjs'
 import {carousel,flowerClock,lakes,playground,springs,trampolinePark} from '../../server/shared/terrain.mjs'
-import {editRoadSpec,jungleRoads,lakeBank,lakeIds,layPlazaRoads,terrainRegions,nearestOnLines,plazaRoadsFor,ringRoad,riverHandles,watersFor,type RoadSpec,type Ribbon} from '../../server/shared/terrain.mjs'
+import {editRoadSpec,lakeBank,lakeIds,layPlazaRoads,terrainRegions,nearestOnLines,plazaRoadsFor,ringRoad,riverHandles,watersFor,type RoadSpec,type Ribbon} from '../../server/shared/terrain.mjs'
 import {asphaltMarkings,compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadSurfaces} from '../world/RoadSurfaces'
 import {distanceToLine} from '../../server/shared/curve.mjs'
 import {baseCarSpawns,vehicleName,vehicles} from '../../server/shared/cars.mjs'
@@ -209,7 +209,7 @@ function objectsOf(from:Layout){
 // building's paths follow it) and the ring road, each before the layout's own edit.
 function baseRoadsFor(from:Layout):BaseRoad[]{
  return [...plazaRoadsFor(from).map(spec=>({key:spec.key!,name:namedRoad(spec.key!)?.name,width:spec.width,color:spec.color,points:spec.points as [number,number][],kind:spec.asphalt?'asphalt' as const:'paved' as const,...(spec.drive?{drive:true}:{}),...(spec.closed?{closed:true}:{})})),
-  ...jungleRoads,{...ringRoad,kind:'asphalt'}]
+  {...ringRoad,kind:'asphalt'}]
 }
 let objects:MapObject[]=[],appliedObjects=new Map<string,MapObject>(),liveRoads:BaseRoad[]=[]
 const rebuildRoads=()=>{liveRoads=baseRoadsFor(layout);roadsChanged()}

@@ -19,6 +19,7 @@
 import {characters} from './characters.mjs'
 import {weapons} from './weapons.mjs'
 import {insideMap,mapHalfSize} from './map-layout.mjs'
+import {gearNames} from './gear.mjs'
 import {roastStage} from './marshmallow.mjs'
 
 export const npcLooks = [
@@ -36,6 +37,12 @@ export const npcMoves = {stand: '제자리', wander: '주변 산책'}
 export const npcWeapons = ['fist', 'baton', 'hammer', 'toy_hammer', 'katana']
 export const npcLimit = 40
 export const questGoals = {visit: '장소 가기', talk: 'NPC에게 말 걸기', bring: '물건 가져다주기'}
+export const maxQuestSlot=5
+const questStride=2**32
+export const questId=(npc,slot=0)=>slot*questStride+npc
+export const questRef=id=>({npc:id%questStride,slot:Math.floor(id/questStride)})
+export const npcQuestEntries=def=>[...(def.quest?[{...def.quest,slot:0}]:[]),...(def.quests??[])].sort((a,b)=>a.slot-b.slot)
+export const questRewardItems=Object.fromEntries(Object.entries(gearNames).map(([id,[name]])=>[id,name]))
 export const npcPoses = {stand: '서 있기', crouchCry: '웅크려 울기'}
 // What a bring quest can ask for, and whether a player is holding it.
 export const questItems = {marshmallowPerfect: '노릇하게 잘 구운 마시멜로', marshmallow: '마시멜로 (아무거나)'}
@@ -96,13 +103,14 @@ export function normalizeNpc(raw) {
   enabled: flag(raw.enabled ?? true, '사용')
  }
  if(!insideMap(def.x,def.z,2))fail('NPC 위치가 맵 밖이에요')
- const q = raw.quest
- if (q != null && q !== false) {
+ const readQuest=q=>{
   if (typeof q !== 'object' || Array.isArray(q)) fail('퀘스트 정보가 이상해요')
   const goal = pick(q.goal ?? 'visit', Object.keys(questGoals), '퀘스트 목표')
   const ending = q.ending ?? []
   if (!Array.isArray(ending) || ending.length > 8) fail('마무리 대화: 8줄까지예요')
-  def.quest = {
+  const requires=q.requires??[]
+  if(!Array.isArray(requires)||requires.length>8)fail('선행 퀘스트는 최대 8개예요')
+  const quest = {
    title: text(q.title, 24, '퀘스트 제목'),
    text: text(q.text, 200, '퀘스트 설명'),
    goal,
@@ -116,9 +124,42 @@ export function normalizeNpc(raw) {
    done: text(q.done, 120, '완료 대사', true),
    ending: ending.map((line, i) => text(line, 120, `마무리 대화 ${i + 1}`)).filter(l => endingLine(l).text)
   }
-  if(goal==='visit'&&!insideMap(def.quest.x,def.quest.z,2))fail('퀘스트 목표 위치가 맵 밖이에요')
+  if(q.rewardItem)quest.rewardItem=pick(q.rewardItem,Object.keys(questRewardItems),'보상 장비')
+  if(requires.length)quest.requires=[...new Set(requires.map(id=>number(id,1,questId(1e9,maxQuestSlot),'선행 퀘스트 번호',true)))]
+  if(q.progress)quest.progress=text(q.progress,200,'진행 중 대사',true)
+  if(q.locked)quest.locked=text(q.locked,120,'선행 조건 미충족 대사',true)
+  if(goal==='visit'&&!insideMap(quest.x,quest.z,2))fail('퀘스트 목표 위치가 맵 밖이에요')
+  return quest
+ }
+ if(raw.quest!=null&&raw.quest!==false)def.quest=readQuest(raw.quest)
+ if(raw.quests!==undefined){
+  if(!Array.isArray(raw.quests)||raw.quests.length>maxQuestSlot)fail('추가 퀘스트 목록을 확인해 주세요')
+  const slots=new Set()
+  def.quests=raw.quests.map(q=>{
+   const slot=number(q?.slot,1,maxQuestSlot,'퀘스트 슬롯',true)
+   if(slots.has(slot))fail('같은 퀘스트 슬롯이 두 번 나와요')
+   slots.add(slot);return {...readQuest(q),slot}
+  })
  }
  return def
+}
+
+export function checkQuestChains(npcs){
+ const quests=new Map(npcs.flatMap(({id,def})=>npcQuestEntries(def).map(q=>[questId(id,q.slot),q])))
+ const visited=new Set(),path=new Set()
+ function visit(id){
+  if(path.has(id))fail('선행 퀘스트가 서로를 필요로 하는 순환 연결이에요')
+  if(visited.has(id))return
+  path.add(id)
+  for(const required of quests.get(id)?.requires??[]){
+   const next=quests.get(required)
+   if(!next)fail('선행 퀘스트가 없어요. 연결을 먼저 수정해 주세요')
+   if(next.repeat)fail('반복 퀘스트는 선행 퀘스트로 지정할 수 없어요')
+   visit(required)
+  }
+  path.delete(id);visited.add(id)
+ }
+ for(const id of quests.keys())visit(id)
 }
 
 // The look as the game draws it: a robot kind, or an animal's appearance (and clothes).

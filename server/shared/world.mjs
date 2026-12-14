@@ -2,7 +2,7 @@ import {center} from './center.mjs'
 import {dungeon,dungeonYard,dungeonBraziers,dungeonRocks} from './dungeon.mjs'
 import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {baseCityScenery,cityObstacles,cityRegions,buildings,inCity,parkBenches,parkLamps} from './city.mjs'
-import {jungleObstacles,jungleTrees,jungleRegions,jungleArea,inJungle,jungleClear,pool,lagoon,stream,streamBox,jungleCamp} from './jungle.mjs'
+import {baseGiantTrees,giantTrees,jungleTrees,jungleArea,jungleDepth,inJungle} from './jungle.mjs'
 import {buildingParts,toWorld,doorHalf,wall as buildingWall} from './buildings.mjs'
 import {estates,mansionClearance,garageGround,mansionSolids,mansionDoors} from './mansion.mjs'
 import {observatory,observatoryClearance,observatorySolids,observatoryDoors} from './observatory.mjs'
@@ -103,7 +103,7 @@ export const regions = [
  {x:72,z:-362,label:'들꽃 마을'},
  ...lakes.map(l=>({x:l.x,z:l.z,label:l.label})),
  ...cityRegions,
- ...jungleRegions
+ {x:jungleArea.x,z:jungleArea.z,label:'초록 정글'}
 ]
 // Planters, market stalls and padded obstacles leave irregular paths between them.
 export const stalls = [[-5.5,5],[5.5,5],[-5.5,-5],[5.5,-5]].map(([x,z])=>[market.x+x,market.z+z])
@@ -224,7 +224,7 @@ function jungleFringe(seed){
   const x=+(j.x+Math.cos(a)*(edge+out)).toFixed(1),z=+(j.z+Math.sin(a)*(edge+out)).toFixed(1)
   // Fewer the further out into the meadow.
   if(rand()>Math.min(1,1.15-out/22))continue
-  const ok=out<0?jungleClear(x,z,1.5)&&out>-4:openGround(x,z,2)
+  const ok=out<0?jungleDepth(x,z)>=2&&out>-4:openGround(x,z,2)
   if(!ok||[...oldTrees,...bandTrees,...list,...jungleTrees].some(([tx,tz])=>Math.abs(x-tx)<3.4&&Math.abs(z-tz)<3.4))continue
   list.push([x,z])
  }
@@ -232,7 +232,7 @@ function jungleFringe(seed){
 }
 const fringeTrees = jungleFringe(737)
 // Keep explicit edits from older generated scenery when its original placement is replaced.
-const treeIds=new Set([...oldTrees,...bandTrees,...fringeTrees,...jungleTrees,...baseCityScenery.map(({x,z})=>[x,z])].map(([x,z])=>sceneryKey('tree',x,z)))
+const treeIds=new Set([...oldTrees,...bandTrees,...fringeTrees,...jungleTrees,...baseGiantTrees,...baseCityScenery.map(({x,z})=>[x,z])].map(([x,z])=>sceneryKey('tree',x,z)))
 const editedTrees=Object.keys(storedMapLayout.scenery).flatMap(id=>{
  if(!id.startsWith('tree:')||treeIds.has(id))return []
  const point=id.slice(5).split(',').map(Number)
@@ -304,7 +304,7 @@ function roadBenches(){
    const side=(n+k)%2?1:-1,nx=(b[1]-a[1])/len*side,nz=-(b[0]-a[0])/len*side
    const off=road.width/2+1.5,x=+(pts[i][0]+nx*off).toFixed(2),z=+(pts[i][1]+nz*off).toFixed(2)
    // Not among a campfire's log benches either.
-   if([camp,jungleCamp].some(c=>Math.hypot(x-c.x,z-c.z)<6.4))continue
+   if([camp].some(c=>Math.hypot(x-c.x,z-c.z)<6.4))continue
    if(besideOneRoad(x,z)&&freeSpot(x,z,1.2))list.push([x,z,Math.atan2(-nx,-nz)])
   }
  })
@@ -316,13 +316,13 @@ export const benches=[...plazaBenches.filter(([x,z])=>freeSpot(x,z,1.1)),...road
 // 모닥불 벤치: four backless log benches round each campfire, facing the fire (same size as a
 // plaza bench, so two ducks fit on each). [x, z, yaw]
 export const campBenchRing=3.7
-export const campBenches=[camp,jungleCamp].flatMap(c=>[0,1,2,3].map(i=>{
+export const campBenches=[camp].flatMap(c=>[0,1,2,3].map(i=>{
  const a=i*Math.PI/2,x=+(c.x+Math.cos(a)*campBenchRing).toFixed(2),z=+(c.z+Math.sin(a)*campBenchRing).toFixed(2)
  return [x,z,Math.atan2(c.x-x,c.z-z)]
 }))
 anchored('camp',campBenches.slice(0,4))
 // 마시멜로 통: one beside each campfire, between two benches.
-export const marshmallowBoxes=[camp,jungleCamp].map(c=>({x:+(c.x+2.3).toFixed(2),z:+(c.z+2.3).toFixed(2)}))
+export const marshmallowBoxes=[camp].map(c=>({x:+(c.x+2.3).toFixed(2),z:+(c.z+2.3).toFixed(2)}))
 export const lamps=[]
 {
  for(const [k,road] of roads.entries()){
@@ -472,7 +472,7 @@ export const obstacles = [
  ...mazeWalls.map(wall=>({...wall,top:maze.height})),
  carouselBody,carouselPole,...playgroundSolids,clockPost,gardenPool,stageWall,
  ...cityObstacles,
- ...jungleObstacles,
+ ...giantTrees.map(([x,z,r])=>({x,z,r})),
  ...buildingSolids.flat().map(({x,z,w,d,top,bottom,yaw})=>({x,z,w,d,top,bottom,...(yaw?{yaw}:{})})),
  ...estates.flatMap(e=>mansionSolids.map(e.offset)),...observatorySolids,
  ...shops.flatMap(shopSolids)
@@ -502,7 +502,7 @@ function overlaps(o,x,z,radius){
  if(o.cos!==undefined){const lx=dx*o.cos-dz*o.sin;dz=dx*o.sin+dz*o.cos;dx=lx}
  return Math.hypot(Math.max(0,Math.abs(dx)-o.w),Math.max(0,Math.abs(dz)-o.d))<radius
 }
-// Deep water: the lakes, the pond, the river and the jungle's pool, stream and lagoon. The
+// The lakes, the pond and the river. The
 // bottom shelves down from the bank over a few units; deeper than swimDepth a duck swims.
 export const swimDepth=.75, floatAt=-.3, springDepth=.5
 export const riverLevel=waterLevel
@@ -541,11 +541,10 @@ export function bankHeight(x,z){
  return h
 }
 export function swimmingAt(x,y,z){return waterDepth(x,z)>swimDepth&&y<waterSurface(x,z)-.15}
-const basins=[...lakes.map(l=>({x:l.x,z:l.z,r:l.r,deep:4})),{...pond,deep:2.2},{x:pool.x,z:pool.z,r:pool.r,deep:4.5},{x:lagoon.x,z:lagoon.z,r:lagoon.r,deep:2.6},
+const basins=[...lakes.map(l=>({x:l.x,z:l.z,r:l.r,deep:4})),{...pond,deep:2.2},
  // The hot springs: a shallow warm pool, waist-deep in the middle (too shallow to swim in).
  ...springs.map(p=>({x:p.x,z:p.z,r:p.r,deep:springDepth}))]
 const shelf=(inside,deep,width)=>deep*Math.min(1,Math.max(0,inside)/width)
-const channel=(line,x,z,deep)=>{const inside=line.width/2-distanceToLine(x,z,line.points);return inside>0?shelf(inside,deep,Math.min(2.2,line.width*.25)):0}
 export function waterDepth(x,z){
  let depth=parkDepth(x,z)
  for(const b of basins){const inside=b.r-Math.hypot(x-b.x,z-b.z);if(inside>0)depth=Math.max(depth,shelf(inside,b.deep,Math.min(4,b.r*.4)))}
@@ -554,7 +553,7 @@ export function waterDepth(x,z){
  const inside=river.width/2-riverDistance(x,z)
  if(inside>0)depth=Math.max(depth,shelf(inside,1.8,1.6))
  if(depth)return depth
- if(x>streamBox.x0&&x<streamBox.x1&&z>streamBox.z0&&z<streamBox.z1)return channel(stream,x,z,1.4)
+
  return 0
 }
 // The bare surface profile, independent of the floors, decks and other solids built over it.

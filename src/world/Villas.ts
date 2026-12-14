@@ -11,7 +11,7 @@ import type {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 // 솔바람 저택 1~3호 (shared/villas.mjs): the solid pieces drawn as walls, floors, steps and
 // railings; windows on the outer walls; the 대저택's furniture and fixtures (Mansion.ts) plus a few
 // new pieces (신발장, 화분, 책상, 파라솔 테이블, 빨래 건조대); the 소방봉; doors that swing open; and
-// the three parking spaces beside each house. Inside a villa the floors above you and the walls
+// the parking space beside each house. Inside a villa the floors above you and the walls
 // between you and the camera (front and east) are hidden, like the 대저택.
 const {w:W,d:D,upper:U,roof:R}=villaSize
 const looks=[
@@ -133,7 +133,7 @@ export class Villas{
    for(let k=0;k<4;k++)box(room,[0xf2c14e,0x7cbf8a,0xf6f2ea,0x5c8ccf][k],x-w+.25+k*.45,y+.82,z,.36,.6,.02)
   }
  }
- // Each house's three spaces: asphalt with white lines and the space number.
+ // Asphalt with white lines and the space number.
  private parking(root:T.Group,i:number){
   const home=villaHomes[i]
   home.parking.forEach((p,slot)=>{

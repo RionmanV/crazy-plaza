@@ -3,8 +3,7 @@ import {halfSize,maxHealth,obstacles,regions,pond,arena,market,houses,house,road
 import {shops} from '../../server/shared/shops.mjs'
 import {river,bridges,mudPatches,terrainRegions,lakes,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden} from '../../server/shared/terrain.mjs'
 import {buildings,park} from '../../server/shared/city.mjs'
-import {stream,pool,lagoon,giantTrees,temple,jungleArea} from '../../server/shared/jungle.mjs'
-import {blobOutline} from '../../server/shared/blob.mjs'
+import {giantTrees} from '../../server/shared/jungle.mjs'
 import {clampMapPoint} from '../../server/shared/map-layout.mjs'
 import {corners} from '../../server/shared/city.mjs'
 import {trailColors} from './Landscape'
@@ -159,7 +158,7 @@ export class MapView {
   // The jungle's darker ground and its giant trees; the city's blocks and roads.
   // The jungle up to its wandering edge, with a softer band where it thins into the meadow.
   const shape=(points:number[][],color:string)=>{ctx.fillStyle=color;ctx.beginPath();points.forEach(([x,z],i)=>i?ctx.lineTo(x,z):ctx.moveTo(x,z));ctx.closePath();ctx.fill()}
-  shape(blobOutline(jungleArea,160,9),'#8aac64');shape(blobOutline(jungleArea,160,0),'#6f9750')
+
   ctx.fillStyle='#4f7a43'
   for(const [x,z,r] of giantTrees){ctx.beginPath();ctx.arc(x,z,r+3.2,0,Math.PI*2);ctx.fill()}
   ctx.fillStyle='#8fb46a';ctx.fillRect(park.x0,park.z0,park.x1-park.x0,park.z1-park.z0)
@@ -171,7 +170,7 @@ export class MapView {
    ctx.beginPath();route.points.forEach(([x,z],i)=>i?ctx.lineTo(x,z):ctx.moveTo(x,z));ctx.stroke()
   }
   for(const place of terrainRegions)mark(place.x,place.z,place.r,place.color)
-  roads.forEach(trace);trace(river);trace(stream)
+  roads.forEach(trace);trace(river)
   // 크레이지 베이: the paved ground inside the castle wall, the wall itself, the lazy river and
   // its cave arm, the lagoon (with its islands), the pools, the hall and the slide tower.
   shape(wallOutline,'#e6d6b4')
@@ -190,7 +189,7 @@ export class MapView {
    ctx.fillRect(-b.w,-b.d,b.w*2,b.d*2);ctx.restore()
   }
   for(const l of lakes)mark(l.x,l.z,l.r,river.color)
-  mark(pool.x,pool.z,pool.r,river.color);mark(lagoon.x,lagoon.z,lagoon.r,river.color)
+
   for(const {x,z,yaw,width,length} of bridges){
    ctx.save();ctx.translate(x,z);ctx.rotate(-yaw);ctx.fillStyle='#99724f'
    ctx.fillRect(-width/2,-length/2,width,length);ctx.restore()
@@ -236,7 +235,7 @@ export class MapView {
   }
   const roofs:Record<string,string>={center:'#e9f1f4',dungeon:'#e8b862'}
   for(const b of buildings)shape(corners(b),roofs[b.type])
-  ctx.fillStyle='#b8ab8a';ctx.fillRect(temple.x-temple.half,temple.z-temple.half,temple.half*2,temple.half*2)
+
   document.querySelector('#mini-map-button')!.addEventListener('click',()=>this.toggleMap())
   document.querySelector('#controls-button')!.addEventListener('click',()=>this.toggleHelp())
   document.querySelector('#close-map')!.addEventListener('click',()=>this.toggleMap())

@@ -1,5 +1,5 @@
 import {sampleCurve,distanceToSegment,distanceToLine} from './curve.mjs'
-import {trailSpecs,stream,streamBox,jungleArea,inJungle} from './jungle.mjs'
+import {jungleArea,inJungle} from './jungle.mjs'
 import {cityArea,inCity,ringX,ringPoint,cityRoadSpecs} from './city.mjs'
 import {waterpark,parkEntrance,parkSpring,parkOutdoorSpring} from './waterpark.mjs'
 import {mansion,mansionHome,mansionPaths} from './mansion.mjs'
@@ -222,7 +222,7 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
  applyVillas(baseVillaSpots,layout).forEach(v=>{
   const end=onVillaStreet(v)?villaStreet[2][1]-2.6:v.z+villaSize.d+4
   specs.push({...road(2.4,'#dcc6a2',[[fix(v.x+villaDoorsLocal[0].x),fix(v.z+villaSize.d+.2)],[fix(v.x+villaDoorsLocal[0].x),fix(end)]]),key:`villa${v.number}-door`},
-   {...road(villaParkingX[2]-villaParkingX[0]+villaParkingSpace.w*2,'#cfc2a8',[[fix(v.x+villaParkingX[1]),fix(v.z+villaParkingZ+villaParkingSpace.d)],[fix(v.x+villaParkingX[1]),fix(end)]]),key:`villa${v.number}-parking`})
+   {...road(villaParkingSpace.w*2,'#cfc2a8',[[fix(v.x+villaParkingX[0]),fix(v.z+villaParkingZ+villaParkingSpace.d)],[fix(v.x+villaParkingX[0]),fix(end)]]),key:`villa${v.number}-parking`})
  })
  const count=new Map()
  for(const h of applyShops(baseHalls,layout,true).filter(h=>h.kind!=='realty')){
@@ -269,8 +269,7 @@ export function editRoadSpec(spec,change){
   ...(asphaltNow?{asphalt:true,color:asphalt}:{asphalt:false,color:spec.asphalt&&change.kind==='paved'?'#dfc7a0':spec.color})}
 }
 // The ribbons a set of plaza road specs become (split at the ring, outside parts asphalt).
-export const jungleRoads=trailSpecs.map((spec,i)=>({...spec,key:`jungle-trail-${i+1}`,name:`정글 흙길 ${i+1}`}))
-const appliedSpecs=[...routeSpecs,...jungleRoads].map(spec=>editRoadSpec(spec,storedMapLayout.baseRoads[spec.key])).filter(Boolean)
+const appliedSpecs=routeSpecs.map(spec=>editRoadSpec(spec,storedMapLayout.baseRoads[spec.key])).filter(Boolean)
 const ringSpec={width:plazaRingWidth,color:asphalt,asphalt:true,ring:true,points:plazaRing}
 const paved=(spec,curve,width)=>({width:spec.width,color:spec.color,kind:spec.asphalt?'asphalt':'paved',lanes:spec.lanes,layer:spec.layer,points:spec.meets&&curve?trimAtRing(sampleCurve(spec.points),spec.meets,curve,width):sampleCurve(spec.points)})
 export function layPlazaRoads(specs,layout=storedMapLayout){
@@ -379,16 +378,7 @@ export const riverBankBounds=(()=>{
 // The boat dock on each lake's near (+z) shore: a wooden deck from the foot of the bank out over
 // the water, a little above it (boats wait either side of its end).
 export const lakeDocks = lakes.map(l => ({x: l.x + 6, z: l.z + l.r - 1.75, w: 1, d: 2.75}))
-function flowAlong(line,x,z){
- for(let i=1;i<line.points.length;i++){
-  const a=line.points[i-1],b=line.points[i]
-  if(distanceToSegment(x,z,a,b)>line.width/2)continue
-  const length=Math.hypot(b[0]-a[0],b[1]-a[1])
-  if(length>0)return {x:(b[0]-a[0])/length,z:(b[1]-a[1])/length}
- }
- return null
-}
-// Which way the water pushes at (x,z): the plaza's river or the jungle stream, else null.
+// Which way the plaza's river pushes at (x,z).
 const riverFlowCells=new Map(),flowCell=8
 for(let i=1;i<river.points.length;i++){
  const a=river.points[i-1],b=river.points[i],r=river.width/2
@@ -409,7 +399,6 @@ export function riverFlow(x,z,underBridge=false){
    if(length>0)return {x:dx/length,z:dz/length}
   }
  }
- if(x>streamBox.x0&&x<streamBox.x1&&z>streamBox.z0&&z<streamBox.z1)return flowAlong(stream,x,z)
  return null
 }
 

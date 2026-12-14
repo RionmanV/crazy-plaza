@@ -2,6 +2,34 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 import {createPostgresStore} from '../db/postgres.mjs'
+import {questId} from '../shared/npcs.mjs'
+
+test('PostgreSQL: NPC 퀘스트 칸별로 진행과 골드·장비 보상을 한 번만 저장한다',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href)
+ const hash=randomBytes(32).toString('hex')
+ let npc
+ try{
+  await store.createGuest(hash)
+  const {id,gold}=await store.session(hash)
+  npc=await store.saveNpc(null,{name:'퀘스트 테스트'})
+  const extra=questId(npc,2)
+  await store.startQuest(id,npc)
+  await store.startQuest(id,extra)
+  assert.equal(await store.finishQuest(id,extra,25,false,'straw'),String(BigInt(gold)+25n))
+  assert.equal(await store.finishQuest(id,extra,25,false,'straw'),null)
+  assert.deepEqual(await store.questStates(id),{[npc]:false,[extra]:true})
+  assert.ok((await store.inventory(id)).gear.includes('straw'))
+  await store.dropQuest(id,npc)
+  assert.deepEqual(await store.questStates(id),{[extra]:true})
+ }finally{
+  if(npc)await store.deleteNpc(npc)
+  await store.revoke(hash)
+  await store.close()
+ }
+})
 
 test('PostgreSQL: 차량별 앞좌석 설정이 집 저장과 재접속 뒤에도 유지된다',
  {skip:!process.env.TEST_DATABASE_URL},async()=>{
