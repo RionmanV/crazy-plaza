@@ -25,7 +25,7 @@ import {createAssistants,assistantMind} from './assistant.mjs'
 import {createTaxis} from './taxi.mjs'
 import {createDucks} from './aiduck.mjs'
 import {assistant} from '../shared/assistant.mjs'
-import {planRoute,autoSteer,indoors} from '../shared/autopilot.mjs'
+import {planRoute,replanAuto,autoSteer,indoors} from '../shared/autopilot.mjs'
 import {onRapids,carSpawns,exitCar,driveCar,bumpVehicles,velocityOf,carOverlap,pushFromCars,specOf,carBlocked,hasHorn,canBeam,vehicleName,aquaticY,isAquatic,surfCraft,isBus,hasCabin,cabinFloor,cabinDoorInside,camperRestSeat,camperTarget,canEnterCamper,busToWorld,busWalk,atBusDoorInside,atBusDoorOutside,busDoorOutside,busSeatNear,busStandFrom,ownedCars,camperBedSeat,selfDriving,worldToBus} from '../shared/cars.mjs'
 import {parkWave,parkSurfStep,wavePeriod,onDiveDeck,diveLaunch,diveDrift,rideStartAt,rideAt,waterRides,foodStalls,foodBites,foodHeal,waterCannons,cannonTurn,cannonArc,cannonPush,cannonHits,cannonLift,bucketPouring,bucketSplash} from '../shared/waterpark.mjs'
 import {knockProp,restoreProps,propsNear,propSnapshot} from '../shared/props.mjs'
@@ -2005,19 +2005,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     // Taking the wheel (any key) turns the autopilot off.
     if(!driver.npc&&(Math.abs(driver.gas)>.05||Math.abs(driver.steer)>.05)){stopAuto(car);reply(driver,'직접 운전해서 자율 주행을 껐어요.')}
     else{
-     if(auto.replan){
-      auto.replan=false
-      const rejoin=auto.loop?auto.route.findIndex(([x,z],i)=>i>auto.i&&Math.hypot(x-car.x,z-car.z)>=18):-1
-      const [x,z]=auto.route[rejoin]??auto.goal
-      const detour=planRoute(car.x,car.z,x,z,undefined,auto.avoid,car.kind??'car')
-      if(detour){
-       const route=rejoin<0?detour:[...detour,...auto.route.slice(rejoin+1)]
-       Object.assign(auto,{route,i:0})
-       if(car.auto)car.auto.route=route.map(([x,z])=>[r1(x),r1(z)])
-      }
-     }
-     const bodies=[...players.values()].filter(p=>p.car<0&&!p.respawnAt&&!(p.bus>=0)&&p.y<1.5&&Math.hypot(p.x-car.x,p.z-car.z)<14)
-     const others=activeCars().filter(o=>o!==car&&!o.heldBy&&!isAquatic(o)&&Math.hypot(o.x-car.x,o.z-car.z)<32)
+     if(auto.replan&&replanAuto(car,auto)&&car.auto)car.auto.route=auto.route.map(([x,z])=>[r1(x),r1(z)])
+     const taxi=car.kind==='taxi'
+     const floor=garageGround(car.x,car.z)
+     const bodies=taxi
+      ?open.botTraffic.people.filter(p=>Math.abs(p.y-floor)<1.5&&Math.hypot(p.x-car.x,p.z-car.z)<14)
+      :[...players.values()].filter(p=>p.car<0&&!p.respawnAt&&!(p.bus>=0)&&p.y<1.5&&Math.hypot(p.x-car.x,p.z-car.z)<14)
+     const others=activeCars().filter(o=>o!==car&&!o.heldBy&&!isAquatic(o)&&Math.hypot(o.x-car.x,o.z-car.z)<32&&
+      (!taxi||!o.display&&!o.sunk&&Math.abs(garageGround(o.x,o.z)-floor)<1.5))
      const step=autoSteer(car,auto,dt,bodies,others);gas=step.gas;steer=step.steer
      // How far along the route it is (screens draw only what is still ahead).
      if(car.auto)car.auto.at=auto.i

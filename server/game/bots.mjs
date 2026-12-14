@@ -5,7 +5,7 @@ import {onBridge,roads} from '../shared/terrain.mjs'
 import {clearAt,waterDepth} from '../shared/world.mjs'
 import {nightness} from '../shared/daytime.mjs'
 import {weapons} from '../shared/weapons.mjs'
-import {carOverlap} from '../shared/cars.mjs'
+import {canReachCar,carAccessPoints,carOverlap} from '../shared/cars.mjs'
 
 // How far a bot keeps chasing someone who hurt it: about what the screen shows fully zoomed out.
 export const botSight = 32
@@ -32,7 +32,7 @@ export function clearPath(x,z,tx,tz,open,swims=false,y=0,blocked=()=>false){
 }
 
 const neighbours=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]
-function routeAround(x,z,tx,tz,open,swims=false,y=0,blocked){
+function routeAround(x,z,tx,tz,open,swims=false,y=0,blocked,exact=false){
  const step=1,limit=13,start={i:0,j:0,x,z,cost:0,remain:Math.hypot(tx-x,tz-z),parent:null}
  const frontier=[start],visited=new Map([['0,0',0]])
  let best=start
@@ -40,7 +40,7 @@ function routeAround(x,z,tx,tz,open,swims=false,y=0,blocked){
   frontier.sort((a,b)=>(b.cost+b.remain*1.18)-(a.cost+a.remain*1.18))
   const node=frontier.pop()
   if(node.remain<best.remain)best=node
-  if(node.remain<step)break
+  if(node.remain<step&&(!exact||clearPath(node.x,node.z,tx,tz,open,swims,y,blocked))){best=node;break}
   for(const [di,dj] of neighbours){
    const i=node.i+di,j=node.j+dj
    if(Math.abs(i)>limit||Math.abs(j)>limit)continue
@@ -53,6 +53,10 @@ function routeAround(x,z,tx,tz,open,swims=false,y=0,blocked){
   }
  }
  const path=[]
+ if(exact){
+  if(best.remain>=step||!clearPath(best.x,best.z,tx,tz,open,swims,y,blocked))return null
+  path.push({x:tx,z:tz})
+ }
  for(let node=best;node.parent;node=node.parent)path.unshift(node)
  return path
 }
@@ -186,11 +190,41 @@ export const head = (bot, tx, tz, pace, dt, open, time) => {
   }
   tx=next.x;tz=next.z
  }else m.path=[]
+ walkToward(bot,tx,tz,pace,dt)
+}
+function walkToward(bot,tx,tz,pace,dt){
  const dx = tx - bot.x, dz = tz - bot.z, d = Math.hypot(dx, dz)
  if (d < .01) return stop(bot)
  bot.moveX = dx / d * pace; bot.moveZ = dz / d * pace; bot.running = pace > 1
  if (bot.running) {bot.moveX = dx / d; bot.moveZ = dz / d}
  face(bot, dx, dz, dt)
+}
+
+// Keep the car itself in the walking obstacles so the bot goes around its front or rear.
+export function approachCar(bot,car,seat,open,time,dt){
+ const y=bot.y??0
+ const nearby=(open.botTraffic?.cars??[]).filter(other=>other!==car&&Math.hypot(other.x-car.x,other.z-car.z)<15&&!carOverlap(bot.x,bot.z,other,.1))
+ const onCar=carOverlap(bot.x,bot.z,car,0)
+ const blocked=(x,z)=>(!onCar&&carOverlap(x,z,car,.15))||nearby.some(other=>carOverlap(x,z,other,.15))
+ let approach=bot.mind.carApproach
+ if(!approach||approach.car!==car||approach.seat!==seat||time>=approach.until||Math.hypot(approach.x-car.x,approach.z-car.z)>.55||
+    Math.abs(approach.yaw-car.yaw)>.25){
+  let path=[]
+  for(const point of carAccessPoints(car,open,seat)){
+   if(blocked(point.x,point.z))continue
+   if(clearPath(bot.x,bot.z,point.x,point.z,open,false,y,blocked)){path=[point];break}
+   const detour=routeAround(bot.x,bot.z,point.x,point.z,open,false,y,blocked,true)
+   if(detour){path=detour;break}
+  }
+  approach=bot.mind.carApproach={car,seat,x:car.x,z:car.z,yaw:car.yaw,until:time+900,path}
+ }
+ const path=approach.path
+ while(path.length>1&&Math.hypot(path[0].x-bot.x,path[0].z-bot.z)<.34)path.shift()
+ const next=path[0]
+ if(!next||!clearPath(bot.x,bot.z,next.x,next.z,open,false,y,blocked)){stop(bot);return false}
+ if(path.length===1&&Math.hypot(next.x-bot.x,next.z-bot.z)<.7&&canReachCar(bot,car,open)){stop(bot);return true}
+ walkToward(bot,next.x,next.z,path.length===1&&Math.hypot(next.x-bot.x,next.z-bot.z)<1.2?.75:2,dt)
+ return false
 }
 
 // One think step: sets moveX/moveZ/running/yaw like a player's input would. Returns true when it

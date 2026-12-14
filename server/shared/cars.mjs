@@ -215,17 +215,17 @@ export function canReachCar(player,car,doors){
  }
  return true
 }
-// Each seat gets out on its own side first.
-export function exitCar(car,doors,seat=0){
+// A seat prefers its own side, with the other side and the ends as fallbacks.
+export function* carAccessPoints(car,doors,seat=0){
  const spec=specOf(car),side=(spec.seatsAt[seat]?.[0]??1)<0?-Math.PI/2:Math.PI/2
  for(const angle of [side,-side,Math.PI,0]){
   const yaw=car.yaw+angle,away=angle===0||angle===Math.PI?spec.l+.62:spec.w+.88
   const x=car.x+Math.sin(yaw)*away,z=car.z+Math.cos(yaw)*away
   const y=garageGround(x,z)
-  if(canReachCar({x,z,y},car,doors))return {x,z,y:isAquatic(car)?aquaticY({x,z})-.24:y}
+  if(canReachCar({x,z,y},car,doors))yield {x,z,y:isAquatic(car)?aquaticY({x,z})-.24:y}
  }
- return null
 }
+export const exitCar=(car,doors,seat=0)=>carAccessPoints(car,doors,seat).next().value??null
 // The seat closest to where the player stands: 0 = driver (front left), 1 = front passenger,
 // 2/3 = back seats (Retona). A bike has only the driver's seat.
 const seatOrder=(player,car)=>{

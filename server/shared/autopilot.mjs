@@ -9,7 +9,7 @@
 //  autoSteer – follows the route by looking a little ahead, slowing for bends, for the goal and
 //              for anyone standing in the way. Stuck: it notes the spot in front as blocked,
 //              backs up and plans again around it.
-import {carBlocked,specOf} from './cars.mjs'
+import {carBlocked,specOf,velocityOf} from './cars.mjs'
 import {waterDepth,circleBlocked} from './world.mjs'
 import {halfSize,onPath} from './terrain.mjs'
 import {inCity,buildingAt} from './city.mjs'
@@ -168,17 +168,28 @@ function onRouteAhead(route, i, car, o, reach, ahead) {
  return false
 }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+export function replanAuto(car,auto){
+ auto.replan=false
+ const rejoin=auto.loop?auto.route.findIndex(([x,z],i)=>i>auto.i&&Math.hypot(x-car.x,z-car.z)>=18):-1
+ const [x,z]=auto.route[rejoin]??auto.goal
+ const detour=planRoute(car.x,car.z,x,z,undefined,auto.avoid,car.kind??'car')
+ if(!detour)return false
+ const route=rejoin<0?detour:[...detour,...auto.route.slice(rejoin+1)]
+ Object.assign(auto,{route,i:0,checkAt:0,clear:undefined})
+ return true
+}
 // One tick of driving along auto.route: returns {gas, steer, done}. auto keeps its own state
 // (index, stuck timer). bodies: [{x, z}] of whoever might be in the way.
 export function autoSteer(car, auto, dt, bodies = [], others = []) {
- const spec = specOf(car), route = auto.route, speed = car.speed ?? 0
+ const spec = specOf(car), route = auto.route, speed = car.speed ?? 0, taxi=car.kind==='taxi'
  // A parked car (or one stopped) on the road ahead: its cells go off the route and the way is
  // planned again round it, before getting there. Cars on the move are slowed for below.
- auto.passed ??= new Set()
+ auto.passed ??= new Map()
  for (const o of others) {
-  if (auto.passed.has(o.id) || Math.abs(o.speed ?? 0) > 1 || Math.hypot(o.x - car.x, o.z - car.z) > 30) continue
+  const seen=auto.passed.get(o.id),motion=velocityOf(o)
+  if (seen&&(!taxi||Math.hypot(seen.x-o.x,seen.z-o.z)<2) || (taxi?Math.hypot(motion.x,motion.z):Math.abs(o.speed??0))>1 || Math.hypot(o.x-car.x,o.z-car.z)>30) continue
   if (!onRouteAhead(route, auto.i, car, o, spec.w + specOf(o).l * .6 + 1.4, 30)) continue
-  auto.passed.add(o.id); auto.avoid ??= new Set()
+  auto.passed.set(o.id,{x:o.x,z:o.z}); auto.avoid ??= new Set()
   const os = specOf(o), fx = Math.sin(o.yaw ?? 0), fz = Math.cos(o.yaw ?? 0)
   // Every cell whose middle is close enough that this car would scrape it.
   const room = spec.w + os.w + 1.4
@@ -194,7 +205,7 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  while(auto.i<route.length-1){
   const point=route[auto.i],next=route[auto.i+1]
   const distance=Math.hypot(point[0]-car.x,point[1]-car.z)
-  if(distance>=6||!auto.loop&&distance>1.5&&!shortcut([car.x,car.z],next,Infinity,auto.avoid,car.kind??'car'))break
+  if(distance>=6||(!auto.loop||taxi&&auto.avoid?.size)&&distance>1.5&&!shortcut([car.x,car.z],next,Infinity,auto.avoid,car.kind??'car'))break
   auto.i++
  }
  const [gx, gz] = route.at(-1), left = Math.hypot(gx - car.x, gz - car.z)
@@ -222,7 +233,7 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  }
  if (target !== route[auto.i] && (auto.checkAt = (auto.checkAt ?? 0) - dt) <= 0) {
   auto.checkAt = .25
-  auto.clear = auto.loop?lineClear(car.kind??'car',car.x,car.z,target[0],target[1]):shortcut([car.x,car.z],target,Infinity,auto.avoid,car.kind??'car')
+  auto.clear = auto.loop&&!(taxi&&auto.avoid?.size)?lineClear(car.kind??'car',car.x,car.z,target[0],target[1]):shortcut([car.x,car.z],target,Infinity,auto.avoid,car.kind??'car')
  }
  if (auto.clear === false) target = route[auto.i]
  const diff = wrap(Math.atan2(target[0] - car.x, target[1] - car.z) - car.yaw)
@@ -242,20 +253,36 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  if(pedestrian&&auto.pedestrianWait>1.5){
   auto.pedestrianWait=0
   auto.avoid??=new Set()
-  const distance=Math.max(1,Math.hypot(pedestrian.x-car.x,pedestrian.z-car.z))
-  const sideX=(pedestrian.z-car.z)/distance,sideZ=(car.x-pedestrian.x)/distance
-  for(const offset of [-spec.w,0,spec.w]){
-   auto.avoid.add(keyOf(toCell(pedestrian.x+sideX*offset),toCell(pedestrian.z+sideZ*offset)))
+  if(taxi){
+   const room=spec.w+1.1
+   for(const x of [-room,0,room])for(const z of [-room,0,room]){
+    auto.avoid.add(keyOf(toCell(pedestrian.x+x),toCell(pedestrian.z+z)))
+   }
+  }else{
+   const distance=Math.max(1,Math.hypot(pedestrian.x-car.x,pedestrian.z-car.z))
+   const sideX=(pedestrian.z-car.z)/distance,sideZ=(car.x-pedestrian.x)/distance
+   for(const offset of [-spec.w,0,spec.w]){
+    auto.avoid.add(keyOf(toCell(pedestrian.x+sideX*offset),toCell(pedestrian.z+sideZ*offset)))
+   }
   }
   auto.back=.75
   auto.backSteer=0
  }
  for (const o of others) {
-  if (Math.abs(o.speed ?? 0) <= 1) continue
   const os = specOf(o), dx = o.x - car.x, dz = o.z - car.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
-  if (along > 0 && along < spec.l + os.l + 10 && side < spec.w + os.w + .5) want = Math.min(want, along < spec.l + os.l + 2 ? 0 : 5)
+  if(!taxi){
+   if(Math.abs(o.speed??0)>1&&along>0&&along<spec.l+os.l+10&&side<spec.w+os.w+.5)want=Math.min(want,along<spec.l+os.l+2?0:5)
+   continue
+  }
+  const angle=o.yaw-car.yaw,cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle))
+  const width=os.w*cos+os.l*sin,length=os.l*cos+os.w*sin
+  if(along<=0||along>spec.l+length+10||side>=spec.w+width+.35)continue
+  const motion=velocityOf(o),aheadSpeed=Math.max(0,motion.x*fx+motion.z*fz)
+  const clearance=along-spec.l-length
+  want=Math.min(want,clearance<.9?0:aheadSpeed+Math.min(5,(clearance-.9)*2))
  }
- const gas = want === 0 ? (speed > .3 ? -1 : 0) : speed < want ? 1 : speed > want + 2.5 ? -1 : 0
+ const brakeMargin=taxi?Math.min(2.5,want*.35):2.5
+ const gas = want === 0 ? (speed > .3 ? -1 : 0) : speed < want ? 1 : speed > want + brakeMargin ? -1 : 0
  // Stuck against something: back up turning the other way, then plan again.
  if (gas > 0 && Math.abs(speed) < .8) auto.stuck = (auto.stuck ?? 0) + dt; else auto.stuck = 0
  if (auto.stuck > 1.3) {

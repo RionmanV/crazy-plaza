@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlaza} from '../game/room.mjs'
 import {createTaxis} from '../game/taxi.mjs'
+import {approachCar} from '../game/bots.mjs'
+import {autoSteer,replanAuto} from '../shared/autopilot.mjs'
 import {taxiFare} from '../shared/taxi.mjs'
-import {busToWorld} from '../shared/cars.mjs'
+import {busToWorld,carOverlap,driveCar} from '../shared/cars.mjs'
 
 test('택시 기본 20G에 30m마다 1G가 붙는다',()=>{
  assert.deepEqual([0,29.9,30,60].map(taxiFare),[20,20,21,22])
@@ -111,6 +113,7 @@ test('빈 택시를 두 번 들이받으면 경고하고 세 번째에 요금 �
 
 test('앞을 막은 차에 두 번 경고하고 끼임 복귀 없이 길막에 대응한다',()=>{
  const cars=[],players=new Map(),lines=[],routes=new Map()
+ let shots=0
  const fleet=createTaxis({
   cars,players,open:[],
   placeCar(kind,x,z,yaw){
@@ -125,7 +128,7 @@ test('앞을 막은 차에 두 번 경고하고 끼임 복귀 없이 길막에 �
   },
   follow:(car,route)=>routes.set(car.id,{route,loop:true,i:0}),
   stopAuto:car=>routes.delete(car.id),autoOf:car=>routes.get(car.id),
-  seatTaken:()=>false,vehicleTarget:player=>player,rifle:()=>{},say:line=>lines.push(line)
+  seatTaken:()=>false,vehicleTarget:player=>player,rifle:()=>{shots++},say:line=>lines.push(line)
  })
  const taxi=cars[0],{x,z,yaw}=taxi
  const blocker={id:cars.length,kind:'car',x:x+Math.sin(yaw)*5.5,z:z+Math.cos(yaw)*5.5,yaw:yaw+Math.PI/2,speed:0}
@@ -135,9 +138,43 @@ test('앞을 막은 차에 두 번 경고하고 끼임 복귀 없이 길막에 �
  assert.ok(lines.includes('저기요, 좀 비켜 주실래요?'))
  assert.ok(lines.includes('안 비켜?! 영업 방해야!'))
  assert.deepEqual([taxi.x,taxi.z,taxi.taxi.mode],[x,z,'cruise'])
+ assert.equal(shots,0)
  fleet.tick(14000,.05)
  assert.equal(taxi.taxi.mode,'shoot')
  assert.equal(taxi.taxi.passenger,'driver')
+ assert.equal(shots,1)
+})
+
+test('기사는 옆 차와 택시 차체를 피해 운전석 쪽으로 돌아간다',()=>{
+ const taxi={kind:'taxi',x:100,z:76,yaw:0}
+ const parked={kind:'car',x:100,z:80,yaw:Math.PI/2}
+ const driver={x:97,z:76,y:0,yaw:0,mind:{}}
+ const open=Object.assign([],{botTraffic:{cars:[taxi,parked]}})
+ let ready=false
+ for(let i=0;i<160&&!ready;i++){
+  ready=approachCar(driver,taxi,0,open,i*50,.05)
+  driver.x+=driver.moveX*.18
+  driver.z+=driver.moveZ*.18
+  assert.ok(!carOverlap(driver.x,driver.z,taxi)&&!carOverlap(driver.x,driver.z,parked))
+ }
+ assert.ok(ready)
+ assert.ok(driver.x>taxi.x)
+})
+
+for(const [obstacleName,pedestrian] of [['보행자',true],['정차 차량',false]])test(`순찰 택시는 ${obstacleName} 옆으로 지나 순찰을 이어 간다`,()=>{
+ const taxi={kind:'taxi',x:100,z:60,yaw:0,speed:0}
+ const auto={route:[[100,60],[100,70],[100,80],[100,90],[100,100]],i:0,loop:true,goal:[100,100],top:12}
+ const obstacle={id:1,kind:'car',x:100,z:72,yaw:Math.PI/2,speed:0}
+ const bodies=pedestrian?[obstacle]:[],cars=pedestrian?[]:[obstacle]
+ let done=false
+ for(let i=0;i<600&&!done;i++){
+  if(auto.replan)replanAuto(taxi,auto)
+  const step=autoSteer(taxi,auto,.05,bodies,cars)
+  driveCar(taxi,step.gas,step.steer,.05,[])
+  assert.ok(!carOverlap(taxi.x,taxi.z,obstacle))
+  done=step.done
+ }
+ assert.ok(done&&taxi.z>96)
 })
 
 test('택시 동승자가 요금을 내면 한 번만 차감되고 하차 대기 시간이 지나면 모두 내린다',async()=>{
