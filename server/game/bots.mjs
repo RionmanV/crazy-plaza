@@ -168,8 +168,22 @@ export const head = (bot, tx, tz, pace, dt, open, time) => {
    m.path=routeAround(bot.x,bot.z,tx,tz,open,swims,y,blocked)
    m.navX=tx;m.navZ=tz;m.replanAt=time+780
   }
-  const next=m.path[0]
-  if(!next||!clearPath(bot.x,bot.z,next.x,next.z,open,swims,y,blocked))return stop(bot)
+  let next=m.path[0]
+  if(!next||!clearPath(bot.x,bot.z,next.x,next.z,open,swims,y,blocked)){
+   // No way round the cars and people in the way: planned by the walls alone (shoving past
+   // them beats standing there). That plan is kept a moment, not worked out every step.
+   next=null
+   if(cars.length||people.length){
+    if(clearPath(bot.x,bot.z,tx,tz,open,swims,y))next={x:tx,z:tz}
+    else{
+     if(!m.wall||time>=m.wall.at||Math.hypot(tx-m.wall.tx,tz-m.wall.tz)>1.6)m.wall={path:routeAround(bot.x,bot.z,tx,tz,open,swims,y),at:time+780,tx,tz}
+     while(m.wall.path.length&&Math.hypot(m.wall.path[0].x-bot.x,m.wall.path[0].z-bot.z)<.40)m.wall.path.shift()
+     const w=m.wall.path[0]
+     if(w&&clearPath(bot.x,bot.z,w.x,w.z,open,swims,y))next=w
+    }
+   }
+   if(!next)return stop(bot)
+  }
   tx=next.x;tz=next.z
  }else m.path=[]
  const dx = tx - bot.x, dz = tz - bot.z, d = Math.hypot(dx, dz)

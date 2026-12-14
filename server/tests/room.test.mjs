@@ -4766,3 +4766,25 @@ test('a taxi comes when called, drives to the spot picked and chases a passenger
  assert.equal(last.players.find(p=>p.npc==='taxi'&&p.car<0)?.weapon,'ak47')
 
 })
+
+// Boxed in by cars and ducks with no way round: a bot on its way pushes past rather than stand there.
+test('a bot with no way round the cars and ducks in its way still gets going', async () => {
+ const {head,botMind}=await import('../game/bots.mjs')
+ const {carOverlap}=await import('../shared/cars.mjs')
+ // A ring of cars and ducks round the target, so every way in is shut.
+ const cars=[],people=[]
+ for(let k=0;k<8;k++){const a=k*Math.PI/4;cars.push({kind:'car',x:200+Math.sin(a)*4.2,z:Math.cos(a)*4.2,yaw:a+Math.PI/2,speed:0,vx:0,vz:0})}
+ for(let k=0;k<8;k++){const a=(k+.5)*Math.PI/4;people.push({x:200+Math.sin(a)*3,z:Math.cos(a)*3,y:0})}
+ const open=Object.assign(()=>true,{botTraffic:{cars,people}})
+ const bot={x:180,z:0,y:0,yaw:0,mind:botMind(180,0),moveX:0,moveZ:0}
+ let stood=0
+ for(let k=0;k<300;k++){
+  head(bot,200,0,1,.05,open,k*50)
+  if(!bot.moveX&&!bot.moveZ)stood++
+  // Cars and ducks shove it out, the way room.mjs does.
+  bot.x+=bot.moveX*3*.05;bot.z+=bot.moveZ*3*.05
+  for(const c of cars){const p=carOverlap(bot.x,bot.z,c);if(p){bot.x+=p.x;bot.z+=p.z}}
+ }
+ assert.ok(stood<20,`stood still ${stood} steps`)
+ assert.ok(Math.hypot(bot.x-200,bot.z)<8,`got up to them (${bot.x.toFixed(1)}, ${bot.z.toFixed(1)})`)
+})
