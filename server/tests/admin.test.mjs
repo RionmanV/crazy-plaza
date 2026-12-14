@@ -283,7 +283,7 @@ test('admin program NPC tab: make, change and delete NPCs (checked, logged, in t
   assert.deepEqual(empty.npcs,[])
   assert.deepEqual(empty.builtIn.filter(b=>b.editable).map(b=>b.kind).sort(),['bell','grandma'])
   for(const kind of ['clerk','citizen','assistant','dummy'])assert.equal((await call('/npcs/fixed/'+kind,{x:1,z:2})).status,400)
-  assert.equal((await call('/npcs/fixed/bell',{x:900,z:1})).status,400)
+  assert.equal((await call('/npcs/fixed/bell',{x:1000,z:1000})).status,400)
   for(const x of [30,31.75]){
    const moved=await call('/npcs/fixed/grandma',{x,z:22})
    assert.equal(moved.status,200)

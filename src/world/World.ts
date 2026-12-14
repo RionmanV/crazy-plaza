@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {storedMapLayout} from '../../server/shared/map-layout.mjs'
-import {hash,meadowPatches} from './Meadow'
+import {hash,liveMeadowPatches,pineAt,treeSeed} from './Meadow'
 import {estates} from '../../server/shared/mansion.mjs'
 import {Mansion} from './Mansion'
 import {box,oval,cylinder,mesh,blob,xray} from '../core/shapes'
@@ -37,7 +37,6 @@ import {InteriorLighting,shopCutBase} from './InteriorLighting'
 import {Props} from './Props'
 import {stampField,type Stamp} from './stamps'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
-import {forest,inCircle} from '../../server/shared/terrain.mjs'
 import {campfires} from '../../server/shared/plaza-interactions.mjs'
 import {halfSize,trees,baseMapTrees,firstJungleTree,props,house,houses,houseRoofStyles,pond,arena,market,stalls,bumpers,moveAcross,houseAt,waterDepth,waterSurface,groundAt,fountainSite} from '../../server/shared/world.mjs'
 
@@ -96,7 +95,7 @@ export class World {
   terrainGround(s)
   this.waterways=new Waterways(scene)
   await step(.08,'숲과 언덕을 만드는 중…')
-  this.landscape=new Landscape(s,scene,trees,omitRoads)
+  this.landscape=new Landscape(s,scene,omitRoads)
   await step(.2,'워터파크를 채우는 중…')
   this.waterpark=new WaterPark(s,scene)
   await step(.32,'광장과 집을 짓는 중…')
@@ -163,7 +162,7 @@ export class World {
   const geometry=new T.IcosahedronGeometry(1,0),paint=new T.MeshStandardMaterial({color:0x71965b,roughness:1})
   const grove=new T.InstancedMesh(geometry,paint,trees.length),marker=new T.Object3D()
   trees.forEach(([x,z],i)=>{
-   const pine=i>=26&&i%2===0
+   const pine=i<firstJungleTree&&pineAt(baseMapTrees[i][0],baseMapTrees[i][1])
    marker.position.set(x,pine?3.15:2.8,z);marker.scale.set(pine?1.69:1.53,pine?1.84:1.65,1.44)
    marker.rotation.y=baseMapTrees[i][0];marker.updateMatrix();grove.setMatrixAt(i,marker.matrix)
   })
@@ -260,19 +259,19 @@ export class World {
   }
   if(prop.kind==='tree'){
    const [x,z]=trees[id]
+   const [originalX,originalZ]=baseMapTrees[id]
    if(id>=firstJungleTree){
-    const h=hash(id+.5)
+    const seed=treeSeed(originalX,originalZ),h=hash(seed+.5)
     if(h<.35){
      // A palm: the lean in five steps, the height in three; turned as a whole (its fronds were
      // turned by id before, its lean always the same way: now both vary).
-     const lean=Math.round((hash(id+3)-.5)*.5/.125)*.125,top=4.2+Math.round(h/.35*2)*.525
-     return {key:'palm:'+lean+':'+top,matrix:place(x,0,z,id),build:g=>this.palm(g,0,0,lean,top,0)}
+     const lean=Math.round((hash(seed+3)-.5)*.5/.125)*.125,top=4.2+Math.round(h/.35*2)*.525
+     return {key:'palm:'+lean+':'+top,matrix:place(x,0,z,seed),build:g=>this.palm(g,0,0,lean,top,0)}
     }
-    const top=3.84+Math.round((h-.35)/.65*2)*.78,dark=h>.7,vines=id%3===0
+    const top=3.84+Math.round((h-.35)/.65*2)*.78,dark=h>.7,vines=seed%3===0
     return {key:'broad:'+top+':'+dark+':'+vines,matrix:place(x,0,z),build:g=>this.broadTree(g,0,0,top,dark,vines)}
    }
-   const [originalX,originalZ]=baseMapTrees[id]
-   if(inCircle(originalX,originalZ,forest)||id>=26&&id%2===0)return {key:'pine',matrix:place(x,0,z,originalX),build:g=>this.pine(g,0,0,0)}
+   if(pineAt(originalX,originalZ))return {key:'pine',matrix:place(x,0,z,originalX),build:g=>this.pine(g,0,0,0)}
    // The crown's height is kept by stretching the whole tree a little.
    const green=originalX%2?0x86ae68:0x74a477,h=2.8+Math.abs(originalX%3)*.2
    return {key:'tree:'+green,matrix:place(x,0,z,originalX,h/3.1),build:g=>this.tree(g,0,0,green,3.1,0)}
@@ -290,9 +289,9 @@ export class World {
   if(prop.kind==='lamp'){lamp(p,prop.x,prop.base??0,prop.z,prop.yaw??0,prop.style==='plaza'||prop.style==='camp'?'street':prop.style);return}
   if(prop.kind==='tree'){
    const [x,z]=trees[id]
-   if(id>=firstJungleTree){this.jungleTree(p,x,z,id);snowCoat(p);return}
    const [originalX,originalZ]=baseMapTrees[id]
-   if(inCircle(originalX,originalZ,forest)||id>=26&&id%2===0)this.pine(p,x,z,originalX)
+   if(id>=firstJungleTree){this.jungleTree(p,x,z,treeSeed(originalX,originalZ));snowCoat(p);return}
+   if(pineAt(originalX,originalZ))this.pine(p,x,z,originalX)
    else this.tree(p,x,z,originalX%2?0x86ae68:0x74a477,2.8+Math.abs(originalX%3)*.2,originalX)
    snowCoat(p)
    return
@@ -437,7 +436,7 @@ export class World {
   const stamps:Stamp[]=[],at3=new T.Vector3(),turn=new T.Quaternion(),size=new T.Vector3()
   const place=(x:number,y:number,z:number,yaw:number,sx:number,sy=sx,sz=sx)=>
    new T.Matrix4().compose(at3.set(x,y,z),turn.setFromAxisAngle(yAxis,yaw),size.set(sx,sy,sz))
-  for(const {kind,i,x,z} of meadowPatches()){
+  for(const {kind,i,x,z} of liveMeadowPatches()){
    if(kind==='flowers'){
     stamps.push({key:'flowers:'+i%4,matrix:place(x,0,z,-i,1),build:g=>{
      for(let k=0;k<3;k++){
@@ -471,12 +470,17 @@ export class World {
  }
  // A wooden fence all round the edge of the world, with bushes along it.
  private fence(s:T.Object3D){
-  const e=H-.6
-  for(const side of [-1,1])for(const along of ['x','z'] as const){
-   const at=(t:number):[number,number]=>along==='x'?[t,side*e]:[side*e,t]
-   for(let t=-e;t<=e;t+=2.6){const [x,z]=at(t);box(s,0x9a6b48,x,.45,z,.2,.9,.2)}
-   for(const y of [.35,.72]){const [x,z]=at(0);box(s,0xb3825a,x,y,z,along==='x'?e*2:.08,.09,along==='x'?.08:e*2)}
-   for(let t=-e+3;t<e;t+=7){const [x,z]=at(t+hash(t)*3),i=Math.round(t);blob(s,i%2?0x5f8f4c:0x6f9e58,x-side*(along==='z'?1.6:0),.7,z-side*(along==='x'?1.6:0),1.4,1+hash(i)*.5,1.4)}
+  const radius=H-.6,rails=512,step=Math.PI*2/rails
+  const length=2*radius*Math.sin(step/2),middle=radius*Math.cos(step/2)
+  for(let i=0;i<rails;i++){
+   const angle=(i+.5)*step
+   for(const y of [.35,.72])box(s,0xb3825a,Math.cos(angle)*middle,y,Math.sin(angle)*middle,.08,.09,length+.03).rotation.y=-angle
+   for(let p=0;p<4;p++){
+    const a=(i+p/4)*step
+    box(s,0x9a6b48,Math.cos(a)*radius,.45,Math.sin(a)*radius,.2,.9,.2)
+   }
+   const a=(i+hash(i))*step
+   blob(s,i%2?0x5f8f4c:0x6f9e58,Math.cos(a)*(radius-1.6),.7,Math.sin(a)*(radius-1.6),1.4,1+hash(i+1)*.5,1.4)
   }
  }
  // Swing doors toward their shared open/closed state.

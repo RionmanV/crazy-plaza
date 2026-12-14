@@ -1,6 +1,11 @@
 import storedLayout from './map-layout.json' with {type:'json'}
 
-export const mapHalfSize = 840
+export const mapHalfSize = 1200
+export const insideMap=(x,z,margin=0,radius=mapHalfSize)=>Math.hypot(x,z)<=radius-margin
+export function clampMapPoint(x,z,margin=0){
+ const scale=Math.min(1,(mapHalfSize-margin)/(Math.hypot(x,z)||1))
+ return {x:x*scale,z:z*scale}
+}
 export const landVehicles = ['car','retona','bike','cybertruck','bicycle','scooter','bus','camper']
 export const houseStyles = ['붉은 지붕 집','푸른 지붕 집','초록 지붕 집','황토색 지붕 집']
 export const retiredHousingKinds=['townhouse','apartment']
@@ -12,7 +17,7 @@ export const sceneryKey=(kind,x,z)=>`${kind}:${+x.toFixed(3)},${+z.toFixed(3)}`
 // 중형주택 (솔바람 저택) and 대저택: homes sold at 부동산. 중형주택 can be moved and added (up to
 // maxVillas, the ids the database allows); the one 대저택 can only be moved.
 export const homeTypes = {villa:{name:'중형주택'},mansion:{name:'대저택'}}
-export const decorKinds=['tree','boulder','grass','bench','lamp']
+export const decorKinds=['tree','boulder','bush','grass','bench','lamp']
 export const maxMansions=4
 export const maxVillas = 9
 // 아파트A (shared/apartments.mjs): five storeys with a lift; placed in the editor, up to maxApartments.
@@ -110,7 +115,7 @@ export const editableVehicle = vehicle => !vehicle.display && landVehicles.inclu
 
 export const fixedNpcIds=['grandma','bell']
 export function validNpcPosition({kind,x,z}){
- return fixedNpcIds.includes(kind)&&[x,z].every(v=>Number.isFinite(v)&&Math.abs(v)<=mapHalfSize-6)
+ return fixedNpcIds.includes(kind)&&Number.isFinite(x)&&Number.isFinite(z)&&insideMap(x,z,6)
 }
 export function fixedNpcAt(kind,layout=storedMapLayout){
  if(!fixedNpcIds.includes(kind))throw new Error('고정 NPC를 확인해 주세요.')
@@ -123,7 +128,7 @@ const emptyLayout = {version:1,houses:{},vehicles:{},additions:[],shops:{},roads
 export function readLayout(input, limit) {
  const record = value => value && typeof value==='object' && !Array.isArray(value)
  const point = value => record(value) && Number.isFinite(value.x) && Number.isFinite(value.z) &&
-  Math.abs(value.x)<=limit-6 && Math.abs(value.z)<=limit-6
+  insideMap(value.x,value.z,6,limit)
  const yaw = value => Number.isFinite(value) && Math.abs(value)<=Math.PI*2
  if(input?.version!==1 || !record(input.houses) || !record(input.vehicles) || !Array.isArray(input.additions)){
   throw new Error('맵 배치 파일 형식이 올바르지 않아요.')
@@ -135,7 +140,8 @@ export function readLayout(input, limit) {
   npcs[id]={x:p.x,z:p.z}
  }
  const removed=input.removed??[]
- if(!Array.isArray(removed)||removed.length>512||removed.some(key=>typeof key!=='string'||!/^(houses|vehicles|shops|homes):[\w.,:-]{1,100}$/.test(key)))throw new Error('삭제한 물체 목록을 확인해 주세요.')
+ if(!Array.isArray(removed)||removed.length>512||removed.some(key=>typeof key!=='string'||
+  !/^(houses|vehicles|shops|homes):[\w.,:-]{1,100}$/.test(key)&&!/^scenery:(tree|boulder|bush):-?[\d.]+,-?[\d.]+$/.test(key)))throw new Error('삭제한 물체 목록을 확인해 주세요.')
  const validName=name=>typeof name==='string'&&name.trim().length>0&&name.trim().length<=32
  const homeInfo=input.homeInfo??{},realtyNames=input.realtyNames??{}
  const realties=new Set(['realty',...input.additions.filter(a=>a?.kind==='realty').map(a=>a.id)])
@@ -153,7 +159,7 @@ export function readLayout(input, limit) {
  const sceneryEdits=input.scenery??{}
  if(!record(sceneryEdits)||Object.keys(sceneryEdits).length>512)throw new Error('소품 배치를 확인해 주세요. 한 파일에 소품을 최대 512개까지 옮길 수 있어요.')
  for(const [key,position] of Object.entries(sceneryEdits)){
-  if(!/^(tree|bench|lamp|boulder|building|hydrant|bin|busStop|trafficLight):-?[\d.]+,-?[\d.]+$/.test(key)||!point(position)||position.yaw!==undefined&&!yaw(position.yaw))throw new Error('소품 위치나 방향을 확인해 주세요.')
+  if(!/^(tree|bench|lamp|boulder|bush|building|hydrant|bin|busStop|trafficLight):-?[\d.]+,-?[\d.]+$/.test(key)||!point(position)||position.yaw!==undefined&&!yaw(position.yaw))throw new Error('소품 위치나 방향을 확인해 주세요.')
  }
  if(!record(landmarkEdits))throw new Error('명소 배치 형식이 올바르지 않아요.')
  for(const [id,position] of Object.entries(landmarkEdits))if(id!=='skatePark'&&id!=='crossroads'&&(!landmarkIds.includes(id)||!point(position)))throw new Error('명소 배치를 확인해 주세요.')

@@ -3,7 +3,7 @@ import {box,cylinder,blob,textured,flat,rect,circle,material,mesh,leaf,lowBall,s
 import {sign} from '../core/textures'
 import {temple,templeStair,templeTop,templePlaza,shrinePillars,columns,cliff,pool,treeHouse,treeLedges,deckRails,
  ruins,ruinWalls,jungleCamp,campTents,jungleClear,giantTrees,jungleArea,jungleDepth,lagoon} from '../../server/shared/jungle.mjs'
-import {isNearRoad,riverFlow} from '../../server/shared/terrain.mjs'
+import {isNearRoad,onBridge,riverFlow} from '../../server/shared/terrain.mjs'
 import {random} from '../../server/shared/random.mjs'
 import {waterDepth} from '../../server/shared/world.mjs'
 import {jungleWaterBounds,jungleWaterOutlines} from './Waterways'
@@ -107,7 +107,7 @@ export class Jungle{
    const x=J.x-reach+rand()*reach*2,z=J.z-reach+rand()*reach*2,kind=rand()
    // Past the edge the plants thin out into the meadow, keeping off its paths and the river.
    const out=-jungleDepth(x,z)
-   if(out>24)continue
+   if(out>24||onBridge(x,z,.9))continue
    if(out>-4){if(rand()>.9-(out+4)/24||isNearRoad(x,z,.6)||riverFlow(x,z))continue}
    else if(!jungleClear(x,z,.4))continue
    if(giantTrees.some(([tx,tz,r])=>Math.abs(tx-x)<r+.8&&Math.abs(tz-z)<r+.8))continue

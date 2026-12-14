@@ -1,5 +1,6 @@
 import {vehicles} from './cars.mjs'
-import {clearAt,fall,groundAt,grounded,halfSize,houseAt,obstacles,playerRadius} from './world.mjs'
+import {clearAt,fall,groundAt,grounded,houseAt,obstacles,playerRadius} from './world.mjs'
+import {insideMap} from './map-layout.mjs'
 
 export const flightLimit=7.5
 const tallest=Math.max(14,...obstacles.map(o=>o.top??0))
@@ -28,7 +29,7 @@ export function flightTap(state,time){
 
 export function flightClear(x,z,y,open){
  if(y<roofHeight)return clearAt(x,z,open,y)
- if(Math.max(Math.abs(x),Math.abs(z))>halfSize-playerRadius)return false
+ if(!insideMap(x,z,playerRadius))return false
  if(y>=tallest)return true
  return !obstacles.some(o=>{
   if(o.house!==undefined||y>=(o.top??14)-.001||o.bottom!==undefined&&y+1.3<=o.bottom+.001)return false

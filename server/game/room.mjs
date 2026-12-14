@@ -38,7 +38,7 @@ import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFo
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,onPath,pathBoost} from '../shared/terrain.mjs'
 import {fireNear,roastTime,snackHeal} from '../shared/marshmallow.mjs'
-import {fixedNpcAt,fixedNpcIds,validNpcPosition} from '../shared/map-layout.mjs'
+import {clampMapPoint,insideMap,fixedNpcAt,fixedNpcIds,validNpcPosition} from '../shared/map-layout.mjs'
 import {bellRinger,donation,thanks} from '../shared/charity.mjs'
 import {cafeTables} from '../shared/boardgames.mjs'
 import {createHalliGalli} from './halligalli.mjs'
@@ -1072,11 +1072,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
   if(name==='goto'||name==='이동'){
    // Jump to a spot on the map (for looking around): /goto x z [height] (a height for upper floors)
-   const x=Number(args[0]),z=Number(args[1]),edge=halfSize-1,y=Math.max(0,Math.min(60,Number(args[2])||0))
+   const x=Number(args[0]),z=Number(args[1]),y=Math.max(0,Math.min(60,Number(args[2])||0))
    if(!Number.isFinite(x)||!Number.isFinite(z))return reply(player,'쓰는 법: /goto x z (예: /goto 266 20)')
    if(player.car>=0){player.car=-1;player.seat=-1}
    player.sitting=-1;player.waveRide=null
-   Object.assign(player,{x:Math.max(-edge,Math.min(edge,x)),z:Math.max(-edge,Math.min(edge,z)),y,vy:0,diving:false,sliding:-1,surfing:false,knockX:0,knockZ:0,dodgeEnd:0,punchAt:0});player.warped++
+   Object.assign(player,{...clampMapPoint(x,z,1),y,vy:0,diving:false,sliding:-1,surfing:false,knockX:0,knockZ:0,dodgeEnd:0,punchAt:0});player.warped++
    if('flying' in player)player.flying=false
    return reply(player,`(${Math.round(player.x)}, ${Math.round(player.z)})(으)로 이동했어요.`)
   }
@@ -1195,7 +1195,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const self=player.seat===0&&selfDriving(car)
   if(!byBot&&!self)return reply(player,selfDriving(car)?'운전석에 앉아야 자율 주행을 켤 수 있어요.':'이 차는 자율 주행이 안 돼요. 비서봇이 운전할 때나 사이버트럭에서 쓸 수 있어요.')
   if(goal===null){stopAuto(car);return reply(player,'자율 주행을 껐어요.')}
-  if(!Array.isArray(goal)||goal.length!==2||!goal.every(n=>Number.isFinite(n)&&Math.abs(n)<halfSize))return
+  if(!Array.isArray(goal)||goal.length!==2||!goal.every(Number.isFinite)||!insideMap(goal[0],goal[1]))return
   if(Math.hypot(goal[0]-car.x,goal[1]-car.z)<5)return reply(player,'이미 거기 있어요.')
   if(!driveTo(car,goal))return reply(player,'거기까지 가는 길을 못 찾았어요. 다른 곳을 찍어 보세요.')
   reply(player,byBot?driver.name+'가 운전해요.':'자율 주행을 시작했어요.')
@@ -1304,7 +1304,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const [near,away]=assistant.fetchFrom
    for(let k=0;k<48&&!spot;k++){
     const a=k*2.4,d=near+(away-near)*((k*7)%12)/11,x=player.x+Math.sin(a)*d,z=player.z+Math.cos(a)*d
-    if(Math.max(Math.abs(x),Math.abs(z))<halfSize-10&&onPath(x,z)&&freeSpot(kind,x,z,a+Math.PI,old))spot={x,z,yaw:a+Math.PI}
+    if(insideMap(x,z,10)&&onPath(x,z)&&freeSpot(kind,x,z,a+Math.PI,old))spot={x,z,yaw:a+Math.PI}
    }
   }
   const spec=specOf({kind})
@@ -1398,7 +1398,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(!last||typeof last!=='object')return false
   if(last.camper)return boardCamper(player)
   const {x,y,z,yaw}=last
-  if(![x,y,z].every(Number.isFinite)||Math.max(Math.abs(x),Math.abs(z))>halfSize||inDungeon(x,z))return false
+  if(![x,y,z].every(Number.isFinite)||!insideMap(x,z)||inDungeon(x,z))return false
   open.barred=barrierFor(player)
   for(let r=0;r<=6;r+=.3)for(let k=0;k<(r?16:1);k++){
    const a=k*Math.PI/8,sx=x+Math.sin(a)*r,sz=z+Math.cos(a)*r,sy=groundAt(sx,sz,y+.6,open)
@@ -1417,7 +1417,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   let spot=null
   for(let r=0;r<=14&&!spot;r+=2)for(let k=0;k<(r?12:1)&&!spot;k++){
    const a=k*Math.PI/6,sx=x+Math.sin(a)*r,sz=z+Math.cos(a)*r
-   if(Math.max(Math.abs(sx),Math.abs(sz))<halfSize-10&&freeSpot('camper',sx,sz,yaw))spot={x:sx,z:sz}
+   if(insideMap(sx,sz,10)&&freeSpot('camper',sx,sz,yaw))spot={x:sx,z:sz}
   }
   if(!spot)return
   const car=placeCar('camper',spot.x,spot.z,yaw)

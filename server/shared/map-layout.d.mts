@@ -4,9 +4,9 @@ export type ShopType='mart'|'gacha'|'realty'|'apparel'|'skills'
 export type RoadType='paved'|'asphalt'|'trail'
 export type Point={x:number;z:number}
 export type VehiclePosition=Point&{yaw:number}
-export type SceneryKind='tree'|'bench'|'lamp'|'boulder'|'building'|'hydrant'|'bin'|'busStop'|'trafficLight'
+export type SceneryKind='tree'|'bench'|'lamp'|'boulder'|'bush'|'building'|'hydrant'|'bin'|'busStop'|'trafficLight'
 export type HousePosition=Point&{style?:number}
-export type DecorKind='tree'|'boulder'|'grass'|'bench'|'lamp'
+export type DecorKind='tree'|'boulder'|'bush'|'grass'|'bench'|'lamp'
 export const decorKinds:readonly DecorKind[]
 export const maxMansions:number
 export type Placement=Point&({id:string;kind:'home'|'mansion';number:number;style?:number}|{id:string;kind:DecorKind;yaw:number}|{id:string;kind:'house';style?:number}|{id:string;kind:'villa';number?:number}|{id:string;kind:'apartmentA'}|{id:string;kind:LandVehicle|ShopType;yaw:number})
@@ -29,6 +29,8 @@ export const shopTypes:readonly ShopType[]
 export const roadTypes:Record<RoadType,string>
 export const roadLayers:readonly RoadLayer[]
 export const mapHalfSize:number
+export function insideMap(x:number,z:number,margin?:number,radius?:number):boolean
+export function clampMapPoint(x:number,z:number,margin?:number):Point
 export const riverWidth:{default:number;min:number;max:number}
 export function riverMouths(layout:Pick<Layout,'landmarks'>):[number,number][]
 export const storedMapLayout:Layout

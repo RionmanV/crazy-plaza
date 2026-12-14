@@ -2,7 +2,6 @@
 // Changing a placement never reads or paints over pixels of an earlier layout.
 import {atFront,entrance} from '../world/RoadPorts'
 import {mapScenery,type Scenery} from './MapScenery'
-import {hash} from '../world/Meadow'
 import './map-editor.css'
 import {arena,baseHouses,halfSize,house,pond,regions} from '../../server/shared/world.mjs'
 import {carousel,flowerClock,lakes,playground,springs,trampolinePark} from '../../server/shared/terrain.mjs'
@@ -14,7 +13,7 @@ import {baseShops,shopKinds} from '../../server/shared/shops.mjs'
 import {baseHalls,homeKinds,villagePlots,parkingOffset,parkingSpace} from '../../server/shared/realty.mjs'
 import {baseVillaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {mansionHome} from '../../server/shared/mansion.mjs'
-import {objectRemoved,fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
+import {clampMapPoint,insideMap,objectRemoved,fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
  riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
 
 type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind
@@ -32,6 +31,7 @@ const xField=get<HTMLInputElement>('object-x'),zField=get<HTMLInputElement>('obj
 const snap=get<HTMLInputElement>('snap'),showRemoved=get<HTMLInputElement>('show-removed'),fileInput=get<HTMLInputElement>('file-input'),autoApply=get<HTMLInputElement>('auto-apply')
 const editScenery=get<HTMLInputElement>('edit-scenery')
 const reset=get<HTMLButtonElement>('reset-object'),duplicate=get<HTMLButtonElement>('duplicate-object')
+const restoreSceneryPosition=get<HTMLButtonElement>('restore-scenery-position')
 const roadWidth=get<HTMLInputElement>('road-width'),roadCurve=get<HTMLInputElement>('road-curve'),roadClosed=get<HTMLInputElement>('road-closed'),roadKind=get<HTMLSelectElement>('road-kind')
 const roadLayer=get<HTMLSelectElement>('road-layer')
 const applyButton=get<HTMLButtonElement>('apply-file'),applyState=get('apply-state')
@@ -49,7 +49,7 @@ const natureKinds:readonly LandmarkId[]=['starlightLake','reedsLake','pond','eas
 const facilityKinds:readonly LandmarkId[]=['botShop','dealerShop','boardCafe','center','dungeon','napCarpet','christmasTree','charity','market','arena','fountain']
 const singletonShops:readonly LandmarkId[]=['botShop','dealerShop']
 const riverName='두 호수 사이 물길'
-const sceneryNames:Record<SceneryKind,string>={tree:'나무',boulder:'바위',bench:'벤치',lamp:'가로등',building:'도시 건물',hydrant:'소화전',bin:'쓰레기통',busStop:'버스 정류장',trafficLight:'신호등'}
+const sceneryNames:Record<SceneryKind,string>={tree:'나무',boulder:'바위',bush:'덤불',bench:'벤치',lamp:'가로등',building:'도시 건물',hydrant:'소화전',bin:'쓰레기통',busStop:'버스 정류장',trafficLight:'신호등'}
 const isScenery=(kind:Kind):kind is SceneryKind=>Object.hasOwn(sceneryNames,kind)
 const landmarkLabels=new Set(Object.values(landmarkTypes).map(type=>type.name))
 landmarkLabels.add('바람 전망대')
@@ -147,16 +147,16 @@ function sceneryPosition(object:MapObject,from:Layout){return {...object,...from
 function nearbyScenery(min:Point,max:Point){
  const near:MapObject[]=[]
  for(const item of attached){
-  if(layout.scenery[item.id])continue
+  if(layout.scenery[item.id]||objectRemoved(layout,'scenery',item.id))continue
   const anchor=item.anchor!,at=landmarkAt(anchor.owner,layout)
   const x=item.x+at.x-anchor.x,z=item.z+at.z-anchor.z
   if(x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z)near.push({...item,x,z})
  }
  for(let x=Math.floor(min.x/sceneryCell);x<=Math.floor(max.x/sceneryCell);x++)for(let z=Math.floor(min.z/sceneryCell);z<=Math.floor(max.z/sceneryCell);z++){
-  for(const item of sceneryCells.get(`${x},${z}`)??[])if(!layout.scenery[item.id])near.push(item)
+  for(const item of sceneryCells.get(`${x},${z}`)??[])if(!layout.scenery[item.id]&&!objectRemoved(layout,'scenery',item.id))near.push(item)
  }
  for(const [id,at] of Object.entries(layout.scenery))if(at.x>=min.x&&at.x<=max.x&&at.z>=min.z&&at.z<=max.z){
-  const base=sceneryById.get(id);if(base)near.push(sceneryPosition(base,layout))
+  const base=sceneryById.get(id);if(base&&!objectRemoved(layout,'scenery',id))near.push(sceneryPosition(base,layout))
  }
  return near
 }
@@ -464,7 +464,7 @@ function joinAt(sx:number,sy:number,own?:string):Point|undefined{
 // ---- Drawing the map ----
 function world(x:number,y:number){return {x:center.x+(x-width/2)/scale,z:center.z+(y-height/2)/scale}}
 function screen(x:number,z:number){return [(x-center.x)*scale+width/2,(z-center.z)*scale+height/2] as const}
-const clampPosition=(value:number)=>Math.max(6-halfSize,Math.min(halfSize-6,value))
+const clampPosition=(x:number,z:number)=>clampMapPoint(x,z,6.02)
 function line(points:readonly (readonly number[])[],lineWidth:number,color:string){
  if(points.length<2)return
  ctx.beginPath()
@@ -531,16 +531,15 @@ function paintMeadow(min:Point,max:Point){
     const a=k*2.3+i
     disc(u+Math.cos(a)*.2*scale,v+Math.sin(a)*.2*scale,Math.max(.65,.095*scale),['#ffc868','#fff0d4','#f4979d','#dac0ea'][(i+k)%4])
    }
-  }else if(kind==='bush'){
-   const r=(.45+hash(i+77)*.35)*scale
-   disc(u,v,r*1.1,i%2?'#6f9e5a':'#5f8f52')
-   disc(u+.6*r,v+.32*r,r*.8,'#7fae64')
-   if(i%4===0&&scale>5)for(let k=0;k<3;k++)disc(u+Math.cos(k*2)*r,v+Math.sin(k*2)*r*.8,.11*r,'#d9534f')
-  }else disc(u,v,(.35+hash(i)*.4)*scale,i%3?'#b3aea2':'#9d998e')
+  }
  }
 }
 function disc(x:number,y:number,r:number,color:string){
  ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill()
+}
+function paintBush(x:number,y:number,r:number){
+ disc(x,y,r*1.1,'#5f8f52')
+ disc(x+.6*r,y+.32*r,r*.8,'#7fae64')
 }
 const spanOf=(kind:Kind)=>assetSpan[kind]??(landmark(kind)?landmarkTypes[kind].half:4)
 function drawLook(object:MapObject,x:number,z:number){
@@ -563,6 +562,7 @@ function drawLook(object:MapObject,x:number,z:number){
   if(scale>=3){ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold '+Math.max(8,scale)+'px system-ui';ctx.fillText('P',x,.3*scale)}
  }
  if(kind==='grass')for(let i=0;i<9;i++)disc(Math.cos(i*2.4)*.32*scale,Math.sin(i*2.4)*.32*scale,.16*scale,i%2?'#679847':'#85b951')
+ if(kind==='bush')paintBush(0,0,.65*scale)
  if(sprite)ctx.drawImage(sprite,-span,-span,span*2,span*2)
  ctx.restore()
 }
@@ -573,7 +573,7 @@ function paint(){
  ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0)
  ctx.fillStyle='#20342a';ctx.fillRect(0,0,width,height)
  const [left,top]=screen(-halfSize,-halfSize),[right,bottom]=screen(halfSize,halfSize)
- ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip()
+ ctx.save();ctx.beginPath();ctx.arc(...screen(0,0),halfSize*scale,0,2*Math.PI);ctx.clip()
  ctx.fillStyle='#a9b873';ctx.fillRect(left,top,right-left,bottom-top)
  const picture=asset('basemap')
  if(picture){
@@ -593,8 +593,7 @@ function paint(){
  ctx.imageSmoothingQuality='low'
  for(const [i,patch] of terrainRegions.entries()){
   if(!i)continue // water park deck is part of the fixed terrain
-  const owner=i===2?'observatory':i===3?'camp':undefined
-  const at=owner?landmarkAt(owner,layout):undefined,base=owner?landmarkAt(owner):undefined
+  const at=landmarkAt('camp',layout),base=landmarkAt('camp')
   const x=patch.x+(at&&base?at.x-base.x:0),z=patch.z+(at&&base?at.z-base.z:0)
   ctx.fillStyle=patch.color;ctx.beginPath()
   for(let k=0;k<64;k++){
@@ -708,13 +707,15 @@ function paintScenery(min:Point,max:Point,chosen:MapObject|undefined,hovered:str
  const items=nearbyScenery({x:min.x-5,z:min.z-5},{x:max.x+5,z:max.z+5})
  for(const object of items){
   const active=chosen?.source==='scenery'&&chosen.id===object.id,over=hovered===objectKey(object)
+  if(scale<.8&&!active&&(object.sprite==='bush'||object.sprite==='pebble'))continue
   const [x,z]=screen(object.x,object.z),name=object.sprite??object.kind
   const span=(object.radius?object.radius*1.1:name==='palm'||name==='broadleaf'?4:2)*scale
   const sprite=asset(name+'-top')
   if(sprite){
    if(object.yaw){ctx.save();ctx.translate(x,z);ctx.rotate(-object.yaw);ctx.drawImage(sprite,-span,-span,span*2,span*2);ctx.restore()}
    else ctx.drawImage(sprite,x-span,z-span,span*2,span*2)
-  }
+  }else if(name==='bush')paintBush(x,z,span/1.1)
+  else if(name==='pebble')disc(x,z,span/1.1,'#a9a59a')
   if(!show&&!active)continue
   ctx.save();ctx.translate(x,z);ctx.rotate(-object.yaw)
   ctx.beginPath()
@@ -800,18 +801,20 @@ function showSelection(){
   object.kind==='villa'?'옮기면 현관 길과 주차장 길이 따라와요. 방향은 바꿀 수 없어요.':
   object.kind==='apartmentA'?'5층, 층마다 두 세대 · 아래쪽 가운데 현관 하나로 들어가 복도 끝에 엘리베이터와 계단(옥상까지). 엘리베이터가 한 방향으로만 움직여서 돌릴 수 없어요.':
   object.source==='npcs'?'실외 고정 NPC · 끌거나 X와 Z를 입력해 위치를 바꾸세요.':
-  object.source==='scenery'?'원래 자리로 되돌리거나 좌표를 직접 바꿀 수 있어요.':
-  !canTurn(object.kind)?`${fixedFacing[object.kind]}은 게임 안 방·문·가구가 한 방향으로만 지어져 있어 돌릴 수 없어요.`:''
+  object.source==='scenery'?(canDelete(object)?'좌표를 바꾸거나 삭제할 수 있어요.':'원래 자리로 되돌리거나 좌표를 직접 바꿀 수 있어요.'):
+  fixedFacing[object.kind]?`${fixedFacing[object.kind]}은 게임 안 방·문·가구가 한 방향으로만 지어져 있어 돌릴 수 없어요.`:''
  xField.disabled=zField.disabled=yawField.disabled=!!object.locked
  reset.disabled=!!object.locked
  reset.textContent=canDelete(object)?'삭제':'원래 자리로'
+ restoreSceneryPosition.hidden=object.source!=='scenery'||!canDelete(object)||!layout.scenery[object.id]
  duplicate.hidden=object.source!=='additions'
 }
 
 // ---- Editing ----
 function move(object:MapObject,point:Point,yaw=object.yaw,batch=false){
  if(object.source==='scenery'&&!layout.scenery[object.id]&&Object.keys(layout.scenery).length>=512){status.textContent='한 파일에서 소품은 512개까지 옮길 수 있어요.';return}
- object.x=clampPosition(+point.x.toFixed(2));object.z=clampPosition(+point.z.toFixed(2));object.yaw=+(((yaw%(2*Math.PI))+2*Math.PI)%(2*Math.PI)).toFixed(4)
+ const position=clampPosition(point.x,point.z)
+ object.x=+position.x.toFixed(2);object.z=+position.z.toFixed(2);object.yaw=+(((yaw%(2*Math.PI))+2*Math.PI)%(2*Math.PI)).toFixed(4)
  const {x,z}=object
  if(object.source==='houses')layout.houses[object.id]={x,z,style:object.style}
  else if(object.source==='vehicles')layout.vehicles[object.id]={x,z,yaw:object.yaw}
@@ -876,7 +879,7 @@ function duplicateSelected(){
  if(original.kind==='villa'&&layout.additions.filter(entry=>entry.kind==='villa').length>=maxVillas-baseVillaSpots.length){status.textContent=`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`;return}
  if(layout.additions.length>=100){status.textContent='새 물체는 100개까지 놓을 수 있어요.';return}
  const [w]=dimensions(object.kind),id=crypto.randomUUID()
- const copy={...original,id,x:clampPosition(original.x+w*2+(original.kind==='home'?5:2))}
+ const copy={...original,id,...clampPosition(original.x+w*2+(original.kind==='home'?5:2),original.z)}
  if(copy.kind==='home'||copy.kind==='mansion'||copy.kind==='villa'){
   copy.number=nextNumber(copy.kind)
   if(copy.kind==='mansion'&&copy.number>maxMansions){status.textContent='대저택은 최대 4채까지 설치할 수 있어요.';return}
@@ -884,12 +887,16 @@ function duplicateSelected(){
  layout.additions.push(copy)
  rebuild();selection={type:'object',key:'additions:'+id};commit(withObjectParticle(fullName(object))+' 복제했어요.')
 }
-const canDelete=(object:MapObject)=>['additions','houses','vehicles','shops','homes'].includes(object.source)
+const canDelete=(object:MapObject)=>['additions','houses','vehicles','shops','homes'].includes(object.source)||
+ object.source==='scenery'&&['tree','boulder','bush'].includes(object.kind)
 function removeSelected(){
  const object=selectedObject(),road=selectedRoad(),base=selectedBase()
  if(object&&!object.locked){
   if(object.source==='additions')layout.additions=layout.additions.filter(entry=>entry.id!==object.id)
-  else if(canDelete(object))(layout.removed??=[]).push(objectKey(object))
+  else if(canDelete(object)){
+   if((layout.removed?.length??0)>=512){status.textContent='한 배치 파일에서 기본 물체는 512개까지 삭제할 수 있어요.';return}
+   (layout.removed??=[]).push(objectKey(object))
+  }
   if(object.kind==='realty'&&object.source==='additions'){
    delete layout.realtyNames?.[object.id]
    for(const info of Object.values(layout.homeInfo??{}))if(info.realty===object.id)delete info.realty
@@ -1121,7 +1128,7 @@ function changePoints(points:[number,number][],message:string){
 function pointer(event:MouseEvent){const rect=map.getBoundingClientRect();return [event.clientX-rect.left,event.clientY-rect.top] as const}
 function rounded(point:Point){
  const unit=snap.checked?1:10
- return {x:clampPosition(Math.round(point.x*unit)/unit),z:clampPosition(Math.round(point.z*unit)/unit)}
+ return clampPosition(Math.round(point.x*unit)/unit,Math.round(point.z*unit)/unit)
 }
 // Where a road point goes: onto another road if one is close (not with Alt), else the grid.
 function roadPoint(sx:number,sy:number,event:MouseEvent,own?:string){
@@ -1228,7 +1235,7 @@ map.onpointermove=event=>{
    const unit=snap.checked?1:10,deltaX=Math.round(dx*unit)/unit,deltaZ=Math.round(dz*unit)/unit
    const offset=({x,z}:Point)=>({x:+(x+deltaX).toFixed(2),z:+(z+deltaZ).toFixed(2)})
    const a=offset(drag.start.a),b=offset(drag.start.b)
-   if([a.x,a.z,b.x,b.z].some(n=>Math.abs(n)>halfSize-6))return
+   if(!insideMap(a.x,a.z,6)||!insideMap(b.x,b.z,6))return
    box={a,b}
    for(const entry of drag.items)move(entry.object,offset(entry),entry.object.yaw,true)
    for(const {road,points} of drag.roads)road.points=points.map(([x,z])=>{const p=offset({x,z});return [p.x,p.z]})
@@ -1362,6 +1369,12 @@ get<HTMLSelectElement>('listing-realty').onchange=e=>{
  if(realty){((layout.homeInfo??={})[id]??={}).realty=realty;commit('판매 부동산을 저장했어요.')}
 }
 reset.onclick=removeSelected
+restoreSceneryPosition.onclick=()=>{
+ const object=selectedObject()
+ if(object?.source!=='scenery')return
+ delete layout.scenery[object.id]
+ rebuild();commit(withObjectParticle(fullName(object))+' 원래 자리로 돌렸어요.')
+}
 duplicate.onclick=duplicateSelected
 get('undo').onclick=undo
 get('redo').onclick=redo

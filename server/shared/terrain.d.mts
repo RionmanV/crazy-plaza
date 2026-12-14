@@ -10,7 +10,7 @@ export function watersFor(layout?:import('./map-layout.mjs').Layout):{lakes:(Cir
 export function riverHandles(layout?:import('./map-layout.mjs').Layout):[number,number][]
 export type Bridge={x:number;z:number;width:number;length:number;yaw:number}
 export const bridges:Bridge[]
-export function onBridge(x:number,z:number):boolean
+export function onBridge(x:number,z:number,margin?:number):boolean
 export const gateway:Circle
 import type {Blob} from './blob.mjs'
 export const jungleArea:Blob
@@ -34,9 +34,7 @@ export const roundabout:{x:number;z:number;r:number;ring:number;top:number}
 export const maze:{x:number;z:number;half:number;cell:number;height:number}
 export const flowerClock:Circle
 export const waterGarden:{x:number;z:number;w:number;d:number}
-export const forest:Circle
 export const marsh:Circle
-export const summit:Circle
 export const camp:Circle
 export const windField:Circle&{dx:number;dz:number}
 export const tents:number[][]

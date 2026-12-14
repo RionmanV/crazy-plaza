@@ -5,6 +5,7 @@ import {river,bridges,mudPatches,terrainRegions,lakes,trampolinePark,stepPiano,s
 import {buildings,park} from '../../server/shared/city.mjs'
 import {stream,pool,lagoon,giantTrees,temple,jungleArea} from '../../server/shared/jungle.mjs'
 import {blobOutline} from '../../server/shared/blob.mjs'
+import {clampMapPoint} from '../../server/shared/map-layout.mjs'
 import {corners} from '../../server/shared/city.mjs'
 import {trailColors} from './Landscape'
 import {wavePool,divingPool,lazyRiver,caveRiver,wallOutline,hall,splashPool,parkBridges,slideTower} from '../../server/shared/waterpark.mjs'
@@ -88,7 +89,7 @@ export class MapView {
    if(!this.pingable)return false
    const [wx,wz]=worldAt(at as MouseEvent)
    const near=this.ping&&Math.hypot(this.ping.x-wx,this.ping.z-wz)*scale()/ratio()<14
-   this.ping=near?null:{x:Math.max(-halfSize,Math.min(halfSize,wx)),z:Math.max(-halfSize,Math.min(halfSize,wz))}
+   this.ping=near?null:clampMapPoint(wx,wz)
    this.updated=0
    return true
   }
@@ -98,7 +99,7 @@ export class MapView {
    droveAt=performance.now()
    const [wx,wz]=worldAt(at as MouseEvent),goal=this.route?.goal
    if(goal&&Math.hypot(goal[0]-wx,goal[1]-wz)*scale()/ratio()<16)this.onDrive(null)
-   else this.onDrive([Math.max(-halfSize+2,Math.min(halfSize-2,wx)),Math.max(-halfSize+2,Math.min(halfSize-2,wz))])
+   else{const {x,z}=clampMapPoint(wx,wz,2);this.onDrive([x,z])}
    return true
   }
   const letGo=()=>{if(hold){clearTimeout(hold.timer);hold=null}}
@@ -149,10 +150,11 @@ export class MapView {
    driveAt(e)
   })
   this.full.style.setProperty('-webkit-touch-callout','none');this.full.style.userSelect='none'
-  // 1.6 pixels per unit: sharp enough when zoomed in, small enough for a phone's memory.
-  this.terrain.width=this.terrain.height=Math.round(halfSize*3.2)
+  // Keep the fallback atlas within the same texture budget as the smaller map.
+  this.terrain.width=this.terrain.height=Math.min(2688,Math.round(halfSize*3.2))
   const ctx=this.terrain.getContext('2d')!
-  ctx.scale(1.6,1.6);ctx.translate(halfSize,halfSize)
+  const pixelsPerUnit=this.terrain.width/(halfSize*2)
+  ctx.scale(pixelsPerUnit,pixelsPerUnit);ctx.translate(halfSize,halfSize)
   ctx.fillStyle='#9db979';ctx.fillRect(-halfSize,-halfSize,halfSize*2,halfSize*2)
   // The jungle's darker ground and its giant trees; the city's blocks and roads.
   // The jungle up to its wandering edge, with a softer band where it thins into the meadow.
@@ -300,7 +302,8 @@ export class MapView {
  }
  // Keep the view inside the world.
  private clampCenter(){
-  this.centerX=Math.max(-halfSize,Math.min(halfSize,this.centerX));this.centerZ=Math.max(-halfSize,Math.min(halfSize,this.centerZ))
+  const {x,z}=clampMapPoint(this.centerX,this.centerZ)
+  this.centerX=x;this.centerZ=z
  }
  private draw(canvas:HTMLCanvasElement,player:Point,others:readonly Point[],full:boolean){
   const ctx=canvas.getContext('2d')!,size=canvas.width
@@ -314,6 +317,7 @@ export class MapView {
   ctx.fillStyle='#50654d';ctx.fillRect(0,0,size,size)
   ctx.save();ctx.translate(size/2,size/2);ctx.rotate(this.turn)
   const left=(-halfSize-cx)*scale,top=(-halfSize-cz)*scale
+  ctx.beginPath();ctx.arc(-cx*scale,-cz*scale,halfSize*scale,0,Math.PI*2);ctx.clip()
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high'
   ctx.drawImage(this.renderedTerrain??this.terrain,left,top,halfSize*2*scale,halfSize*2*scale)
   if(this.snowyTerrain&&this.snow>0){

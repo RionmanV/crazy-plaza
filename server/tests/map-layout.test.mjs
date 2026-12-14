@@ -1,9 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {applyVehicles,applyShops,fixedNpcAt,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
+import {applyVehicles,applyShops,fixedNpcAt,insideMap,objectRemoved,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
 import {editableRoads,editRoadSpec,layPlazaRoads,plazaRoadsFor,nearestOnLines,defaultPlazaRing,riverHandles,watersFor} from '../shared/terrain.mjs'
 
 const empty={version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
+
+test('원형 확장 구역에 덤불을 놓고 기본 바위의 삭제를 저장한다',()=>{
+ const bush={kind:'bush',id:'north-bush',x:0,z:-1050,yaw:0}
+ const removed=['scenery:boulder:23,-83','scenery:bush:20.128,-10.937']
+ const layout=readLayout({...empty,additions:[bush],removed},mapHalfSize)
+ assert.ok(objectRemoved(readLayout(layout,mapHalfSize),'scenery','boulder:23,-83'))
+ assert.deepEqual(layout.additions,[bush])
+ assert.ok(!insideMap(1000,1000))
+ assert.throws(()=>readLayout({...empty,additions:[{...bush,x:1000,z:1000}]},mapHalfSize))
+})
 
 test('기본 차량은 삭제되고 집의 판매처와 부동산 간판 이름은 배치 파일에 유지된다',()=>{
  const baseCar={kind:'car',x:10,z:20,yaw:0}

@@ -8,7 +8,7 @@ import {waterwayOutlines} from './Waterways'
 import {parkDeckOutline} from './WaterPark'
 import {waterpark} from '../../server/shared/waterpark.mjs'
 import {estates,mansionGroundHole} from '../../server/shared/mansion.mjs'
-import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,forest,camp,tents,windmill,windField,inCircle,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
+import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,camp,tents,windmill,windField,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
 
 const stone = new T.IcosahedronGeometry(1,0)
 // Hot spring water: a disc, deep teal in the middle fading to pale turquoise at the stones.
@@ -82,7 +82,10 @@ function ribbon(parent:T.Object3D,route:Ribbon,height:number,extraWidth=0,kind?:
  return surfaceMesh
 }
 export function terrainGround(parent:T.Group){
- const h=halfSize,ground=new T.Shape([new T.Vector2(-h,-h),new T.Vector2(h,-h),new T.Vector2(h,h),new T.Vector2(-h,h)])
+ const ground=new T.Shape(Array.from({length:512},(_,i)=>{
+  const angle=i/512*Math.PI*2
+  return new T.Vector2(Math.cos(angle)*halfSize,Math.sin(angle)*halfSize)
+ }))
  // The river, the lakes and their banks are sunk below the grass (see Waterways).
  for(const loop of waterwayOutlines())ground.holes.push(new T.Path(loop))
  ground.holes.push(new T.Path(parkDeckOutline().getPoints()))
@@ -163,7 +166,7 @@ export class Landscape {
  private readonly pads:{disc:T.Mesh;rims:T.Mesh[];radius:number;pressedAt:number}[]=[]
  private readonly glow:T.Mesh[]=[]
  private readonly steam:{x:number;z:number;r:number;puffs:T.Sprite[]}[]=[]
- constructor(staticParts:T.Group,private scene:T.Scene,trees:number[][],omitRoads=false) {
+ constructor(staticParts:T.Group,private scene:T.Scene,omitRoads=false) {
   for(const [i,region] of terrainRegions.entries()){
    // The water park has its own deck and see-through water; a ground stain would show under the water.
    if(region.label===waterpark.label)continue
@@ -235,21 +238,11 @@ export class Landscape {
    this.windStreaks.push(streak)
   }
   rocks(staticParts)
-  for(const [i,[x,z]] of trees.entries()){
-   if(inCircle(x,z,forest)&&i%4===0){
-    for(let j=0;j<3;j++){
-     const a=j*2.09,x1=x+Math.cos(a)*1.18,z1=z+Math.sin(a)*1.25,h=.18+.05*j
-     cylinder(staticParts,0xe9d4af,x1,h/2,z1,.06,.07,h,8)
-     oval(staticParts,j%2?0xc97262:0xe3b873,x1,h,z1,.17,h*.42,.17)
-    }
-   }
-  }
   this.createGimmicks(staticParts)
   // Silhouettes beyond the playable fence. No solid geometry intrudes into routes.
   for(let i=0;i<20;i++){
    const a=i*2.399,distance=halfSize+8+(i%3)*6
    const x=Math.cos(a)*distance,z=Math.sin(a)*distance
-   if(Math.max(Math.abs(x),Math.abs(z))<halfSize-7)continue
    const hill=mesh(staticParts,stone,i%2?0x92aa79:0x829c74,x,1,z)
    hill.scale.set(7+i%5,6+i%8,7+i%5);hill.castShadow=false
   }

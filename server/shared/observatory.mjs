@@ -11,7 +11,7 @@ export function observatoryRoadFor(layout){
  return [[-11,-105],[-4,-101],[3.5,-97.8],[10.5,-96],[10.5,-98.8]].map(([x,z])=>[+(x+dx).toFixed(2),+(z+dz).toFixed(2)])
 }
 export const observatoryScopes=[
- {x:-7.35,z:0,y:observatory.deck,yaw:-Math.PI/2,label:'솔숲 방면'},
+ {x:-7.35,z:0,y:observatory.deck,yaw:-Math.PI/2,label:'서쪽 들판 방면'},
  {x:7.35,z:0,y:observatory.deck,yaw:Math.PI/2,label:'구름 도시 방면'},
  {x:0,z:-6.85,y:observatory.roof,yaw:Math.PI,label:'들꽃마을 방면'},
  {x:-1.10,z:6.85,y:observatory.roof,yaw:-.12,label:'분수 광장 방면'},

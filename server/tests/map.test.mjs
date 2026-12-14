@@ -2,6 +2,18 @@ import test from 'node:test'
 import {createPlaza} from '../game/room.mjs'
 import {canReachOutdoorParking,chooseInteraction} from '../shared/plaza-interactions.mjs'
 import {villageHomes,parkingSpots} from '../shared/realty.mjs'
+import {flightClear} from '../shared/flight.mjs'
+import {boulders,onBridge,terrainRegions} from '../shared/terrain.mjs'
+
+test('원형 확장 경계가 지상과 비행에 같고 다리에는 자동 소품이 생기지 않는다',()=>{
+ assert.ok(clearAt(1050,0,[]))
+ assert.ok(flightClear(1050,0,100,[]))
+ assert.ok(!clearAt(1000,1000,[]))
+ assert.ok(!flightClear(1000,1000,100,[]))
+ assert.ok(!terrainRegions.some(region=>['솔바람 숲','바람 전망대'].includes(region.label)))
+ assert.ok(bridges.every(({x,z})=>!openGround(x,z,1)))
+ assert.ok(boulders.every(([x,z,r])=>!onBridge(x,z,r)))
+})
 
 test('소형주택 벽 안에서는 옆 주차칸을 조작할 수 없다',async()=>{
  const home=villageHomes[0],id=parkingSpots.findIndex(spot=>spot.home===home.id),spot=parkingSpots[id]

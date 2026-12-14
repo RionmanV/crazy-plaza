@@ -1,8 +1,8 @@
 import {baseMapTrees,baseOutdoorProps,firstJungleTree,outdoorAnchors} from '../../server/shared/world.mjs'
 import {baseCityScenery} from '../../server/shared/city.mjs'
-import {baseBoulders,forest,inCircle} from '../../server/shared/terrain.mjs'
+import {baseBoulders,onBridge} from '../../server/shared/terrain.mjs'
 import {storedMapLayout,landmarkAt,sceneryKey,type SceneryKind} from '../../server/shared/map-layout.mjs'
-import {hash,meadowPatches} from '../world/Meadow'
+import {hash,meadowPatches,pineAt,treeSeed} from '../world/Meadow'
 
 function item(kind:SceneryKind,x:number,z:number,yaw=0,sprite:string=kind,radius?:number){
  const id=sceneryKey(kind,x,z),owner=outdoorAnchors.get(id)
@@ -12,13 +12,22 @@ function item(kind:SceneryKind,x:number,z:number,yaw=0,sprite:string=kind,radius
 export function mapScenery(){
  const manualTrees=storedMapLayout.additions.filter(a=>a.kind==='tree').length
  const items=baseMapTrees.map(([x,z],i)=>{
-  const sprite=i>=firstJungleTree?(hash(i+.5)<.35?'palm':'broadleaf'):inCircle(x,z,forest)||i>=26&&i%2===0?'pine':'tree'
+  const sprite=i>=firstJungleTree?(hash(treeSeed(x,z)+.5)<.35?'palm':'broadleaf'):pineAt(x,z)?'pine':'tree'
   return item('tree',x,z,0,sprite)
  }).filter((_,i)=>i<firstJungleTree-manualTrees||i>=firstJungleTree)
- for(const [x,z,r] of baseBoulders)items.push(item('boulder',x,z,0,'boulder',r))
+ for(const [x,z,r] of baseBoulders){
+  const rock=item('boulder',x,z,0,'boulder',r)
+  if(!onBridge(x,z,r)||storedMapLayout.scenery[rock.id])items.push(rock)
+ }
  for(const {kind,x,z,yaw,style} of baseOutdoorProps)
   items.push(item(kind,x,z,yaw,style==='camp'?'campBench':kind==='lamp'&&style==='park'?'parkLamp':kind))
  for(const {x,z} of baseCityScenery)items.push(item('tree',x,z))
- return {items,plants:meadowPatches()}
+ const plants=meadowPatches().filter(p=>{
+  if(p.kind==='flowers')return true
+  if(p.kind==='bush')items.push(item('bush',p.x,p.z,0,'bush',.45+hash(p.i+77)*.35))
+  else items.push(item('boulder',p.x,p.z,0,'pebble',.35+hash(p.i)*.4))
+  return false
+ })
+ return {items,plants}
 }
 export type Scenery=ReturnType<typeof mapScenery>

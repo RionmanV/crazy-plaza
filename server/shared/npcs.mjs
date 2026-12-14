@@ -18,7 +18,7 @@
 //             with "나:" is said by the player); without them it says `done`.
 import {characters} from './characters.mjs'
 import {weapons} from './weapons.mjs'
-import {halfSize} from './world.mjs'
+import {insideMap,mapHalfSize} from './map-layout.mjs'
 import {roastStage} from './marshmallow.mjs'
 
 export const npcLooks = [
@@ -65,7 +65,7 @@ const pick = (value, options, what) => {
  return value
 }
 const flag = (value, what) => {if (typeof value !== 'boolean') fail(what + ': 예/아니오여야 해요'); return value}
-const edge = halfSize - 2
+const edge = mapHalfSize - 2
 
 // The checked definition (throws {status: 400} with a Korean message on anything wrong).
 export function normalizeNpc(raw) {
@@ -95,6 +95,7 @@ export function normalizeNpc(raw) {
   quest: null,
   enabled: flag(raw.enabled ?? true, '사용')
  }
+ if(!insideMap(def.x,def.z,2))fail('NPC 위치가 맵 밖이에요')
  const q = raw.quest
  if (q != null && q !== false) {
   if (typeof q !== 'object' || Array.isArray(q)) fail('퀘스트 정보가 이상해요')
@@ -115,6 +116,7 @@ export function normalizeNpc(raw) {
    done: text(q.done, 120, '완료 대사', true),
    ending: ending.map((line, i) => text(line, 120, `마무리 대화 ${i + 1}`)).filter(l => endingLine(l).text)
   }
+  if(goal==='visit'&&!insideMap(def.quest.x,def.quest.z,2))fail('퀘스트 목표 위치가 맵 밖이에요')
  }
  return def
 }

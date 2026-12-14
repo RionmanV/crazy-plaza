@@ -6,9 +6,9 @@ import {mansion,mansionHome,mansionPaths} from './mansion.mjs'
 import {observatoryRoadFor} from './observatory.mjs'
 import {baseHalls,hallPoint} from './realty.mjs'
 import {villaStreet,baseVillaSpots,onVillaStreet,villaSize,villaDoorsLocal,villaParkingX,villaParkingZ,villaParkingSpace} from './villas.mjs'
-import {mapHalfSize,roadKey,roadPath,roadTypes,storedMapLayout,applyVillas,applyShops,landmarkAt,landmarkPosition,landmarkTypes,landmarkIds,namedRoad,sceneryAt,riverMouths,riverWidth} from './map-layout.mjs'
+import {mapHalfSize,roadKey,roadPath,roadTypes,storedMapLayout,applyVillas,applyShops,landmarkAt,landmarkPosition,landmarkTypes,landmarkIds,namedRoad,objectRemoved,sceneryAt,sceneryKey,riverMouths,riverWidth} from './map-layout.mjs'
 export {sampleCurve}
-// The world is 1680 x 1680 of meadow: the plazas in the middle, the round jungle in the west and
+// The round meadow has plazas in the middle, the jungle in the west and
 // the round city in the east, joined by roads. More round regions can be added around them later.
 export const halfSize = mapHalfSize
 export {jungleArea,inJungle,cityArea,inCity}
@@ -359,10 +359,10 @@ export function watersFor(layout=storedMapLayout){
  return {lakes,river:{width,bank,color:'#73bab7',points},bridges}
 }
 export const {lakes,river,bridges}=watersFor()
-export function onBridge(x,z){
+export function onBridge(x,z,margin=0){
  return bridges.some(bridge=>{
   const dx=x-bridge.x,dz=z-bridge.z,c=Math.cos(bridge.yaw),s=Math.sin(bridge.yaw)
-  return Math.abs(dx*c-dz*s)<bridge.width/2+.2 && Math.abs(dx*s+dz*c)<bridge.length/2
+  return Math.abs(dx*c-dz*s)<bridge.width/2+.2+margin && Math.abs(dx*s+dz*c)<bridge.length/2+margin
  })
 }
 // The lakes the river runs between: sunk to the river's level, with a sloped bank lakeBank wide
@@ -413,10 +413,7 @@ export function riverFlow(x,z,underBridge=false){
 
 // Where the 도시 입구 stood: the 자동차 가게 (shared/dealer.mjs) stands there now.
 export const gateway = {x:108,z:-61,r:13}
-export const forest = {x:-96,z:-85,r:35}
 // 갈대 습지 (-59,50) is gone: the 부동산 stands there now (shared/realty.mjs).
-// The hilltop under the observatory goes where it goes.
-export const summit = (({dx,dz})=>({x:8+dx,z:-109+dz,r:17}))(landmarkAt('observatory'))
 export const camp = {...at('camp'),r:15}
 const millOffset=landmarkAt('windmill')
 export const windField = {x:-5+millOffset.dx,z:-104+millOffset.dz,r:7.5,dx:1.9,dz:.72}
@@ -448,7 +445,12 @@ export const baseBoulders = [
  [41,-112,2.1],[23,-83,1.4],[29,-89,2],[124,112,1.7],[120,105,1.4],[127,79,2.5],
  [-64,36,1.65],[-75,58,1.9],[-42,57,1.6],[64,101,1.8],[56,122,2.1],[37,119,1.6],[13,125,2.2]
 ]
-export const boulders=baseBoulders.map(([x,z,r])=>{const moved=sceneryAt('boulder',x,z);return moved?[moved.x,moved.z,r]:[x,z,r]}).concat(storedMapLayout.additions.filter(a=>a.kind==='boulder').map(a=>[a.x,a.z,1.4]))
+export const boulders=baseBoulders.flatMap(([x,z,r])=>{
+ if(objectRemoved(storedMapLayout,'scenery',sceneryKey('boulder',x,z)))return []
+ const moved=sceneryAt('boulder',x,z)
+ if(moved)return [[moved.x,moved.z,r]]
+ return onBridge(x,z,r)?[]:[[x,z,r]]
+}).concat(storedMapLayout.additions.filter(a=>a.kind==='boulder').map(a=>[a.x,a.z,1.4]))
 
 export const bouncePadTop = .27
 export const bouncePads = [
@@ -471,7 +473,5 @@ export const springAt = (x,z)=>springs.some(p=>inCircle(x,z,p))
 export const mudAt = (x,z)=>mudPatches.some(p=>inCircle(x,z,p))
 export const terrainRegions = [
  {...waterpark,color:'#dcc8a3'},
- {...forest,label:'솔바람 숲',color:'#95b483'},
- {...summit,label:'바람 전망대',color:'#d6c2a8'},
  {...camp,label:'모닥불 야영지',color:'#c8b399'},
 ]

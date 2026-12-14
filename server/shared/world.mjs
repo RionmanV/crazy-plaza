@@ -1,11 +1,11 @@
 import {center} from './center.mjs'
-import {dungeonBraziers,dungeonRocks} from './dungeon.mjs'
-import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,forest,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
-import {cityObstacles,cityRegions,buildings,inCity,parkBenches,parkLamps} from './city.mjs'
+import {dungeon,dungeonYard,dungeonBraziers,dungeonRocks} from './dungeon.mjs'
+import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
+import {baseCityScenery,cityObstacles,cityRegions,buildings,inCity,parkBenches,parkLamps} from './city.mjs'
 import {jungleObstacles,jungleTrees,jungleRegions,jungleArea,inJungle,jungleClear,pool,lagoon,stream,streamBox,jungleCamp} from './jungle.mjs'
 import {buildingParts,toWorld,doorHalf,wall as buildingWall} from './buildings.mjs'
 import {estates,mansionClearance,garageGround,mansionSolids,mansionDoors} from './mansion.mjs'
-import {observatoryClearance,observatorySolids,observatoryDoors} from './observatory.mjs'
+import {observatory,observatoryClearance,observatorySolids,observatoryDoors} from './observatory.mjs'
 import {blobRadius} from './blob.mjs'
 import {random} from './random.mjs'
 import {distanceToLine,distanceToSegment} from './curve.mjs'
@@ -20,7 +20,7 @@ import {apartmentSolids,apartmentDoors} from './apartments.mjs'
 import {napCarpet} from './nap.mjs'
 import {parkCurrent,parkDepth,parkDeck,diveDeck,diveSteps,parkBridges,parkBridgeRails,parkBridgeSteps,onLadder,climbSpeed,parkSolids} from './waterpark.mjs'
 import {shops,shopSolids,shopAt,shopKinds} from './shops.mjs'
-import {applyHouses,objectRemoved,houseKey,landmarkPosition,storedMapLayout,sceneryAt,sceneryKey} from './map-layout.mjs'
+import {applyHouses,insideMap,objectRemoved,houseKey,landmarkPosition,storedMapLayout,sceneryAt,sceneryKey} from './map-layout.mjs'
 import {riverBankBounds} from './terrain.mjs'
 export {halfSize,roads}
 export const maxHealth=200
@@ -84,6 +84,7 @@ export const regions = [
  {x:village.x,z:village.z,label:'솔방울 마을',color:'#d9c49a'},
  ...shops.map(shop=>({x:shop.x,z:shop.z+(shop.d??shop.r)+3,label:shopKinds[shop.kind].name})),
  ...terrainRegions,
+ {x:observatory.x,z:observatory.z,label:'바람 전망대'},
  {x:boardCafe.x,z:boardCafe.z,r:boardCafe.r,label:boardCafe.label,color:'#d8b98a'},
  {x:botShop.x,z:botShop.z-botShop.d-2,label:botShop.label},
  {x:dealerShop.x,z:dealerShop.z,label:dealerShop.label},
@@ -165,20 +166,22 @@ export const stageWall = {x:stage.x,z:stage.z-9.4,w:9.5,d:.35}
 
 // True when a decoration at (x,z) with the given clearance stays off roads, plazas and houses
 // (outside the city and the jungle: they place their own).
-const nearEdge=(x,z,m)=>Math.max(Math.abs(x),Math.abs(z))>halfSize-m
+const nearEdge=(x,z,m)=>!insideMap(x,z,m)
 export function openGround(x, z, clearance = 1) {
  if(mansionClearance(x,z,clearance)||observatoryClearance(x,z,clearance+1))return false
+ if(Math.hypot(x-dungeonYard.x,z-dungeonYard.z)<dungeonYard.r+Math.max(4,clearance)||
+    Math.hypot(x-dungeon.x,z-dungeon.z)<Math.hypot(dungeon.w,dungeon.d)+clearance)return false
  if (nearEdge(x,z,3) || inJungle(x,z,2) || inCity(x,z,3)) return false
- if (isNearRoad(x,z,clearance)||riverFlow(x,z)) return false
+ if (isNearRoad(x,z,clearance)||onBridge(x,z,clearance)||riverFlow(x,z)) return false
  if (placeRings.some(p => Math.hypot(x - p.x, z - p.z) < p.r + clearance - 1)) return false
  if (placeRects.some(p => Math.abs(x-p.x)<p.w+clearance && Math.abs(z-p.z)<p.d+clearance)) return false
  return !houses.some(([hx,hz]) => Math.abs(x - hx) < house.w + clearance + .5 && Math.abs(z - hz) < house.d + clearance + 2)
 }
 // Extra trees for the outer band, placed deterministically so server and client agree.
 function outerTrees() {
- const list = []
+ const rand=random(432),list = []
  for (let i = 0; i < 160 && list.length < 46; i++) {
-  const a = i * 2.399, r = 50 + (i * 37 % 14)
+  const a = rand()*Math.PI*2, r = 35+rand()*45
   const x = Math.round(Math.cos(a) * r * 10) / 10, z = Math.round(Math.sin(a) * r * 10) / 10
   if (!openGround(x, z, 1.6)) continue
   if ([...baseTrees, ...list].some(([tx,tz]) => Math.hypot(x - tx, z - tz) < 4.2)) continue
@@ -186,36 +189,31 @@ function outerTrees() {
  }
  return list
 }
-// Irregular stands of trees, with clearings for paths, springs and rock climbing.
-function grove(region,count,seed) {
- const list=[]
- for(let i=0;i<count*5 && list.length<count;i++){
-  const a=i*2.399+seed,r=region.r*(.13+.81*((i*37)%101)/101)
-  const x=Math.round((region.x+Math.cos(a)*r)*10)/10,z=Math.round((region.z+Math.sin(a)*r)*10)/10
-  if(!openGround(x,z,1.2))continue
-  if(list.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<3.35))continue
-  list.push([x,z])
- }
- return list
-}
-// Woods on the meadows around the old map, with glades left open. Far from the plazas the
-// copses thin out, so the open grass between the regions stays open.
+// Seeded clusters of different sizes, with a shared tree budget even as the world grows.
 function bandWoods(seed){
- const rand=random(seed),list=[]
- for(let gx=-halfSize+6;gx<halfSize-6;gx+=10)for(let gz=-halfSize+6;gz<halfSize-6;gz+=10){
-  const x=+(gx+(rand()-.5)*7).toFixed(1),z=+(gz+(rand()-.5)*7).toFixed(1),glade=rand()
-  if(Math.abs(gz)<142&&Math.abs(gx)<128)continue
-  // Glades: a gentle wave of open meadow so the woods are clumps, not a carpet.
-  const far=Math.max(0,Math.abs(x)-150)/120
-  if(Math.sin(x*.045)+Math.cos(z*.05)+glade*.6>.9-far*2.4)continue
-  if(!openGround(x,z,2.4))continue
-  list.push([x,z])
+ const rand=random(seed),list=[],cells=new Map(),spacing=4.6
+ const key=(x,z)=>x+':'+z
+ for(let grove=0;grove<440&&list.length<3500;grove++){
+  const angle=rand()*Math.PI*2,distance=halfSize*Math.sqrt(rand())
+  const cx=Math.cos(angle)*distance,cz=Math.sin(angle)*distance,spread=16+rand()*45
+  const count=6+Math.floor(rand()*17)
+  for(let i=0;i<count&&list.length<3500;i++){
+   const a=rand()*Math.PI*2,r=spread*Math.sqrt(rand())
+   const x=+(cx+Math.cos(a)*r).toFixed(1),z=+(cz+Math.sin(a)*r).toFixed(1)
+   if(Math.hypot(x,z)<140||!openGround(x,z,2.4))continue
+   const gx=Math.floor(x/spacing),gz=Math.floor(z/spacing)
+   let near=false
+   for(let ox=-1;ox<=1&&!near;ox++)for(let oz=-1;oz<=1&&!near;oz++)
+    near=(cells.get(key(gx+ox,gz+oz))??[]).some(([tx,tz])=>Math.hypot(x-tx,z-tz)<spacing)
+   if(near)continue
+   const cell=key(gx,gz),spots=cells.get(cell)??[]
+   const point=[x,z];spots.push(point);cells.set(cell,spots);list.push(point)
+  }
  }
  return list
 }
-const woodland = grove(forest,42,1)
 const outerTreesList = outerTrees().filter(([x,z])=>!inCircle(x,z,arena))
-const oldTrees = [...baseTrees,...outerTreesList,...woodland]
+const oldTrees = [...baseTrees,...outerTreesList]
 const bandTrees = bandWoods(515).filter(([x,z])=>!oldTrees.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<4))
 // Where the plaza meets the jungle, jungle trees thin out into the meadow over about 20 units
 // (and the plaza's own trees thin out into the jungle), so there is no straight border.
@@ -233,10 +231,19 @@ function jungleFringe(seed){
  return list
 }
 const fringeTrees = jungleFringe(737)
-// Knockable trees: the plaza's first, then the jungle's (the client draws those as jungle trees).
-export const baseMapTrees = [...oldTrees,...bandTrees,...storedMapLayout.additions.filter(a=>a.kind==='tree').map(a=>[a.x,a.z]),...fringeTrees,...jungleTrees]
+// Keep explicit edits from older generated scenery when its original placement is replaced.
+const treeIds=new Set([...oldTrees,...bandTrees,...fringeTrees,...jungleTrees,...baseCityScenery.map(({x,z})=>[x,z])].map(([x,z])=>sceneryKey('tree',x,z)))
+const editedTrees=Object.keys(storedMapLayout.scenery).flatMap(id=>{
+ if(!id.startsWith('tree:')||treeIds.has(id))return []
+ const point=id.slice(5).split(',').map(Number)
+ return point.every(Number.isFinite)?[point]:[]
+})
+const keepTree=([x,z])=>!objectRemoved(storedMapLayout,'scenery',sceneryKey('tree',x,z))
+const plazaTrees=[...oldTrees,...bandTrees,...editedTrees].filter(keepTree)
+const customTrees=storedMapLayout.additions.filter(a=>a.kind==='tree').map(a=>[a.x,a.z])
+export const firstJungleTree=plazaTrees.length+customTrees.length
+export const baseMapTrees=[...plazaTrees,...customTrees,...[...fringeTrees,...jungleTrees].filter(keepTree)]
 export const trees=baseMapTrees.map(([x,z])=>{const moved=sceneryAt('tree',x,z);return moved?[moved.x,moved.z]:[x,z]})
-export const firstJungleTree = trees.length - jungleTrees.length - fringeTrees.length
 const nearTree=(x,z,r)=>trees.some(([tx,tz])=>Math.hypot(x-tx,z-tz)<r)
 const nearHouse=(x,z,m)=>houses.some(([hx,hz])=>Math.abs(x-hx)<house.w+m&&Math.abs(z-hz)<house.d+m+1.2)
 
@@ -567,7 +574,7 @@ export const stepUp = .42
 // y: the feet height; an obstacle whose top is at or below the feet does not block.
 // step: also let obstacles no higher than y+step through (walking up stairs).
 export function clearAt(x,z,open,y=0,step=0) {
- if (Math.max(Math.abs(x),Math.abs(z))>halfSize-playerRadius) return false
+ if (!insideMap(x,z,playerRadius)) return false
  // A home someone else owns (shared/homes.mjs): open.barred is set for whoever is moving.
  if (open?.barred?.(x,z,y)) return false
  return !nearObstacles(x,z).some(o=>{
@@ -588,7 +595,7 @@ export function cameraClearAt(x,y,z,open){
 // A wider round body (a car's bumper circle): every obstacle on the ground blocks it, low ones
 // too; floors and stairs overhead do not.
 export function circleBlocked(x,z,radius,open,onProp,y=0) {
- if (Math.max(Math.abs(x),Math.abs(z))>halfSize-radius) return true
+ if (!insideMap(x,z,radius)) return true
  if (open?.barred?.(x,z,y)) return true
  for(let ix=cellIndex(x-radius);ix<=cellIndex(x+radius);ix++)
   for(let iz=cellIndex(z-radius);iz<=cellIndex(z+radius);iz++)

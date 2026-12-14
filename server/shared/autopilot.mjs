@@ -11,7 +11,8 @@
 //              backs up and plans again around it.
 import {carBlocked,specOf,velocityOf} from './cars.mjs'
 import {waterDepth,circleBlocked} from './world.mjs'
-import {halfSize,onPath} from './terrain.mjs'
+import {onPath} from './terrain.mjs'
+import {insideMap} from './map-layout.mjs'
 import {inCity,buildingAt} from './city.mjs'
 import {insideBuilding} from './buildings.mjs'
 import {center} from './center.mjs'
@@ -34,7 +35,7 @@ function cellCost(gx, gz, avoid, kind = 'car') {
  if (cost === undefined) {
   const x = (gx + .5) * routeCell, z = (gz + .5) * routeCell
   const fits = yaw => !carBlocked({kind}, x, z, yaw)
-  if (Math.max(Math.abs(x), Math.abs(z)) > halfSize - 4 || waterDepth(x, z) > .45 || indoors(x, z)) cost = blocked
+  if (!insideMap(x,z,4) || waterDepth(x, z) > .45 || indoors(x, z)) cost = blocked
   else if (!fits(0) && !fits(Math.PI / 2) && !fits(Math.PI / 4) && !fits(-Math.PI / 4)) cost = blocked
   else {
    const town = inCity(x, z, 4)

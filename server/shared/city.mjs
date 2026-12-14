@@ -2,7 +2,7 @@ import {dungeon} from './dungeon.mjs'
 import {center} from './center.mjs'
 import {random} from './random.mjs'
 import {blobRadius,inBlob} from './blob.mjs'
-import {sceneryAt} from './map-layout.mjs'
+import {objectRemoved,sceneryAt,sceneryKey,storedMapLayout} from './map-layout.mjs'
 
 export const cityArea = {x: 530, z: 0, r: 240, waves: [[3, 12, 1.1], [5, 8, .3], [7, 5, 2]]}
 const C = cityArea
@@ -115,7 +115,9 @@ for (let k = 0; k < 8; k++) {
 
 
 export const baseCityScenery=parkTrees.map(([x,z])=>({kind:'tree',x,z}))
-for(const tree of parkTrees){
+for(let i=parkTrees.length-1;i>=0;i--){
+ const tree=parkTrees[i]
+ if(objectRemoved(storedMapLayout,'scenery',sceneryKey('tree',tree[0],tree[1]))){parkTrees.splice(i,1);continue}
  const moved=sceneryAt('tree',tree[0],tree[1])
  if(moved){tree[0]=moved.x;tree[1]=moved.z}
 }
