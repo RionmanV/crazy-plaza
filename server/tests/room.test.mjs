@@ -3775,18 +3775,21 @@ test('시민봇 hit by a 비서봇 hits the 비서봇 back',async()=>{
  room._place(a.token,bot.x,bot.z+1.5);advance(500)
  a.send({assistant:{id:bot.id,order:'hire'}});await new Promise(r=>setTimeout(r,0));advance(500)
  toPlaza({room,advance},a)
- a.send({assistant:{id:bot.id,order:'guard'}});advance(500)
- // On open ground beside the 비서봇 (wandering, the 시민봇 can end up by a bench or in the fountain, out of reach).
- Object.assign(room._find(citizen.id),{x:8,z:15})
- // The owner picks a fight with the 시민봇; the 비서봇 on 호위 joins in.
- for(let t=0;t<12000;t+=100){
+ a.send({assistant:{id:bot.id,order:'stay'}});advance(500)
+ const helper=room._find(bot.id),target=room._find(citizen.id)
+ assert.equal(helper.order,'stay')
+ room._place(helper.token,8,16.1,0)
+ room._place(target.token,8,15,0)
+ // Give the citizen one attacker so its independent target choice cannot hide the retaliation.
+ room._hurt(citizen.id,1,helper.token)
+ assert.equal(target.mind.chase,helper)
+ for(let t=0;t<2000;t+=100){
   advance(100);frame=a.send()
-  const c=player(frame,citizen.id),me=player(frame,a.id)
-  if(t%1000===0&&c&&!c.angry){room._place(a.token,c.x,c.z-1.1);advance(50);a.send({attack:true,yaw:0})}
-  if(player(frame,bot.id).hp<player(frame,bot.id).maxHp)break
-  if(me.hp<maxHealth*.4)room._place(a.token,c.x,c.z-1.1)
+  if(player(frame,bot.id).hitWeapon==='baton'&&player(frame,bot.id).hp<player(frame,bot.id).maxHp)break
  }
- assert.ok(player(frame,bot.id).hp<player(frame,bot.id).maxHp,'the 시민봇 hit the 비서봇')
+ const hit=player(frame,bot.id)
+ assert.equal(hit.hitWeapon,'baton')
+ assert.ok(hit.hp<hit.maxHp,'the 시민봇 hit the 비서봇')
 })
 
 // AI 오리: a fake brain stands in for Claude Haiku (server/game/duck-brain.mjs).
