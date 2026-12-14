@@ -10,7 +10,7 @@
 // Knocked out while chased, the fare on the meter is taken from their gold.
 import {taxiRules,taxiFare,taxiStarts,nearestOnLoop} from '../shared/taxi.mjs'
 import {head,stop,face} from './bots.mjs'
-import {exitCar,carBlocked,hasCabin,velocityOf} from '../shared/cars.mjs'
+import {exitCar,carBlocked,hasCabin,specOf,velocityOf} from '../shared/cars.mjs'
 import {waterDepth} from '../shared/world.mjs'
 import {createFollower} from './follow.mjs'
 
@@ -108,31 +108,30 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   t.driver.mind.path=[];t.passenger=player.id;t.caller=null;t.remountAt=undefined
   set(t,'shoot',time);talk(t,line,player)
  }
- function retaliate(t,attacker,time,collision=false){
+ function retaliate(t,attacker,time){
   if(!attacker||attacker.npc||attacker.respawnAt||attacker.car===t.car.id||players.get(attacker.token)!==attacker||t.driver.respawnAt)return
   if(angry(t)){
-   if(!collision&&t.passenger===attacker.id&&t.mode!=='shoot')fight(t,attacker,time,'너 뭐야!!')
+   if(t.passenger===attacker.id&&t.mode!=='shoot')fight(t,attacker,time,'너 뭐야!!')
    return
   }
-  if(t.passenger){
-   if(collision&&time>=(t.warningAt??0)){t.warningAt=time+4500;talk(t,'조심 좀 해요! 손님이 타고 있잖아요!',attacker)}
-   return
-  }
+  if(t.passenger)return
   reset(t,time)
-  if(collision)startChase(t,attacker,time,'내 택시를 왜 들이받아! 운전 똑바로 안 해?!')
-  else fight(t,attacker,time,'너 뭐야!!')
+  fight(t,attacker,time,'너 뭐야!!')
  }
- const bumpLines=['앞 좀 보고 다녀요!','차 망가지잖아!','일부러 그러는 거지?']
+ const bumpLines=['운전 똑바로 안 해요?!','앞 좀 보고 다녀요! 차 망가지잖아요!']
  function ram(car,attacker,time){
   const t=taxis.find(t=>t.car===car)
-  if(!t||!attacker||attacker.npc||attacker.respawnAt||t.driver.respawnAt||t.mode==='flee')return
+  if(!t||!attacker||attacker.npc||attacker.respawnAt||!inSeat(t.driver,car)||angry(t)||t.mode==='flee')return
+  if(t.passenger){
+   if(time>=(t.warningAt??0)){t.warningAt=time+4500;talk(t,'조심 좀 해요! 손님이 타고 있잖아요!',attacker)}
+   return
+  }
   if(t.bumper===attacker.id&&time-(t.bumpAt??0)<1000)return
   if(t.bumper!==attacker.id||time-(t.bumpAt??0)>17000)t.bumps=0
   t.bumper=attacker.id;t.bumpAt=time;t.bumps=(t.bumps??0)+1
-  if(angry(t)&&t.passenger===attacker.id&&t.fare===0){
-   if(t.bumps>=3&&t.mode==='chase')fight(t,attacker,time,'일부러 그러는 거지? 내려!')
-   else talk(t,bumpLines[(t.bumps-1)%bumpLines.length],attacker)
-  }else retaliate(t,attacker,time,true)
+  if(t.bumps>=3){
+   t.bumps=0;reset(t,time);fight(t,attacker,time,'일부러 그러는 거지? 내려!')
+  }else talk(t,bumpLines[t.bumps-1],attacker)
  }
  function available(t){
   return (t.mode==='cruise'||t.mode==='return')&&inSeat(t.driver,t.car)
@@ -233,17 +232,29 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   t.goalAt=time;t.until=time+60000;set(t,'pickup',time)
  }
  function warnBlocker(t,time){
-  if(!['cruise','pickup','return'].includes(t.mode)||Math.abs(t.car.speed??0)>5){t.blocker=null;return}
+  const proceeding=['cruise','pickup','return'].includes(t.mode)||t.mode==='ride'&&t.goal
+  if(!proceeding||Math.abs(t.car.speed??0)>5){t.blocker=null;return false}
   const {car}=t,fx=Math.sin(car.yaw),fz=Math.cos(car.yaw)
-  const who=[...players.values()].find(p=>{
-   if(p.npc||p.respawnAt||p.car<0||p.seat!==0||!cars[p.car])return false
-   const other=cars[p.car],dx=other.x-car.x,dz=other.z-car.z,ahead=dx*fx+dz*fz
-   return ahead>0&&ahead<8&&Math.abs(dx*fz-dz*fx)<2.8
-  })
-  if(!who||who.id!==t.blocker){t.blocker=who?.id??null;t.blockedAt=time;t.blockWarning=0;return}
+  const taxi=specOf(car)
+  let who=null,nearest=Infinity
+  for(const p of players.values()){
+   const other=cars[p.car]
+   if(p.npc||p.respawnAt||p.seat!==0||!other||other.gone)continue
+   const speed=velocityOf(other)
+   if(Math.hypot(speed.x,speed.z)>2)continue
+   const dx=other.x-car.x,dz=other.z-car.z,ahead=dx*fx+dz*fz
+   const spec=specOf(other),angle=other.yaw-car.yaw
+   const width=spec.w*Math.abs(Math.cos(angle))+spec.l*Math.abs(Math.sin(angle))
+   if(ahead<=0||ahead>taxi.l+spec.l+5||Math.abs(dx*fz-dz*fx)>taxi.w+width+.35||ahead>=nearest)continue
+   who=p;nearest=ahead
+  }
+  if(!who){if(time-(t.blockSeenAt??0)>750)t.blocker=null;return false}
+  t.blockSeenAt=time
+  if(who.id!==t.blocker){t.blocker=who.id;t.blockedAt=time;t.blockWarning=0;return true}
   if(time-t.blockedAt>=13000&&!t.passenger){reset(t,time);fight(t,who,time,'좋게 말할 때 비켰어야지. 내려!')}
   else if(time-t.blockedAt>=8000&&t.blockWarning<2){t.blockWarning=2;talk(t,'안 비켜?! 영업 방해야!',who)}
   else if(time-t.blockedAt>=3000&&t.blockWarning<1){t.blockWarning=1;talk(t,'저기요, 좀 비켜 주실래요?',who)}
+  return true
  }
  function waitForRider(t,passenger,time,arrived){
   const elapsed=time-t.since
@@ -320,8 +331,9 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    }
    // Its own pedals only while chasing (else the autopilot drives, or it stands).
    if(t.mode!=='chase'){driver.gas=0;driver.steer=0}
-   warnBlocker(t,time)
-   rescue(t,time)
+   // Waiting for a car that's blocking the lane is not a stuck taxi to teleport away.
+   if(warnBlocker(t,time)&&waterDepth(car.x,car.z)<.6)t.stoppedAt=time
+   else rescue(t,time)
    if(t.mode==='flee'){
     if(time-t.since>=taxiRules.fleeFor)reset(t,time)
     else if(!autoOf(car))cruise(t,18)

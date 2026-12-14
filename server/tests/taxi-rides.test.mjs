@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlaza} from '../game/room.mjs'
+import {createTaxis} from '../game/taxi.mjs'
 import {taxiFare} from '../shared/taxi.mjs'
 import {busToWorld} from '../shared/cars.mjs'
 
@@ -85,22 +86,58 @@ test('택시 기사는 가까이서 한 사과를 한 번만 받아 준다',()=>
  assert.ok(frame.chat.some(line=>line.text.includes('이번엔 안 속아')))
 })
 
-test('차로 빈 택시를 들이받으면 기사가 화를 내고 요금 없이 들이받은 운전자를 쫓는다',()=>{
+test('빈 택시를 두 번 들이받으면 경고하고 세 번째에 요금 없이 싸운다',()=>{
  let now=1000,sequence=0
  const room=createPlaza(()=>now,{taxis:true})
  const player=room.join('운전자',null)
  const send=()=>room.input(player.token,{x:0,z:0,yaw:0,weapon:'fist',sequence:sequence++})
  const frame=send(),taxi=frame.cars.find(car=>car.kind==='taxi')
  const ram=frame.cars.find(car=>car.kind==='car'&&!car.display)
- const {x,z,yaw}=taxi
- Object.assign(ram,{x:x-Math.sin(yaw)*3.95,z:z-Math.cos(yaw)*3.95,yaw,speed:15,vx:0,vz:0})
  Object.assign(room._find(player.id),{car:ram.id,seat:0})
- for(let i=0;i<5;i++){now+=50;room.tick()}
- const result=send(),view=result.cars.find(car=>car.id===taxi.id).taxi
- assert.equal(view.mode,'chase')
+ let result=frame
+ for(const [index,line] of ['운전 똑바로','앞 좀 보고','일부러 그러는 거지'].entries()){
+  const {x,z,yaw}=result.cars.find(car=>car.id===taxi.id)
+  Object.assign(ram,{x:x-Math.sin(yaw)*3.95,z:z-Math.cos(yaw)*3.95,yaw,speed:20,vx:0,vz:0})
+  now+=1100;room.tick()
+  for(let i=0;i<4;i++){now+=50;room.tick()}
+  result=send()
+  assert.equal(result.cars.find(car=>car.id===taxi.id).taxi.mode,index<2?'cruise':'shoot')
+  assert.ok(result.chat.some(entry=>entry.npc&&entry.text.includes(line)&&!entry.bubbleOnly))
+ }
+ const view=result.cars.find(car=>car.id===taxi.id).taxi
  assert.equal(view.passenger,player.id)
  assert.equal(view.fare,0)
- assert.ok(result.chat.some(line=>line.npc&&line.text.includes('들이받아')&&!line.bubbleOnly))
+})
+
+test('앞을 막은 차에 두 번 경고하고 끼임 복귀 없이 길막에 대응한다',()=>{
+ const cars=[],players=new Map(),lines=[],routes=new Map()
+ const fleet=createTaxis({
+  cars,players,open:[],
+  placeCar(kind,x,z,yaw){
+   const car={id:cars.length,kind,x,z,yaw,speed:0}
+   cars.push(car)
+   return car
+  },
+  addNpc(npc,name,x,z,yaw){
+   const driver={id:name,name,npc,x,z,yaw,warped:0}
+   players.set(name,driver)
+   return driver
+  },
+  follow:(car,route)=>routes.set(car.id,{route,loop:true,i:0}),
+  stopAuto:car=>routes.delete(car.id),autoOf:car=>routes.get(car.id),
+  seatTaken:()=>false,vehicleTarget:player=>player,rifle:()=>{},say:line=>lines.push(line)
+ })
+ const taxi=cars[0],{x,z,yaw}=taxi
+ const blocker={id:cars.length,kind:'car',x:x+Math.sin(yaw)*5.5,z:z+Math.cos(yaw)*5.5,yaw:yaw+Math.PI/2,speed:0}
+ cars.push(blocker)
+ players.set('driver',{id:'driver',token:'driver',car:blocker.id,seat:0,x:blocker.x,z:blocker.z})
+ for(const time of [1000,4000,9000,13200])fleet.tick(time,.05)
+ assert.ok(lines.includes('저기요, 좀 비켜 주실래요?'))
+ assert.ok(lines.includes('안 비켜?! 영업 방해야!'))
+ assert.deepEqual([taxi.x,taxi.z,taxi.taxi.mode],[x,z,'cruise'])
+ fleet.tick(14000,.05)
+ assert.equal(taxi.taxi.mode,'shoot')
+ assert.equal(taxi.taxi.passenger,'driver')
 })
 
 test('택시 동승자가 요금을 내면 한 번만 차감되고 하차 대기 시간이 지나면 모두 내린다',async()=>{

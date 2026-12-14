@@ -2052,8 +2052,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const [i,j,power,towardB,towardA] of bumpVehicles(moving,open)){
    const a=moving[i],b=moving[j]
    crashed(a,power);crashed(b,power)
-   if(towardB>=2.5&&towardB>=towardA)taxis?.ram(b,driverOf(a),time)
-   if(towardA>=2.5&&towardA>=towardB)taxis?.ram(a,driverOf(b),time)
+   if(towardB>=2.5&&towardB>towardA+.4)taxis?.ram(b,driverOf(a),time)
+   if(towardA>=2.5&&towardA>towardB+.4)taxis?.ram(a,driverOf(b),time)
   }
   const minHitSpeed=6,fullDamageSpeed=21
   for(const car of moving){

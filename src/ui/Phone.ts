@@ -1,5 +1,4 @@
 import {ownedCars,specOf,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
-import {taxiRules} from '../../server/shared/taxi.mjs'
 import type {PhoneAction,PhoneView,PhoneFriend,DuckOrder,HomeView} from '../net/Network'
 import {listPhotos,deletePhoto,downloadPhoto,type Photo} from './PhotoAlbum'
 
@@ -312,11 +311,18 @@ export class Phone{
   if(!view?.friends){body.append(this.empty('불러오는 중이에요…'));return true}
   return false
  }
- private person(f:{name:string},sub:string,online?:boolean){
+ private person(f:{name:string},sub:string,online?:boolean,avatar=f.name.slice(0,1)){
   const who=el('div','phone-person')
-  const face=el('span','phone-face',f.name.slice(0,1));if(online)face.classList.add('phone-online')
-  const text=el('div','phone-who');text.append(el('strong','',f.name),el('small','',sub))
+  const face=el('span','phone-face',avatar);if(online)face.classList.add('phone-online')
+  const text=el('div','phone-who');text.append(el('strong','',f.name))
+  if(sub)text.append(el('small',online?'phone-status-online':'',sub))
   who.append(face,text);return who
+ }
+ private dialButton(label:string,run:()=>void){
+  const call=this.action('','phone-btn-icon phone-dial',run)
+  const icon=el('span','phone-white-handset','📞');icon.setAttribute('aria-hidden','true')
+  call.append(icon);call.title=label;call.setAttribute('aria-label',label)
+  return call
  }
  private friendsApp(body:HTMLElement,view:PhoneView|null){
   if(this.memberOnly(body,view))return
@@ -338,19 +344,14 @@ export class Phone{
  }
  // 전화: the taxi company first, then friends who are on to ring (the 친구 app keeps its 📞 too).
  private callApp(body:HTMLElement,view:PhoneView|null){
-  const taxi=el('div','phone-taxi')
-  const ring=this.action('택시 부르기','phone-btn-main',()=>{this.host.send({do:'callTaxi'});this.close(false)})
-  ring.setAttribute('aria-label','크레이지 택시 부르기')
-  const icon=el('span','phone-taxi-icon','🚕');icon.setAttribute('aria-hidden','true')
-  taxi.append(icon,el('strong','','크레이지 택시'),
-   el('span','phone-taxi-line',`기본 ${taxiRules.base}G · ${Math.round(1/taxiRules.perMeter)}m마다 1G`),ring)
-  body.append(taxi)
+  const taxi=el('div','phone-item'),actions=el('div','phone-acts')
+  actions.append(this.dialButton('크레이지 택시 부르기',()=>{this.host.send({do:'callTaxi'});this.close(false)}))
+  taxi.append(this.person({name:'크레이지 택시'},'',undefined,'🚕'),actions)
+  body.append(this.section('',taxi))
   const on=(view?.friends??[]).filter(f=>f.state==='friend'&&f.online)
   body.append(this.section('친구',...(on.length?on.map(f=>{
    const row=el('div','phone-item'),a=el('div','phone-acts')
-   const call=this.action('','phone-btn-icon',()=>this.host.send({do:'call',uid:f.uid}))
-   call.append(el('span','phone-white-handset','📞'))
-   call.title='전화 걸기';call.setAttribute('aria-label',f.name+' 님에게 전화 걸기');a.append(call)
+   a.append(this.dialButton(f.name+' 님에게 전화 걸기',()=>this.host.send({do:'call',uid:f.uid})))
    row.append(this.person(f,'접속 중',true),a);return row
   }):[this.empty(view?.member?'지금 접속한 친구가 없어요.':'친구에게 전화하려면 계정으로 입장해야 해요.')])))
  }
@@ -359,9 +360,7 @@ export class Phone{
   const top=el('div','phone-item-top'),acts=el('div','phone-acts')
   const inParty=!!view.party?.members.some(m=>m.id===f.id)
   if(f.online){
-   const call=this.action('','phone-btn-icon',()=>this.host.send({do:'call',uid:f.uid}))
-   call.append(el('span','phone-white-handset','📞'))
-   call.title='전화 걸기';call.setAttribute('aria-label',f.name+' 님에게 전화 걸기');acts.append(call)
+   acts.append(this.dialButton(f.name+' 님에게 전화 걸기',()=>this.host.send({do:'call',uid:f.uid})))
    const talk=this.action('💬','phone-btn-icon',()=>{this.close(false);this.host.talk(f.uid,f.name)})
    talk.title='대화하기';talk.setAttribute('aria-label',f.name+' 님과 대화하기');acts.append(talk)
   }
