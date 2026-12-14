@@ -11,7 +11,7 @@ import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,c
 import {clerks} from '../shared/center.mjs'
 import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
-import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite} from '../shared/apartments.mjs'
+import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
 import {firstApartmentDoor} from '../shared/world.mjs'
 import {estates,estateAt,nearGarageDesk,mansionDoors,mansion,mansionBays,mansionFixtures,mansionDesk,mansionLevels,mansionLift,garageGround,inMansionGarage} from '../shared/mansion.mjs'
 import {observatory,observatoryLevels,canSelectObservatoryFloor} from '../shared/observatory.mjs'
@@ -251,6 +251,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const mansionWater=estates.flatMap(()=>mansionFixtures.map(()=>false))
  // 솔바람 저택: what is switched on in each (fire, taps, TV, lamp, shower).
  const villaWater=villaFixtures.map(()=>false)
+ const apartmentTv=apartmentTelevisions.map(()=>false)
  function liftAt(site,position,levels,firstDoor,initialFloor,travelTime){
   const controller=createElevator({levels,initialFloor,travelTime,
    // Riders do not count: once the doors start closing the cabin keeps them inside (moveInCabin).
@@ -920,7 +921,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const elevator=(lifts.mansion??lifts[estates[0]?.id]??lifts.observatory).view(time),observatoryElevator=lifts.observatory.view(time)
   const lift=player.ridingLift==='mansion'?elevator:player.ridingLift==='observatory'?observatoryElevator:player.ridingLift?lifts[player.ridingLift]?.view(time)??null:null
   const apartmentElevators=apartmentLifts.map((_,a)=>lifts[apartmentLiftSite(a)].view(time))
-  const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators}:{}),lift,liftSite:player.ridingLift}
+  const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators,apartmentTv:[...apartmentTv]}:{}),lift,liftSite:player.ridingLift}
   const quests=[]
   if(player.quests?.size)for(const bot of occupants){
    if(bot.npc!=='custom'||!bot.def.quest||!player.quests.has(bot.npcId))continue
@@ -1887,6 +1888,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(kind==='campfire'){fires[id]=!fires[id];return}
   if(kind==='mansionFixture'){mansionWater[id]=!mansionWater[id];player.interactReady=time+450;return}
   if(kind==='villaFixture'){villaWater[id]=!villaWater[id];player.interactReady=time+450;return}
+  if(kind==='apartmentTv'){apartmentTv[id]=!apartmentTv[id];player.interactReady=time+450;return}
   // 소방봉: from upstairs you are set over the hole and drop to the living room; from downstairs
   // you climb up beside it.
   if(kind==='villaPole'){

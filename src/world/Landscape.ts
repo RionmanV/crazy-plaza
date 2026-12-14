@@ -1,5 +1,5 @@
 import {gameThresholds} from './RoadPorts'
-import {compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadNormals,roadSurfaces} from './RoadSurfaces'
+import {asphaltMarkings,compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadNormals,roadSurfaces} from './RoadSurfaces'
 import * as T from 'three'
 import {riverLevel} from '../../server/shared/world.mjs'
 import {riverFlow} from '../../server/shared/terrain.mjs'
@@ -190,17 +190,16 @@ export class Landscape {
     ribbon(staticParts,route,y,0,'dirt',-1,1,cut,[false,false],widths)
     continue
    }
-   // City roads (the ring round the plazas and every road outside it): asphalt with white edge
-   // lines and a dashed yellow centre line, left out where another road crosses.
+   // Asphalt markings are left out where another road crosses.
    if(route.kind==='asphalt'){
     const ends=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>!flush[end]&&!onOther(x,z,i)&&!cut(end?route.points.length-1:1))
     ribbon(staticParts,route,y,0,'asphalt',-1,1,cut,route.ring?[false,false]:ends,widths)
     // Only the marking touched by the branch is removed. The other side of a T-junction keeps its line.
-    for(const side of [-1,1]){
-     const edge=offsetEdge(surface,.905*side)
-     ribbon(staticParts,{...route,color:'#ece8dc'},y+.0013,0,undefined,side>0?.88:-.93,side>0?.93:-.88,k=>cut(k)||trim(k)||joinsRoad(edge,k,i,onOther),[false,false],widths)
+    for(const {offset,color,width,dashed} of asphaltMarkings(route.lanes)){
+     const line=offset===0?route.points:offsetEdge(surface,offset),half=width/route.width
+     ribbon(staticParts,{...route,color},y+.0016,0,undefined,offset-half,offset+half,
+      k=>cut(k)||trim(k)||dashed&&!inRoadDash(surface,k)||joinsRoad(line,k,i,onOther),[false,false],widths)
     }
-    ribbon(staticParts,{...route,color:'#e5bd45'},y+.0016,0,undefined,-.022,.022,k=>cut(k)||trim(k)||!inRoadDash(surface,k)||joinsRoad(route.points,k,i,onOther),[false,false],widths)
     continue
    }
    const roundEnds=[route.points[0],route.points[route.points.length-1]].map(([x,z],end)=>

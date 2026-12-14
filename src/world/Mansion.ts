@@ -36,11 +36,14 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
   box(room,coffee?0xad7752:0x71523d,x,h-.06,z,item.w*2,.12,item.d*2)
   for(const a of [-1,1])for(const b of [-1,1])box(room,graphite,x+a*(item.w-.23),item.y+(legs-.12)/2,z+b*(item.d-.13),.12,legs-.12,.14)
   if(coffee){
-   box(room,0x386c68,x-.66,h+.033,z+.12,.57,.066,.43).rotation.y=.26
-   box(room,0xe6d7b8,x-.58,h+.09,z+.09,.42,.048,.32).rotation.y=-.12
-   cylinder(room,0xe9d4b1,x+.53,h+.018,z-.12,.22,.18,.036,20)
-   cylinder(room,0xab6053,x+.53,h+.126,z-.12,.115,.086,.18,20)
-   cylinder(room,0x603e34,x+.53,h+.218,z-.12,.084,.084,.012,20)
+   const alongX=item.w>=item.d,spread=Math.max(item.w,item.d)*.47
+   const bookX=x-(alongX?spread:0),bookZ=z-(alongX?0:spread)
+   const cupX=x+(alongX?spread:0),cupZ=z+(alongX?0:spread)
+   box(room,0x386c68,bookX,h+.028,bookZ,.49,.056,.34).rotation.y=.17
+   box(room,0xe6d7b8,bookX+.03,h+.077,bookZ-.015,.37,.042,.28).rotation.y=-.09
+   cylinder(room,0xe9d4b1,cupX,h+.014,cupZ,.18,.16,.028,20)
+   cylinder(room,0xab6053,cupX,h+.101,cupZ,.107,.079,.146,20)
+   cylinder(room,0x603e34,cupX,h+.173,cupZ,.083,.083,.008,20)
   }else{
    box(room,0xa98568,x,h+.009,z,1.32,.018,.41)
    for(const side of [-1,1])for(const end of [-1,1]){
@@ -65,10 +68,11 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
  }else{
   const unit=new T.Group();unit.position.set(x,item.y,z);unit.rotation.y=item.yaw;room.add(unit)
   if(item.kind==='fridge'){
-   box(unit,chrome,0,1.18,0,item.w*2,2.36,item.d*2)
-   box(unit,graphite,0,1.49,item.d+.02,1.42,.045,.038)
-   box(unit,graphite,.48,1.65,item.d+.045,.075,.42,.055)
-   box(unit,graphite,.48,.9,item.d+.045,.075,.42,.055)
+   const seam=1.49,doorWidth=item.w*2-.05,doorZ=item.d-.045
+   box(unit,graphite,0,1.18,-.035,item.w*2,2.36,item.d*2-.07)
+   box(unit,chrome,0,(seam-.022)/2,doorZ,doorWidth,seam-.022,.09)
+   box(unit,chrome,0,(seam+.022+2.36)/2,doorZ,doorWidth,2.36-seam-.022,.09)
+   for(const height of [1.8,.98])box(unit,graphite,item.w-.17,height,item.d+.027,.07,.36,.057)
   }else{
    box(unit,0x465952,0,.49,0,item.w*2,.97,item.d*2)
    box(unit,0xe6ded1,0,1.02,0,item.w*2+.15,.12,item.d*2+.13)

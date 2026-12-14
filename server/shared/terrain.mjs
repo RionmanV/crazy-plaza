@@ -6,7 +6,7 @@ import {mansion,mansionHome,mansionPaths} from './mansion.mjs'
 import {observatoryRoadFor} from './observatory.mjs'
 import {baseHalls,hallPoint} from './realty.mjs'
 import {villaStreet,baseVillaSpots,onVillaStreet,villaSize,villaDoorsLocal,villaParkingX,villaParkingZ,villaParkingSpace} from './villas.mjs'
-import {mapHalfSize,roadKey,roadPath,roadTypes,storedMapLayout,applyVillas,applyShops,landmarkAt,landmarkPosition,landmarkTypes,landmarkIds,namedRoad,objectRemoved,sceneryAt,sceneryKey,riverMouths,riverWidth} from './map-layout.mjs'
+import {asphaltWidthForLanes,mapHalfSize,roadKey,roadPath,roadTypes,storedMapLayout,applyVillas,applyShops,landmarkAt,landmarkPosition,landmarkTypes,landmarkIds,namedRoad,objectRemoved,sceneryAt,sceneryKey,riverMouths,riverWidth} from './map-layout.mjs'
 export {sampleCurve}
 // The round meadow has plazas in the middle, the jungle in the west and
 // the round city in the east, joined by roads. More round regions can be added around them later.
@@ -98,7 +98,7 @@ defaultSpecs.find(spec=>spec.key==='4,-207>43,-235').points=[[4,-207],[22,-214],
 export const defaultPlazaRing=[[-240,-10],[-246,-34],[-248,-58],[-247,-83],[-244,-109],[-239,-136],[-233,-163],[-223,-191],[-212,-221],[-197,-251],[-179,-281],[-156,-311],[-129,-339],[-97,-364],[-60,-373],[-22,-378],[17,-379],[56,-375],[95,-369],[120,-329],[139,-289],[152,-250],[162,-214],[168,-181],[171,-150],[172,-122],[172,-96],[173,-73],[173,-51],[173,-30],[173,-10],[173,10],[173,31],[172,53],[172,76],[171,101],[170,129],[168,161],[163,196],[156,235],[144,277],[126,322],[93,345],[57,363],[18,374],[-22,373],[-60,350],[-92,321],[-119,290],[-141,256],[-155,221],[-163,185],[-167,151],[-174,127],[-181,106],[-190,87],[-199,69],[-209,51],[-220,32],[-232,12]]
 const ringEdit=storedMapLayout.baseRoads['plaza-ring']
 export const plazaRing=ringEdit?.points??defaultPlazaRing
-export const plazaRingWidth=ringEdit?.width??13
+export const plazaRingWidth=ringEdit?.width??(ringEdit?.lanes?asphaltWidthForLanes(ringEdit.lanes):13)
 const asphalt='#5f6368'
 // Closed Catmull-Rom through the loop's points.
 function closedCurve(points,step=.85){
@@ -137,7 +137,7 @@ function cityRuns(spec,ring=plazaRing,width=plazaRingWidth){
  }
  runs.push({state,points:run,meets:[runs.length>0,false]})
  return runs.filter(r=>r.points.length>1&&Math.hypot(r.points[0][0]-r.points.at(-1)[0],r.points[0][1]-r.points.at(-1)[1])>.5)
-  .map(r=>({...(r.state?spec:{...spec,width:spec.drive?8:width,color:asphalt,asphalt:true}),points:r.points,meets:r.meets}))
+  .map(r=>({...(r.state?spec:{...spec,width:spec.asphaltWidth??(spec.drive?8:width),color:asphalt,asphalt:true}),points:r.points,meets:r.meets}))
 }
 // Where a road reaches the ring it stops at the ring's edge (a T-junction, the way a side street
 // meets a main road) rather than running on across the asphalt.
@@ -263,20 +263,22 @@ export function editRoadSpec(spec,change){
  if(!change)return spec
  if(change.removed)return null
  const asphaltNow=change.kind?change.kind==='asphalt':spec.asphalt
- return {...spec,...(change.points?{points:change.points}:{}),...(change.width!==undefined?{width:change.width}:{}),layer:change.layer,
+ const asphaltWidth=change.lanes!==undefined?change.width??asphaltWidthForLanes(change.lanes):asphaltNow?change.width:undefined
+ const width=asphaltNow?asphaltWidth??change.width??spec.width:asphaltWidth===undefined?change.width??spec.width:spec.width
+ return {...spec,...(change.points?{points:change.points}:{}),width,asphaltWidth,lanes:change.lanes,layer:change.layer,
   ...(asphaltNow?{asphalt:true,color:asphalt}:{asphalt:false,color:spec.asphalt&&change.kind==='paved'?'#dfc7a0':spec.color})}
 }
 // The ribbons a set of plaza road specs become (split at the ring, outside parts asphalt).
 export const jungleRoads=trailSpecs.map((spec,i)=>({...spec,key:`jungle-trail-${i+1}`,name:`정글 흙길 ${i+1}`}))
 const appliedSpecs=[...routeSpecs,...jungleRoads].map(spec=>editRoadSpec(spec,storedMapLayout.baseRoads[spec.key])).filter(Boolean)
 const ringSpec={width:plazaRingWidth,color:asphalt,asphalt:true,ring:true,points:plazaRing}
-const paved=(spec,curve,width)=>({width:spec.width,color:spec.color,kind:spec.asphalt?'asphalt':'paved',layer:spec.layer,points:spec.meets&&curve?trimAtRing(sampleCurve(spec.points),spec.meets,curve,width):sampleCurve(spec.points)})
+const paved=(spec,curve,width)=>({width:spec.width,color:spec.color,kind:spec.asphalt?'asphalt':'paved',lanes:spec.lanes,layer:spec.layer,points:spec.meets&&curve?trimAtRing(sampleCurve(spec.points),spec.meets,curve,width):sampleCurve(spec.points)})
 export function layPlazaRoads(specs,layout=storedMapLayout){
- const edit=layout.baseRoads['plaza-ring'],ring=edit?.points??defaultPlazaRing,width=edit?.width??13
+ const edit=layout.baseRoads['plaza-ring'],ring=edit?.points??defaultPlazaRing,width=edit?.width??(edit?.lanes?asphaltWidthForLanes(edit.lanes):13)
  const curve=edit?.removed?undefined:layout===storedMapLayout?ringCurve:closedCurve(ring,2)
  return specs.flatMap(spec=>{
   if(spec.key?.startsWith('city-'))return [{
-   width:spec.width,color:spec.color,kind:spec.asphalt?'asphalt':'paved',layer:spec.layer,ring:spec.closed,
+   width:spec.width,color:spec.color,kind:spec.asphalt?'asphalt':'paved',lanes:spec.lanes,layer:spec.layer,ring:spec.closed,
    points:roadPath(spec.points,spec.closed,1,spec.closed),
   }]
   if(spec.kind==='trail'){
@@ -289,8 +291,8 @@ export function layPlazaRoads(specs,layout=storedMapLayout){
 // The ring road as the game lays it by default (the editor's starting point for it).
 export const ringRoad={key:'plaza-ring',name:'광장 순환도로',width:13,points:defaultPlazaRing,closed:true}
 export {closedCurve}
-export const baseRoads = [...layPlazaRoads(appliedSpecs),...ringEdit?.removed?[]:[{width:plazaRingWidth,color:asphalt,kind:'asphalt',ring:true,layer:ringEdit?.layer,points:closedCurve(plazaRing)}]]
-const editorRoads=storedMapLayout.roads.map(({width,kind,layer,curve,closed,points})=>({width,kind,layer,color:roadTypes[kind],points:roadPath(points,curve,1,closed),editor:true}))
+export const baseRoads = [...layPlazaRoads(appliedSpecs),...ringEdit?.removed?[]:[{width:plazaRingWidth,color:asphalt,kind:'asphalt',ring:true,lanes:ringEdit?.lanes,layer:ringEdit?.layer,points:closedCurve(plazaRing)}]]
+const editorRoads=storedMapLayout.roads.map(({width,kind,lanes,layer,curve,closed,points})=>({width,kind,lanes,layer,color:roadTypes[kind],points:roadPath(points,curve,1,closed),editor:true}))
 export const roads=[...baseRoads,...editorRoads]
 const allSpecs=[...appliedSpecs.flatMap(spec=>spec.key?.startsWith('city-')?[{...spec,points:spec.closed?roadPath(spec.points,true,3,true):spec.points}]:spec.kind==='trail'?[spec]:cityRuns(spec)),
  ...(ringEdit?.removed?[]:[{...ringSpec,points:[...plazaRing,plazaRing[0]]}]),...editorRoads]

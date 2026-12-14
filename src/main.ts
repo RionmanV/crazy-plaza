@@ -1746,6 +1746,7 @@ renderer.setAnimationLoop((now:number)=>{
  world.villas.update(pos.x,pos.y,pos.z,network.doors,network.mansion.villaWater,now,dt,showCutaway)
  world.observatory.update(pos.x,pos.y,pos.z,network.mansion.observatoryElevator,observatoryRider,now,dt,showCutaway)
  world.apartments.update(pos.x,pos.y,pos.z,network.doors,network.mansion.apartmentElevators,estateLift?apartmentOfSite(network.mansion.liftSite):-1,dt,showCutaway)
+ world.apartments.updateTelevisions(network.mansion.apartmentTv,now)
  if(playing){
   plazaLock.hidden=!network.locked
   // The name card follows a nickname chosen now or changed by an admin.
@@ -1863,6 +1864,7 @@ renderer.setAnimationLoop((now:number)=>{
     cab?.queue.includes(floor)||cab?.target===floor?'엘리베이터 오는 중':'엘리베이터 호출'
   }
   else if(target?.kind==='mansionGarage')promptText.textContent='주차칸 선택 · 내 차 부르기'
+  else if(target?.kind==='apartmentTv')promptText.textContent=network.mansion.apartmentTv?.[target.id]?'TV 끄기':'TV 켜기'
   else if(target?.kind==='villaFixture'){
    const fixture=villaFixtures[target.id]
    const off=fixture.kind==='sink'||fixture.kind==='kitchen'?'물 끄기':fixture.label.replace('켜기','끄기')

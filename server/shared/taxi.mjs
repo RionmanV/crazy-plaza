@@ -3,9 +3,9 @@
 // go on the map (M, right click) and the meter runs. Get out before the end and the driver goes
 // "손님?"; walk off and he comes after you in the taxi, and when ramming fails he gets out with
 // an AK-47. Knocked out: the fare is taken. The server's side is server/game/taxi.mjs.
-import {plazaRing,closedCurve} from './terrain.mjs'
+import {plazaRing,plazaRingWidth,closedCurve} from './terrain.mjs'
 import {cityRoadSpecs} from './city.mjs'
-import {storedMapLayout} from './map-layout.mjs'
+import {asphaltWidthForLanes,storedMapLayout} from './map-layout.mjs'
 
 export const taxiRules={
  count:3,
@@ -27,17 +27,19 @@ export const taxiRules={
 export const taxiFare=meters=>taxiRules.base+Math.floor(Math.max(0,meters)*taxiRules.perMeter)
 // The loop the taxis drive: the ring road's middle line, moved into the right-hand lane (as
 // driven: the points run in their stored order).
-function inLane(line){
+function inLane(line,offset=taxiRules.lane){
  const n=line.length
  return line.map((p,i)=>{
   const a=line[(i+n-1)%n],b=line[(i+1)%n],fx=b[0]-a[0],fz=b[1]-a[1],len=Math.hypot(fx,fz)||1
-  return [+(p[0]-fz/len*taxiRules.lane).toFixed(2),+(p[1]+fx/len*taxiRules.lane).toFixed(2)]
+  return [+(p[0]-fz/len*offset).toFixed(2),+(p[1]+fx/len*offset).toFixed(2)]
  })
 }
-export const taxiLoop=inLane(closedCurve(plazaRing,5))
+const rightLane=(width,lanes)=>lanes?width*.905/2*(1-.5/lanes):taxiRules.lane
+export const taxiLoop=inLane(closedCurve(plazaRing,5),rightLane(plazaRingWidth,storedMapLayout.baseRoads['plaza-ring']?.lanes))
 const citySpec=cityRoadSpecs.find(road=>road.key==='city-ring')
 const cityEdit=storedMapLayout.baseRoads['city-ring']
-export const cityTaxiLoop=cityEdit?.removed?[]:inLane(closedCurve(cityEdit?.points??citySpec.points,3))
+const cityWidth=cityEdit?.width??(cityEdit?.lanes?asphaltWidthForLanes(cityEdit.lanes):citySpec.width)
+export const cityTaxiLoop=cityEdit?.removed?[]:inLane(closedCurve(cityEdit?.points??citySpec.points,3),rightLane(cityWidth,cityEdit?.lanes))
 // Where each taxi starts: evenly round the loop, facing along it.
 export const taxiStarts=Array.from({length:taxiRules.count},(_,k)=>{
  const n=taxiLoop.length,i=Math.floor(k*n/taxiRules.count),[x,z]=taxiLoop[i],[nx,nz]=taxiLoop[(i+1)%n]

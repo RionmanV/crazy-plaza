@@ -91,6 +91,15 @@ export const joinsRoad=(points:number[][],i:number,index:number,covers:ReturnTyp
  return covers(ax,az,index,true)||covers(bx,bz,index,true)||covers((ax+bx)/2,(az+bz)/2,index,true)
 }
 
+export function asphaltMarkings(lanes=1){
+ const marks=[{offset:0,color:'#e5bd45',width:.18,dashed:false},
+  ...[-.905,.905].map(offset=>({offset,color:'#ece8dc',width:.16,dashed:false}))]
+ for(let lane=1;lane<lanes;lane++)for(const side of [-1,1]){
+  marks.push({offset:side*.905*lane/lanes,color:'#ece8dc',width:.16,dashed:true})
+ }
+ return marks
+}
+
 export function inRoadDash(surface:Surface,i:number){
  const {origin,direction}=surface.phase!
  const distance=origin+direction*(surface.distances[i-1]+surface.distances[i])/2

@@ -1,5 +1,5 @@
 export type Circle = {x:number;z:number;r:number}
-export type Ribbon = {width:number;color:string;points:number[][];kind?:string;editor?:boolean;ring?:boolean;layer?:import('./map-layout.mjs').RoadLayer}
+export type Ribbon = {width:number;color:string;points:number[][];kind?:string;editor?:boolean;ring?:boolean;lanes?:number;layer?:import('./map-layout.mjs').RoadLayer}
 export const halfSize:number
 export const roads:Ribbon[]
 export const baseRoads:Ribbon[]
@@ -57,7 +57,7 @@ export function mudAt(x:number,z:number):boolean
 export function onPath(x:number,z:number):boolean
 export const pathBoost:number
 export type EditableRoad={key:string;name?:string;width:number;color:string;points:[number,number][];kind:'paved'|'asphalt';drive?:boolean;closed?:boolean}
-export type RoadSpec={key?:string;width:number;color:string;points:number[][];kind?:'trail';asphalt?:boolean;drive?:boolean;closed?:boolean;layer?:import('./map-layout.mjs').RoadLayer}
+export type RoadSpec={key?:string;width:number;color:string;points:number[][];kind?:'trail';asphalt?:boolean;asphaltWidth?:number;lanes?:number;drive?:boolean;closed?:boolean;layer?:import('./map-layout.mjs').RoadLayer}
 export const editableRoads:EditableRoad[]
 export function editRoadSpec(spec:RoadSpec,change:import('./map-layout.mjs').BaseRoadEdit|undefined):RoadSpec|null
 export function layPlazaRoads(specs:RoadSpec[],layout?:import('./map-layout.mjs').Layout):Ribbon[]

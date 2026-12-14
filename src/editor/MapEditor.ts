@@ -6,7 +6,7 @@ import './map-editor.css'
 import {arena,baseHouses,halfSize,house,pond,regions} from '../../server/shared/world.mjs'
 import {carousel,flowerClock,lakes,playground,springs,trampolinePark} from '../../server/shared/terrain.mjs'
 import {editRoadSpec,jungleRoads,lakeBank,lakeIds,layPlazaRoads,terrainRegions,nearestOnLines,plazaRoadsFor,ringRoad,riverHandles,watersFor,type RoadSpec,type Ribbon} from '../../server/shared/terrain.mjs'
-import {compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadSurfaces} from '../world/RoadSurfaces'
+import {asphaltMarkings,compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadSurfaces} from '../world/RoadSurfaces'
 import {distanceToLine} from '../../server/shared/curve.mjs'
 import {baseCarSpawns,vehicleName,vehicles} from '../../server/shared/cars.mjs'
 import {baseShops,shopKinds} from '../../server/shared/shops.mjs'
@@ -14,7 +14,7 @@ import {baseHalls,homeKinds,villagePlots,parkingOffset,parkingSpace} from '../..
 import {baseVillaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {mansionHome} from '../../server/shared/mansion.mjs'
 import {clampMapPoint,insideMap,objectRemoved,fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
- riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
+ asphaltWidthForLanes,maxAsphaltWidth,maxRoadLanes,riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
 
 type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind
 type Source='npcs'|'houses'|'vehicles'|'shops'|'homes'|'additions'|'landmarks'|'scenery'
@@ -34,6 +34,8 @@ const reset=get<HTMLButtonElement>('reset-object'),duplicate=get<HTMLButtonEleme
 const restoreSceneryPosition=get<HTMLButtonElement>('restore-scenery-position')
 const roadWidth=get<HTMLInputElement>('road-width'),roadCurve=get<HTMLInputElement>('road-curve'),roadClosed=get<HTMLInputElement>('road-closed'),roadKind=get<HTMLSelectElement>('road-kind')
 const roadLayer=get<HTMLSelectElement>('road-layer')
+const roadLanes=get<HTMLSelectElement>('road-lanes')
+for(let i=1;i<=maxRoadLanes;i++)roadLanes.add(new Option(i+'차선',String(i)))
 const applyButton=get<HTMLButtonElement>('apply-file'),applyState=get('apply-state')
 const storageKey='crazy-plaza-map-editor-v1',viewKey='crazy-plaza-map-editor-view',autoKey='crazy-plaza-map-editor-auto'
 const reach=28 // how far (screen pixels) a click looks for the nearest thing
@@ -226,10 +228,10 @@ const pendingObject=(object:MapObject)=>{const was=appliedObjects.get(objectKey(
 function roadSpec(road:BaseRoad,from:Layout):RoadSpec|null{
  const edit=from.baseRoads[road.key]
  if(edit?.removed)return null
- if(road.key==='plaza-ring')return {width:edit?.width??road.width,color:road.color,asphalt:true,layer:edit?.layer,points:edit?.points??road.points}
+ if(road.key==='plaza-ring')return {width:edit?.width??(edit?.lanes?asphaltWidthForLanes(edit.lanes):road.width),color:road.color,asphalt:true,lanes:edit?.lanes,layer:edit?.layer,points:edit?.points??road.points}
  return editRoadSpec({...road,kind:road.kind==='trail'?'trail':undefined,asphalt:road.kind==='asphalt'},edit)
 }
-const ribbonsOf=(road:BaseRoad,spec:RoadSpec,from:Layout):Ribbon[]=>road.key==='plaza-ring'?[{points:roadPath(spec.points,true,1,true),width:spec.width,kind:'asphalt',color:spec.color,layer:spec.layer,ring:true}]:layPlazaRoads([spec],from)
+const ribbonsOf=(road:BaseRoad,spec:RoadSpec,from:Layout):Ribbon[]=>road.key==='plaza-ring'?[{points:roadPath(spec.points,true,1,true),width:spec.width,kind:'asphalt',color:spec.color,lanes:spec.lanes,layer:spec.layer,ring:true}]:layPlazaRoads([spec],from)
 const baseRoadOf=(key:string)=>liveRoads.find(road=>road.key===key)
 
 // ---- Selection, tools, view ----
@@ -471,14 +473,18 @@ function line(points:readonly (readonly number[])[],lineWidth:number,color:strin
  for(const [index,[x,z]] of points.entries()){const p=screen(x,z);if(index===0)ctx.moveTo(...p);else ctx.lineTo(...p)}
  ctx.lineWidth=Math.max(1,lineWidth*scale);ctx.strokeStyle=color;ctx.stroke()
 }
-// A road as the game paints it: asphalt with white edge lines and a dashed yellow centre line,
-// brick paving with a stone edging, or packed dirt with a darker rim.
-function styledRoad(points:readonly (readonly number[])[],roadWidth:number,kind:string|undefined,color:string){
+// Preview the pavement, edging and lane markings while drawing a road.
+function styledRoad(points:number[][],roadWidth:number,kind:string|undefined,color:string,lanes?:number){
  if(kind==='asphalt'){
   line(points,roadWidth,'#4b4d51')
   if(roadWidth*scale<6)return
-  line(points,roadWidth*.93,'#ece8dc');line(points,roadWidth*.88,'#4b4d51')
-  ctx.setLineDash([3*scale,3*scale]);line(points,Math.max(.15,roadWidth*.022),'#e5bd45');ctx.setLineDash([])
+  if(points.length<2)return
+  const surface=roadSurfaces([{points,width:roadWidth,color,kind}]).surfaces[0]
+  for(const mark of asphaltMarkings(lanes)){
+   ctx.setLineDash(mark.dashed?[3.2*scale,2.8*scale]:[])
+   line(offsetEdge(surface,mark.offset),mark.width,mark.color)
+  }
+  ctx.setLineDash([])
  }else if(kind==='trail'){line(points,roadWidth+.76,'#8f7a55');line(points,roadWidth,color)}
  else{line(points,roadWidth,'#cdb995');line(points,roadWidth*.86,color)}
 }
@@ -506,8 +512,8 @@ function paintRoads(min:Point,max:Point){
    ctx.lineWidth=Math.max(.75,w*scale);ctx.strokeStyle=color;ctx.stroke()
   }
   ctx.save();ctx.lineCap='butt'
-  if(road.kind!=='trail')for(const side of [-1,1])marking(offsetEdge(surface,.905*side),road.kind==='asphalt'?'#ece8dc':'#cdb995',road.kind==='asphalt'?.16:.3)
-  if(road.kind==='asphalt')marking(road.points,'#e5bd45',.18,true)
+  if(road.kind==='asphalt')for(const mark of asphaltMarkings(road.lanes))marking(offsetEdge(surface,mark.offset),mark.color,mark.width,mark.dashed)
+  else if(road.kind!=='trail')for(const side of [-1,1])marking(offsetEdge(surface,.905*side),'#cdb995',.3)
   ctx.restore()
  }
 }
@@ -637,8 +643,8 @@ function paint(){
  }
  if(draftingRoad){
   const road=draftingRoad
-  if(roadCursor&&road.points.length){ctx.globalAlpha=.6;styledRoad(routeOf(road,roadCursor),road.width,road.kind,roadTypes[road.kind]);ctx.globalAlpha=1}
-  styledRoad(routeOf(road),road.width,road.kind,roadTypes[road.kind])
+  if(roadCursor&&road.points.length){ctx.globalAlpha=.6;styledRoad(routeOf(road,roadCursor),road.width,road.kind,roadTypes[road.kind],road.lanes);ctx.globalAlpha=1}
+  styledRoad(routeOf(road),road.width,road.kind,roadTypes[road.kind],road.lanes)
  }
  if(placing==='loop'&&loopCenter&&roadCursor){
   const r=Math.hypot(roadCursor.x-loopCenter.x,roadCursor.z-loopCenter.z)
@@ -742,6 +748,7 @@ function showSelection(){
  get('selection-empty').hidden=!!(object||road||base||waterway||placing==='loop')
  get('road-layer-row').hidden=waterway||removed
  get('road-width-row').hidden=removed
+ get('road-lanes-row').hidden=true
  get('road-width-label').textContent=waterway?'물길 폭':'도로 폭'
  if(waterway){
   get('road-name').textContent=riverName
@@ -754,7 +761,10 @@ function showSelection(){
  if(road||base){
   const kinds:string[]=road?Object.keys(roadTypes):[...baseRoadKinds]
   roadKind.replaceChildren(...kinds.map(kind=>new Option(roadNames[kind as RoadType],kind)))
-  roadWidth.max=String(base?.key==='plaza-ring'?20:14);roadWidth.min=String(base?.key==='plaza-ring'?8:2)
+  const asphalt=base?roadShape(base,layout)?.ribbons.find(ribbon=>ribbon.kind==='asphalt'):road?.kind==='asphalt'?road:undefined
+  roadWidth.max=String(asphalt?maxAsphaltWidth:14);roadWidth.min=String(base?.key==='plaza-ring'?8:2)
+  get('road-lanes-row').hidden=removed||!asphalt
+  roadLanes.value=String(asphalt?.lanes??1)
   if(road){
    get('road-name').textContent=draftingRoad?'새 '+roadNames[road.kind]:'추가한 '+roadNames[road.kind]
    roadKind.value=road.kind;roadWidth.value=String(road.width);roadCurve.checked=!!road.curve;roadClosed.checked=!!road.closed
@@ -762,7 +772,7 @@ function showSelection(){
   }else if(base){
    const spec=roadSpec(base,layout),edit=layout.baseRoads[base.key]
    get('road-name').textContent=(base.name??'기존 도로')+(edit?.removed?' · 삭제됨':edit?' · 수정됨':'')
-   roadKind.value=spec?.asphalt?'asphalt':'paved';roadWidth.value=String(spec?.width??base.width)
+   roadKind.value=spec?.asphalt?'asphalt':'paved';roadWidth.value=String(asphalt?.width??spec?.width??base.width)
    get('road-help').textContent=edit?.removed?'빨간 점선은 복구할 위치예요. 복구 후에 편집할 수 있어요.':base.key==='plaza-ring'?'점을 끌어 순환도로 모양을 바꿔요. 안쪽 길은 순환도로까지, 바깥 길은 아스팔트로 저절로 이어져요.':
     base.key.startsWith('city-')?'일반 도로처럼 점을 옮기고 폭과 포장을 바꿀 수 있어요.':
     base.key.startsWith('mansion')?'대저택을 옮기면 진입로가 가장 가까운 길까지 저절로 이어져요. 직접 고치면 그 모양을 써요.':
@@ -919,7 +929,7 @@ function editBase(base:BaseRoad,change:BaseRoadEdit){
  const next:BaseRoadEdit={...layout.baseRoads[base.key],...change}
  delete next.removed
  if(next.points&&JSON.stringify(next.points)===JSON.stringify(base.points))delete next.points
- if(next.width===base.width)delete next.width
+ if(next.width===base.width&&next.lanes===undefined)delete next.width
  if(next.kind===base.kind||base.key==='plaza-ring')delete next.kind
  if(!next.layer)delete next.layer
  if(Object.keys(next).length)layout.baseRoads[base.key]=next;else delete layout.baseRoads[base.key]
@@ -1409,14 +1419,20 @@ roadWidth.onchange=()=>{
   commit('물길 폭을 바꿨어요.');return
  }
  const road=draftingRoad??selectedRoad(),base=selectedBase()
- const value=Math.max(base?.key==='plaza-ring'?8:2,Math.min(base?.key==='plaza-ring'?20:14,roadWidth.valueAsNumber))
+ const value=Math.max(Number(roadWidth.min),Math.min(Number(roadWidth.max),roadWidth.valueAsNumber))
  if(road)road.width=value
- if(base)editBase(base,{width:value})
+ if(base)editBase(base,{width:value,...(!get('road-lanes-row').hidden?{lanes:Number(roadLanes.value)}:{})})
  if(draftingRoad)refresh();else commit('도로 폭을 바꿨어요.')
+}
+roadLanes.onchange=()=>{
+ const road=draftingRoad??selectedRoad(),base=selectedBase(),lanes=Number(roadLanes.value),width=asphaltWidthForLanes(lanes)
+ if(road?.kind==='asphalt'){road.lanes=lanes;road.width=width}
+ else if(base)editBase(base,{lanes,width})
+ if(draftingRoad)refresh();else commit('방향별 '+lanes+'차선으로 바꿨어요.')
 }
 roadKind.onchange=()=>{
  const road=draftingRoad??selectedRoad(),base=selectedBase(),kind=roadKind.value
- if(road&&roadType(kind))road.kind=kind
+ if(road&&roadType(kind)){road.kind=kind;if(kind!=='asphalt'){delete road.lanes;road.width=Math.min(14,road.width)}}
  if(base&&(kind==='paved'||kind==='asphalt'))editBase(base,{kind})
  if(draftingRoad)refresh();else commit(roadNames[kind as RoadType]+'로 바꿨어요.')
 }

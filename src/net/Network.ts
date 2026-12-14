@@ -71,7 +71,7 @@ export type RewindTarget={x:number;y:number;z:number;age:number}
 export type MansionAction={floor:number}|{car:string;bay:number}
 export type MansionElevator={floor:number;target:number|null;phase:'idle'|'opening'|'open'|'closing'|'moving';y:number;opening:number;queue:number[]}
 export type LiftSite='mansion'|`mansion${number}`|'observatory'|`apartment${number}`
-export type MansionState={estateLifts?:MansionElevator[];water:boolean[];villaWater?:boolean[];bays:boolean[];elevator?:MansionElevator;observatoryElevator?:MansionElevator;apartmentElevators?:MansionElevator[];lift:MansionElevator|null;liftSite?:LiftSite|null}
+export type MansionState={estateLifts?:MansionElevator[];water:boolean[];villaWater?:boolean[];bays:boolean[];elevator?:MansionElevator;observatoryElevator?:MansionElevator;apartmentElevators?:MansionElevator[];apartmentTv?:boolean[];lift:MansionElevator|null;liftSite?:LiftSite|null}
 export type Toys={portals:ToyPortal[];bananas:ToyBanana[];magnets:{who:string;t:number}[];events:ToyEvent[];rewindPreview?:RewindTarget}
 // channel: 'party' (파티 채팅) or 'friend' (a talk with one friend: peer is their account id, peerName their name).
 export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;npc?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}

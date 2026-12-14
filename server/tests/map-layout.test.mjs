@@ -1,9 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {applyVehicles,applyShops,fixedNpcAt,insideMap,objectRemoved,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
+import {applyVehicles,applyShops,asphaltWidthForLanes,fixedNpcAt,insideMap,objectRemoved,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
 import {editableRoads,editRoadSpec,layPlazaRoads,plazaRoadsFor,nearestOnLines,defaultPlazaRing,riverHandles,watersFor} from '../shared/terrain.mjs'
 
 const empty={version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
+
+test('맵 배치: 기존 및 추가 아스팔트의 방향별 차선 수와 폭을 저장한다',()=>{
+ const road={id:'plaza-east',kind:'asphalt',width:asphaltWidthForLanes(3),lanes:3,points:[[105,0],[230,0]]}
+ const layout=readLayout({...empty,roads:[road],baseRoads:{'city-ring':{lanes:2,width:14.4}}},mapHalfSize)
+ assert.deepEqual(layout.roads,[road])
+ const base=plazaRoadsFor(layout).find(r=>r.key==='city-ring')
+ const [ribbon]=layPlazaRoads([editRoadSpec(base,layout.baseRoads['city-ring'])],layout)
+ assert.equal(ribbon.lanes,2)
+ assert.equal(ribbon.width,asphaltWidthForLanes(2))
+ assert.throws(()=>readLayout({...empty,roads:[{...road,lanes:5}]},mapHalfSize))
+ assert.throws(()=>readLayout({...empty,roads:[{...road,kind:'paved',width:5}]},mapHalfSize))
+})
 
 test('원형 확장 구역에 덤불을 놓고 기본 바위의 삭제를 저장한다',()=>{
  const bush={kind:'bush',id:'north-bush',x:0,z:-1050,yaw:0}
@@ -184,13 +196,19 @@ test('아파트A: 맵 편집기 배치는 4동까지, 방향 없이 저장된다
 })
 
 test('아파트A: 세대마다 창문 5개, 같은 벽에서 서로 1m 넘게 떨어진다',async()=>{
- const {flatWindows,apartmentRooms}=await import('../shared/apartments.mjs')
+ const {flatWindows,apartmentRooms,apartmentWindows,apartmentPartsLocal,apartmentSize}=await import('../shared/apartments.mjs')
  assert.equal(flatWindows.length,5)
  for(const wall of ['front','side','back']){
   const row=flatWindows.filter(w=>w.wall===wall).sort((a,b)=>a.at-b.at)
   for(let i=1;i<row.length;i++)assert.ok(row[i].at-row[i].w/2-(row[i-1].at+row[i-1].w/2)>1,wall+' 창문 간격')
  }
  assert.deepEqual(Object.keys(apartmentRooms).sort(),['bath','bedNook','bedroom','foyer','kitchen','living'])
+ const floor=1,height=apartmentSize.floor
+ for(const window of apartmentWindows(floor)){
+  const {x,y,z}=window,parts=apartmentPartsLocal.filter(p=>p.level===floor&&
+   Math.abs(x-p.x)<p.w&&Math.abs(z-p.z)<p.d&&height+y>p.bottom&&height+y<p.top)
+  assert.deepEqual(parts.map(p=>p.kind),['window'])
+ }
 })
 
 test('아파트A: 현관은 정면 하나, 세대 문은 복도 벽에, 엘리베이터는 복도 끝',async()=>{

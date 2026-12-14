@@ -58,6 +58,20 @@ export function flatYaw(flat,facing){
 }
 export const flatNumber=(floor,flat)=>`${floor+1}0${flat+1}호`
 
+// Both collision walls and the renderer use these positions for the same window openings.
+export function apartmentWindows(floor){
+ const items=[0,1].flatMap(flat=>flatWindows.map(w=>{
+  const side=flat?1:-1
+  if(w.wall==='side')return {...w,x:side*(W-t),z:D-w.at,axis:'z',out:side,face:side>0?'east':'west'}
+  const out=w.wall==='front'?1:-1
+  return {...w,x:flatToLocal(flat,w.at,0).x,z:out*(D-t),axis:'x',out,face:w.wall}
+ }))
+ const hall=(x,z,y,w,h,out)=>({x,z,y,w,h,axis:'x',out,face:out>0?'front':'back',hall:true})
+ if(floor>0)items.push(hall(0,D-t,1.6,2.4,1.6,1))
+ items.push(hall(P.stairX+C/2,-D+t,H/2+.95,1.2,1,-1))
+ return items
+}
+
 export const apartmentSpots=storedMapLayout.additions.filter(object=>object.kind==='apartmentA').slice(0,maxApartments).map(({x,z,id})=>({x,z,id}))
 export const apartmentLifts=apartmentSpots.map(spot=>({x:spot.x+P.liftX,z:spot.z+P.liftZ,cabinEntry:.98}))
 export const insideApartment=(a,x,z,grow=0)=>x>a.x-W-grow&&x<a.x+W+grow&&z>a.z-D-grow&&z<a.z+D+grow
@@ -73,10 +87,14 @@ function shell(){
  const block=(kind,x1,x2,z1,z2,bottom,top,level,area=-1,near=false)=>parts.push({x:(x1+x2)/2,z:(z1+z2)/2,w:(x2-x1)/2,d:(z2-z1)/2,bottom,top,kind,level,area,...(near?{near:true}:{})})
  // A wall along x (at z) or along z (at x), with doorways: gaps [[from,to,doorTop]...] get a header.
  const wall=(along,at,from,to,bottom,top,level,kind,area=-1,near=false,gaps=[])=>{
-  const piece=(a,b,lo,hi)=>along==='x'?block(kind,a,b,at-t,at+t,lo,hi,level,area,near):block(kind,at-t,at+t,a,b,lo,hi,level,area,near)
+  const piece=(a,b,lo,hi,part=kind)=>along==='x'?block(part,a,b,at-t,at+t,lo,hi,level,area,near):block(part,at-t,at+t,a,b,lo,hi,level,area,near)
   let start=from
-  for(const [a,b,head] of [...gaps].sort((p,q)=>p[0]-q[0])){
+  for(const [a,b,head,sill] of [...gaps].sort((p,q)=>p[0]-q[0])){
    if(a>start)piece(start,a,bottom,top)
+   if(sill!==undefined){
+    if(sill>bottom)piece(a,b,bottom,sill)
+    piece(a,b,sill,head,'window')
+   }
    if(head<top)piece(a,b,head,top)
    start=b
   }
@@ -111,10 +129,17 @@ function shell(){
   if(k===F)break
   const top=L+ceilingGap
   // The outside walls: back and west always seen, front and east hidden on your storey inside.
-  wall('x',-D+t,-W,W,L,top,k,'shell')
-  wall('z',-W+t,-D+2*t,D-2*t,L,top,k,'shell')
-  wall('z',W-t,-D+2*t,D-2*t,L,top,k,'shell',-1,true)
-  wall('x',D-t,-W,W,L,top,k,'shell',-1,true,k===0?[[-P.entrance,P.entrance,L+2.8]]:[])
+  const windows=apartmentWindows(k)
+  const openings=face=>windows.filter(w=>w.face===face).map(w=>{
+   const at=w[w.axis]
+   return [at-w.w/2,at+w.w/2,L+w.y+w.h/2,L+w.y-w.h/2]
+  })
+  wall('x',-D+t,-W,W,L,top,k,'shell',-1,false,openings('back'))
+  wall('z',-W+t,-D+2*t,D-2*t,L,top,k,'shell',-1,false,openings('west'))
+  wall('z',W-t,-D+2*t,D-2*t,L,top,k,'shell',-1,true,openings('east'))
+  const front=openings('front')
+  if(k===0)front.push([-P.entrance,P.entrance,L+2.8])
+  wall('x',D-t,-W,W,L,top,k,'shell',-1,true,front)
   // The hall's two walls, each with its flat's front door.
   for(const flat of [0,1]){
    const d=flatDoorsLocal.entry,z=D-d.v
@@ -210,6 +235,7 @@ export const apartmentFurniture=apartmentSpots.flatMap((a,apartment)=>apartmentL
  ...hallFurnitureLocal.map(f=>({...f,u:0,v:0,facing:'-v',seats:0,x:a.x+f.x,z:a.z+f.z,y,yaw:0,apartment,floor,flat:-1,area:1})),
 ]))
 export const apartmentSeats=furnitureSeats(apartmentFurniture)
+export const apartmentTelevisions=apartmentFurniture.filter(f=>f.kind==='television')
 
 // Doors: for each block first its five lift doors (floor by floor), then the entrance, then each
 // flat's front, 방 and 화장실 doors.
@@ -228,6 +254,11 @@ export const apartmentSolids=[...apartmentParts.flat().map(({area,near,...p})=>p
 export const apartmentInteractionPoints=({x,z,y})=>apartmentLifts.flatMap((lift,apartment)=>apartmentLevels.flatMap((floor,level)=>{
  const point={x:lift.x+1.05,z:lift.z+2.25,y:floor,kind:'apartmentLift',id:apartment*10+level,reach:2.5}
  return Math.abs(y-floor)<.65&&Math.hypot(x-point.x,z-point.z)<point.reach?[point]:[]
+})).concat(apartmentTelevisions.flatMap((tv,id)=>{
+ const reach=2.15,tx=tv.x+Math.sin(tv.yaw)*1.02,tz=tv.z+Math.cos(tv.yaw)*1.02
+ if(Math.abs(y-tv.y)>=.65||Math.hypot(x-tx,z-tz)>=reach||apartmentAt(x,z)!==tv.apartment||
+  (x-apartmentSpots[tv.apartment].x)*(tv.flat?1:-1)<C)return []
+ return [{x:tx,z:tz,y:tv.y,kind:'apartmentTv',id,reach}]
 }))
 export const apartmentLiftSite=apartment=>'apartment'+apartment
 export const apartmentOfSite=site=>{const n=/^apartment(\d)$/.exec(site??'')?.[1];return n===undefined?-1:Number(n)}

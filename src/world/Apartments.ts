@@ -4,16 +4,16 @@ import {sign} from '../core/textures'
 import {merge} from './merge'
 import {addGhost,fadeOccludingWall} from './Ghost'
 import type {Reflector} from 'three/examples/jsm/objects/Reflector.js'
-import {furnish,buildFixture} from './Mansion'
+import {furnish,buildFixture,animateFixture} from './Mansion'
 import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
 import {apartmentSpots,apartmentPartsLocal,apartmentFurniture,apartmentDoors,apartmentLevels,apartmentRoof,apartmentPlan,apartmentRooms,
- apartmentSize,flatWindows,flatToLocal,flatNumber,insideApartment,apartmentFloor,type ApartmentPart} from '../../server/shared/apartments.mjs'
+ apartmentSize,apartmentWindows,apartmentTelevisions,flatDoorsLocal,flatToLocal,flatNumber,insideApartment,apartmentFloor,type ApartmentPart} from '../../server/shared/apartments.mjs'
 import {firstApartmentDoor} from '../../server/shared/world.mjs'
 import type {MansionElevator} from '../net/Network'
 
 // 아파트A (shared/apartments.mjs). From outside it is a closed building: walls, framed windows of
-// dark glass, floor bands, corner pilasters, a canopy over the one entrance; nothing of the inside is
-// drawn. Inside, only where you are is open: in the hall you see the hall (and the stairs and lift),
+// recessed glass, floor bands, corner pilasters and a canopy over the entrance. Inside, only
+// where you are is open: in the hall you see the hall (and the stairs and lift),
 // in a flat that flat, with the hall beyond its front door shown but dimmed; the other flat stays a
 // solid block. The storeys above and the outside walls between you and the camera (front, east) are
 // hidden. Furniture, the 세면대 with its mirror, the TV and the lift are the 대저택's and 전망대's.
@@ -22,10 +22,11 @@ const ceiling=H-.26,t=.16
 const paint:Record<string,number>={shell:0xf3f0ea,hallWall:0xebe5da,partition:0xf5f1ea,slab:0xcfc7b8,roof:0x9d9a92,rail:0x55636b,
  stairShell:0xe2dccf,stairWall:0xe2dccf,landing:0xbdb5a8,step:0xbdb5a8,lift:0x8e989d,parapet:0xf3f0ea,machine:0xd5cfc4,hut:0xf3f0ea,
  hutRoof:0x5d7787,mailbox:0x8a9aa3,canopy:0x4d6470,post:0x4d6470}
-const accent=0x5d7787,warmPanel=0xd8c3a5,band=0xdcd6cb,stone=0xa9a39a,trim=0x4d6470,frame=0xf7f4ee,glass=0x46606d,sheen=0x7f9cab
+const accent=0x5d7787,warmPanel=0xd8c3a5,band=0xdcd6cb,stone=0xa9a39a,trim=0x4d6470,frame=0xf7f4ee,glass=0x46606d
 const wood=0xc39a72,tile=0xd9dcd6,hallTile=0xd8d2c6,capBody=0xe6e0d5,capTop=0x77716a
 const bronze=0x988065
 const warm=new T.MeshBasicMaterial({color:0xffe2ae})
+const paneGlass=new T.MeshStandardMaterial({color:0xb7ddef,roughness:.17,metalness:.08,transparent:true,opacity:.3,depthWrite:false})
 const dim=new T.MeshBasicMaterial({color:0x10141a,transparent:true,opacity:.5,depthWrite:false})
 const areas=[0,1,2] as const
 type Mode={inside:boolean;floor:number;area:number;cut:boolean}
@@ -39,6 +40,7 @@ const cutHeight=1.1
 
 export class Apartments{
  private readonly blocks:Block[]=[]
+ private readonly televisions:T.Group[]=[]
  // The 세면대 mirrors (reflecting in the U view, Mansion.setMirrors) and the fish of no aquarium.
  readonly mirrors:{glass:Reflector;x:number;y:number;z:number}[]=[]
  readonly aquariumFish:T.Group[]=[]
@@ -60,6 +62,7 @@ export class Apartments{
   const live=Array.from({length:levelCount},()=>areas.map(()=>{const g=new T.Group();root.add(g);return g}))
   this.grounds(frame[0],frame[0])
   for(const p of apartmentPartsLocal){
+   if(p.kind==='window')continue
    const slot=p.kind==='partition'?p.area:p.kind==='hallWall'?1:-1
    if(slot>=0){
     this.part(tall[p.level][slot],p)
@@ -81,7 +84,8 @@ export class Apartments{
   })
   this.roof(frame[apartmentLevels.length],near[apartmentLevels.length][0])
   for(const f of apartmentFurniture.filter(f=>f.apartment===index)){
-   if(f.kind==='sink'||f.kind==='television')buildFixture(live[f.floor][f.area],f,spot,this)
+   if(f.kind==='sink')buildFixture(live[f.floor][f.area],f,spot,this)
+   else if(f.kind==='television')this.televisions.push(buildFixture(live[f.floor][f.area],f,spot,this))
    else this.furniture(rooms[f.floor][f.area],f,f.x-spot.x,f.z-spot.z)
   }
   scratch.updateMatrixWorld(true)
@@ -174,38 +178,46 @@ export class Apartments{
    faceX(sz>0?front:frameGroup,sz*D,sz,sx*(W-.5),1,lo,hi-lo,accent,.1)
    faceZ(sx>0?east:frameGroup,sx*W,sx,sz*(D-.5),1,lo,hi-lo,accent,.1)
   }
-  // The hall's strip up the middle of the front and the back.
-  faceX(front,D,1,0,C*2-.4,lo,hi-lo,warmPanel,.04)
-  faceX(frameGroup,-D,-1,P.stairX+C/2,C+.6,lo,hi-lo,warmPanel,.04)
-  // Windows: each flat's five, the hall's over the entrance, one at each stair landing.
-  for(const flat of [0,1])for(const w of flatWindows){
-   const a=flatToLocal(flat,w.at,w.wall==='back'?20:0)
-   if(w.wall==='front')this.window(front,a.x,y+w.y,D-t,'x',1,w.w,w.h,w.balcony)
-   else if(w.wall==='back')this.window(frameGroup,a.x,y+w.y,-D+t,'x',-1,w.w,w.h)
-   else{const side=flat?1:-1;this.window(flat?east:frameGroup,side*(W-t),y+w.y,D-w.at,'z',side,w.w,w.h)}
+  // The hall's facade trim also has an opening where glass meets it.
+  const windows=apartmentWindows(floor)
+  for(const out of [-1,1]){
+   const g=out>0?front:frameGroup,x=out>0?0:P.stairX+C/2,z=out*D
+   const width=out>0?C*2-.4:C+.6,opening=windows.find(w=>w.hall&&w.out===out)
+   if(!opening){
+    for(const side of [-1,1]){
+     const wing=(width-2*P.entrance)/2
+     faceX(g,z,out,side*(P.entrance+wing/2),wing,lo,hi-lo,warmPanel,.04)
+    }
+    faceX(g,z,out,0,2*P.entrance,3.18,hi-3.18,warmPanel,.04)
+    continue
+   }
+   const wing=(width-opening.w)/2
+   for(const side of [-1,1])faceX(g,z,out,x+side*(opening.w+wing)/2,wing,lo,hi-lo,warmPanel,.04)
+   const sill=y+opening.y-opening.h/2,head=y+opening.y+opening.h/2
+   if(sill>lo)faceX(g,z,out,x,opening.w,lo,sill-lo,warmPanel,.04)
+   if(hi>head)faceX(g,z,out,x,opening.w,head,hi-head,warmPanel,.04)
   }
-  if(floor>0)this.window(front,0,y+1.6,D-t,'x',1,2.4,1.6)
-  else{
+  for(const w of windows)this.window(w.face==='front'?front:w.face==='east'?east:frameGroup,w.x,y+w.y,w.z,w.axis,w.out,w.w,w.h,w.balcony)
+  if(floor===0){
    // Glass beside and above the entrance.
    box(front,glass,0,3.0,D-t,P.entrance*2,.36,.46)
    for(const s of [-1,1])box(front,trim,s*(P.entrance+.08),1.55,D-t+.2,.16,3.1,.08)
   }
-  this.window(frameGroup,P.stairX+C/2,y+H/2+1.15,-D+t,'x',-1,1.2,1.3)
  }
- // A window: dark glass through the wall (nothing of the room shows through), a white frame on both
- // faces, a sill outside; wide ones get a mullion; a balcony one a small ledge and railing.
+ // A glazed opening, with recessed glass and physical framing on the inside and outside.
  private window(group:T.Object3D,x:number,y:number,z:number,along:'x'|'z',out:number,w:number,h:number,balcony=false){
-  // The .04 m facade panels sit behind the pane, with a gap for the depth buffer.
+  // The frame stands proud of the facade trim, while the pane sits inside the reveal.
   const thick=.46
-  const at=(a:number,b:number,c:number,sx:number,sy:number,sz:number,color:number)=>along==='x'?box(group,color,x+a,y+b,z+c,sx,sy,sz):box(group,color,x+c,y+b,z+a,sz,sy,sx)
-  at(0,0,0,w,h,thick,glass)
-  at(-w/4,h/4,out*(thick/2+.012),w*.18,h*.35,.008,sheen)
+  const at=(a:number,b:number,c:number,sx:number,sy:number,sz:number,color:number|T.Material)=>along==='x'?box(group,color,x+a,y+b,z+c,sx,sy,sz):box(group,color,x+c,y+b,z+a,sz,sy,sx)
+  at(0,0,0,w-.04,h-.04,.024,paneGlass).castShadow=false
+  for(const side of [-1,1])at(side*(w/2-.025),0,0,.05,h,.32,trim)
+  for(const side of [-1,1])at(0,side*(h/2-.025),0,w-.1,.05,.32,trim)
   for(const side of [-1,1]){
    const face=side*(thick/2+.015)
    at(0,h/2+.05,face,w+.2,.1,.04,frame);at(0,-h/2-.05,face,w+.2,.1,.04,frame)
    at(-w/2-.05,0,face,.1,h,.04,frame);at(w/2+.05,0,face,.1,h,.04,frame)
-   if(w>1.8)at(0,0,face,.07,h,.035,frame)
   }
+  if(w>1.8)at(0,0,0,.065,h-.10,.34,frame)
   if(balcony){
    const ledge=out*(thick/2+.3)
    at(0,-h/2-.06,ledge,w+.6,.12,.6,band).castShadow=false
@@ -235,7 +247,8 @@ export class Apartments{
   for(const flat of [0,1]){
    const side=flat?1:-1
    const plate=new T.Mesh(new T.PlaneGeometry(.62,.26),sign(flatNumber(floor,flat),'#4d6470','#fff6dc',192,80))
-   plate.position.set(side*(C-t-.01),y+1.75,1.05);plate.rotation.y=-side*Math.PI/2;hall.add(plate)
+   const entry=flatDoorsLocal.entry
+   plate.position.set(side*(C-t-.026),y+1.68,D-entry.v+entry.half+.52);plate.rotation.y=-side*Math.PI/2;hall.add(plate)
   }
   const name=new T.Mesh(new T.PlaneGeometry(1.4,.6),sign(`${floor+1}층`,'#4d6470','#fff6dc',192,80))
   name.position.set(P.stairX+t*2+.01,y+2.1,P.stairFront-1.2);name.rotation.y=Math.PI/2;hall.add(name)
@@ -297,12 +310,19 @@ export class Apartments{
   return {inside,floor,area:block.area,cut}
  }
  // Every frame: what shows of the block you are in, doors, and each lift.
+ updateTelevisions(state:readonly boolean[]|undefined,now:number){
+  this.televisions.forEach((tv,i)=>{
+   tv.visible=!!state?.[i]
+   if(tv.visible&&tv.parent?.parent?.visible)animateFixture(apartmentTelevisions[i].kind,tv,now)
+  })
+ }
  update(x:number,y:number,z:number,doors:readonly number[],lifts:readonly MansionElevator[]|undefined,ridingIn:number,dt:number,showCutaway:boolean){
   this.blocks.forEach((block,i)=>{
    const spot=apartmentSpots[i],riding=ridingIn===i
    const {inside,floor,area,cut}=this.mode(block,spot,x,y,z,riding,showCutaway)
    // In a flat the hall beyond its door shows too, dimmed (like a room you are not in).
-   const seen=(k:number,a:number)=>inside&&(cut?k===floor&&(a===area||a===1)||a===1&&area===1&&k<floor:k===floor)
+   const nearbyExterior=!inside&&Math.hypot(x-spot.x,z-spot.z)<38
+   const seen=(k:number,a:number)=>nearbyExterior||inside&&(cut?k===floor&&(a===area||a===1)||a===1&&area===1&&k<floor:k===floor)
    block.frame.forEach((g,k)=>g.visible=!inside||!cut||k<=floor)
    block.near.forEach((row,k)=>row.forEach(g=>{
     g.visible=!inside||!cut||k<=floor

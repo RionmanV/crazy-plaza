@@ -11,6 +11,10 @@ export const houseStyles = ['붉은 지붕 집','푸른 지붕 집','초록 지�
 export const retiredHousingKinds=['townhouse','apartment']
 export const shopTypes = ['mart','gacha','realty','apparel','skills']
 export const roadTypes = {paved:'#d6c2a8',asphalt:'#55575a',trail:'#b49b76'}
+export const maxRoadLanes = 4
+export const asphaltWidthForLanes = lanes=>+(1.6+6.4*lanes).toFixed(1)
+export const maxAsphaltWidth = 28
+const validRoadLanes=lanes=>lanes===undefined||Number.isInteger(lanes)&&lanes>=1&&lanes<=maxRoadLanes
 export const roadLayers = [-2,-1,0,1,2]
 const validRoadLayer=layer=>layer===undefined||roadLayers.includes(layer)
 export const sceneryKey=(kind,x,z)=>`${kind}:${+x.toFixed(3)},${+z.toFixed(3)}`
@@ -180,7 +184,8 @@ export function readLayout(input, limit) {
   if(key.length>64||!named&&!/^-?[\d.]+,-?[\d.]+>-?[\d.]+,-?[\d.]+(#\d+)?$/.test(key)||!record(change)||
    change.removed!==undefined&&change.removed!==true||
    change.points!==undefined&&!(named?.closed?route(change.points,120)&&change.points.length>=6:route(change.points))||
-   change.width!==undefined&&!(Number.isFinite(change.width)&&change.width>=(named?.minWidth??2)&&change.width<=(named?.maxWidth??14))||
+   change.width!==undefined&&!(Number.isFinite(change.width)&&change.width>=(named?.minWidth??2)&&change.width<=(change.lanes!==undefined||change.kind==='asphalt'||key==='plaza-ring'||key.startsWith('city-')?maxAsphaltWidth:named?.maxWidth??14))||
+   !validRoadLanes(change.lanes)||
    change.kind!==undefined&&(key==='plaza-ring'||!baseRoadKinds.includes(change.kind))||!validRoadLayer(change.layer))throw new Error('기존 도로 수정 내용을 확인해 주세요.')
  }
  if(!record(homeEdits))throw new Error('집 배치 형식이 올바르지 않아요.')
@@ -213,7 +218,7 @@ export function readLayout(input, limit) {
  let routeLength=0
  for(const road of roadEdits){
   if(!record(road)||typeof road.id!=='string'||!/^[\w-]{1,64}$/.test(road.id)||ids.has(road.id)||!Object.hasOwn(roadTypes,road.kind)||
-   !Number.isFinite(road.width)||road.width<2||road.width>14||!validRoadLayer(road.layer)||road.curve!==undefined&&typeof road.curve!=='boolean'||road.closed!==undefined&&(typeof road.closed!=='boolean'||road.points?.length<3)||!Array.isArray(road.points)||road.points.length<2||road.points.length>40||
+   !Number.isFinite(road.width)||road.width<2||road.width>(road.kind==='asphalt'?maxAsphaltWidth:14)||!validRoadLanes(road.lanes)||road.lanes!==undefined&&road.kind!=='asphalt'||!validRoadLayer(road.layer)||road.curve!==undefined&&typeof road.curve!=='boolean'||road.closed!==undefined&&(typeof road.closed!=='boolean'||road.points?.length<3)||!Array.isArray(road.points)||road.points.length<2||road.points.length>40||
    road.points.some((p,i)=>!Array.isArray(p)||p.length!==2||!point({x:p[0],z:p[1]})||i>0&&Math.hypot(p[0]-road.points[i-1][0],p[1]-road.points[i-1][1])<.3))throw new Error('도로 종류, 폭 또는 경로를 확인해 주세요.')
   ids.add(road.id)
   const route=roadPath(road.points,road.curve,3,road.closed)
@@ -238,10 +243,10 @@ export function readLayout(input, limit) {
   return item
  })
  const shops=Object.fromEntries(Object.entries(shopEdits).map(([kind,{x,z,yaw}])=>[kind,{x,z,yaw}]))
- const roads=roadEdits.map(({id,kind,width,layer,curve,closed,points})=>({id,kind,width,...(layer?{layer}:{}),...(curve?{curve:true}:{}),...(closed?{closed:true}:{}),points:points.map(([x,z])=>[x,z])}))
+ const roads=roadEdits.map(({id,kind,width,lanes,layer,curve,closed,points})=>({id,kind,width,...(lanes?{lanes}:{}),...(layer?{layer}:{}),...(curve?{curve:true}:{}),...(closed?{closed:true}:{}),points:points.map(([x,z])=>[x,z])}))
  const homes=Object.fromEntries(Object.entries(homeEdits).map(([id,{x,z}])=>[id,{x,z}]))
- const baseRoads=Object.fromEntries(Object.entries(baseRoadEdits).map(([key,{removed,points,width,kind,layer}])=>[key,removed?{removed:true}:{
-  ...(points?{points:points.map(([x,z])=>[x,z])}:{}),...(width!==undefined?{width}:{}),...(kind?{kind}:{}),...(layer?{layer}:{})}]))
+ const baseRoads=Object.fromEntries(Object.entries(baseRoadEdits).map(([key,{removed,points,width,kind,lanes,layer}])=>[key,removed?{removed:true}:{
+  ...(points?{points:points.map(([x,z])=>[x,z])}:{}),...(width!==undefined?{width}:{}),...(kind?{kind}:{}),...(lanes?{lanes}:{}),...(layer?{layer}:{})}]))
  const landmarks=Object.fromEntries(Object.entries(landmarkEdits).filter(([id])=>id!=='skatePark'&&id!=='crossroads').map(([id,{x,z}])=>[id,{x,z}]))
  const scenery=Object.fromEntries(Object.entries(sceneryEdits).map(([key,{x,z,yaw}])=>[key,{x,z,...(yaw===undefined?{}:{yaw})}]))
  const water=river?{...(river.width===undefined?{}:{width:river.width}),...(river.points===undefined?{}:{points:river.points.map(([x,z])=>[x,z])})}:undefined
