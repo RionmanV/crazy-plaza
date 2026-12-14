@@ -1763,9 +1763,11 @@ renderer.setAnimationLoop((now:number)=>{
    const driver=riding&&network.players.find(p=>p.car===riding.id&&p.seat===0&&p.hp>0)
    const mine=!!riding&&(self?.seat===0&&selfDriving(riding)||(driver?.npc==='assistant'&&!!driver.assistant?.mine||driver?.npc==='aiduck'&&!!driver.aiduck?.mine))
    inTaxi=riding?.kind==='taxi'&&self?.seat!==0
-   map.setDrivable(mine||inTaxi,riding?.auto??null)
+   const canSetTaxiDestination=inTaxi&&riding?.taxi?.mode!=='settle'
+   map.setDrivable(mine||canSetTaxiDestination,riding?.auto??null)
    const pickup=network.cars.find(c=>c.taxi?.caller===network.id&&c.taxi.mode==='pickup')
-   taxiMeter.update(inTaxi?riding?.taxi??null:network.cars.find(c=>c.taxi?.passenger===network.id&&(c.taxi.mode==='suspect'||c.taxi.mode==='chase'||c.taxi.mode==='shoot'))?.taxi??null,inTaxi,network.id,pickup?Math.round(Math.hypot(pickup.x-pos.x,pickup.z-pos.z)):undefined)
+   const owedTaxi=network.cars.find(c=>c.taxi?.passenger===network.id&&['suspect','settle','chase','shoot'].includes(c.taxi.mode))
+   taxiMeter.update(inTaxi?riding?.taxi??null:owedTaxi?.taxi??null,inTaxi,network.id,pickup?Math.round(Math.hypot(pickup.x-pos.x,pickup.z-pos.z)):undefined)
   }
   map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))

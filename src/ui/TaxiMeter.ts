@@ -4,7 +4,7 @@ import type {TaxiView} from '../../server/shared/taxi.mjs'
 // "정말 가시겠습니까?" box when a spot is picked on the map (shared/taxi.mjs, game/taxi.mjs).
 const lines:Record<TaxiView['mode'],string>={
  cruise:'',pickup:'',wait:'',return:'',flee:'',
- ride:'',arrived:'도착',suspect:'미결제',chase:'추격 중!',shoot:'🔫',
+ ride:'',arrived:'도착',suspect:'미결제',settle:'결제 대기',chase:'추격 중!',shoot:'🔫',
 }
 export class TaxiMeter{
  private readonly meter=document.createElement('aside')
@@ -62,7 +62,7 @@ export class TaxiMeter{
  })()
  update(taxi:TaxiView|null,canSetDestination=false,viewer?:string,pickupMetres?:number){
   // Short: the fare, and a word only when there is something to say (where to, paid, …).
-  const riding=!!taxi&&taxi.fare>0&&['ride','arrived','suspect','chase','shoot'].includes(taxi.mode)
+  const riding=!!taxi&&taxi.fare>0&&['ride','arrived','suspect','settle','chase','shoot'].includes(taxi.mode)
   const status=taxi?.paid?'결제 완료':taxi?.mode==='ride'&&!taxi.goal?(matchMedia('(pointer: coarse)').matches?'지도 길게 누르기':'지도에서 우클릭'):taxi?lines[taxi.mode]:''
   const helping=!!(taxi&&canSetDestination&&taxi.passenger!==viewer)
   const pickup=pickupMetres!==undefined

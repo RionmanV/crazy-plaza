@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {addGhost,fadeInteriorWalls} from './Ghost'
+import {addGhost,fadeOccludingWall} from './Ghost'
 import {box,cylinder,oval} from '../core/shapes'
 import {sign} from '../core/textures'
 import {villaSpots,villaParts,villaSize,villaFurniture,villaFixtures,villaDoors,villaPole,villaHomes,villaAt,villaLevel,villaAttic,type VillaPart} from '../../server/shared/villas.mjs'
@@ -21,7 +21,7 @@ const looks=[
 ]
 const glass=new T.MeshStandardMaterial({color:0x9cc6d2,roughness:.12,metalness:.1,transparent:true,opacity:.55})
 const brass=new T.MeshStandardMaterial({color:0xcfae6c,metalness:.6,roughness:.3})
-type Level={all:T.Group;near:T.Group}
+type Level={all:T.Group;front:T.Group;east:T.Group}
 type Villa={root:T.Group;levels:Level[];doors:{hinge:T.Group;index:number}[]}
 export class Villas{
  private readonly villas:Villa[]=[]
@@ -38,7 +38,7 @@ export class Villas{
  private build(scene:T.Scene,v:{x:number;z:number},i:number):Villa{
   const look=looks[i%looks.length],root=new T.Group();root.position.set(v.x,0,v.z);scene.add(root)
   addGhost([root],{x:v.x,z:v.z,w:villaSize.w,d:villaSize.d,yaw:0,top:villaSize.roof+1})
-  const levels=[0,1,2,3].map(()=>{const all=new T.Group(),near=new T.Group();all.add(near);root.add(all);return {all,near}})
+  const levels=[0,1,2,3].map(()=>{const all=new T.Group(),front=new T.Group(),east=new T.Group();all.add(front,east);root.add(all);return {all,front,east}})
   // The ground floor's boards, a doormat, the pole's landing cushion.
   box(levels[0].all,0xc89f74,0,.03,0,W*2-.3,.06,D*2-.3).castShadow=false
   box(levels[0].all,0x8a5a3c,-3,.065,D+.55,1.8,.02,.9).castShadow=false
@@ -52,7 +52,7 @@ export class Villas{
   plate.position.set(villaPole.x+.75,U+1.25,villaPole.hole.back-.2);plate.rotation.y=Math.PI/2;levels[1].all.add(plate)
   // The name over the front door, and the house number on the 옥탑방.
   const name=new T.Mesh(new T.PlaneGeometry(2.2,.5),sign(villaHomes[i].label,'#'+look.trim.toString(16).padStart(6,'0'),'#fff6dc',512,116))
-  name.position.set(-3,3.05,D+.02);levels[0].near.add(name)
+  name.position.set(-3,3.05,D+.02);levels[0].front.add(name)
   // Furniture and the new pieces.
   for(const f of villaFurniture.filter(f=>f.villa===i)){
    const room=levels[villaLevel(f.y)].all,x=f.x-v.x,z=f.z-v.z
@@ -77,8 +77,8 @@ export class Villas{
  }
  private part(levels:Level[],p:VillaPart,v:{x:number;z:number},look:typeof looks[number]){
   const x=p.x-v.x,z=p.z-v.z,h=p.top-p.bottom,y=(p.top+p.bottom)/2
-  const near=(p.kind==='front'||p.kind==='shell'&&x>W-1)&&p.level<2
-  const group=near?levels[p.level].near:levels[p.level].all
+  const level=levels[p.level]
+  const group=p.level<2&&p.kind==='front'?level.front:p.level<2&&p.kind==='shell'&&x>W-1?level.east:level.all
   const color={slab:0xc89f74,roof:0xb9a38a,atticRoof:look.cap,shell:look.wall,front:look.wall,bathWall:0xf4f1ea,
    guard:look.trim,parapet:look.wall,attic:look.attic,step:0x956446}[p.kind]??look.wall
   const mesh=box(group,color,x,y,z,p.w*2,h,p.d*2)
@@ -98,10 +98,10 @@ export class Villas{
   }
   for(const [level,floor] of [[0,0],[1,U]] as const){
    const at=floor+1.55
-   for(const x of level?[-5.5,-1.5,3,6.6]:[-6,1.5,4.2])pane(levels[level].near,x,at,D,'x',1)
+   for(const x of level?[-5.5,-1.5,3,6.6]:[-6,1.5,4.2])pane(levels[level].front,x,at,D,'x',1)
    for(const x of [-5.5,-1.5,3])pane(levels[level].all,x,at,-D,'x',-1)
    for(const z of [-3,2.5])pane(levels[level].all,-W,at,z,'z',-1)
-   for(const z of level?[-4.2,-.5]:[-4.2])pane(levels[level].near,W,at,z,'z',1)
+   for(const z of level?[-4.2,-.5]:[-4.2])pane(levels[level].east,W,at,z,'z',1)
   }
   pane(levels[2].all,0,R+1.5,villaAttic.front,'x',1,1.4)
   pane(levels[2].all,villaAttic.left,R+1.5,-4,'z',-1,1)
@@ -153,9 +153,13 @@ export class Villas{
    const inAttic=inside&&level===2&&x-villa.root.position.x>villaAttic.left&&x-villa.root.position.x<villaAttic.right&&z-villa.root.position.z<villaAttic.front
    villa.levels.forEach((l,k)=>{
     l.all.visible=!inside||k<=level||k===3&&level===2&&!inAttic
-    fadeInteriorWalls(l.near,inside&&k===level)
+    fadeOccludingWall(l.front,inside&&k===level,x,y,z)
+    fadeOccludingWall(l.east,inside&&k===level,x,y,z)
    })
-   for(const d of villa.doors)d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?-Math.PI/2:0,10,dt)
+   for(const d of villa.doors){
+    d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?-Math.PI/2:0,10,dt)
+    fadeOccludingWall(d.hinge,inside&&villaLevel(d.hinge.parent!.position.y)===level,x,y,z,true)
+   }
   })
   this.effects.forEach((effect,i)=>{
    effect.visible=!!water?.[i]

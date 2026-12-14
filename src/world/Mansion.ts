@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {estates,mansion,mansionRamp,mansionParts,mansionDoors,mansionBaths,mansionLift,mansionLiftPanel,mansionFurniture,mansionBays,mansionFixtures,mansionDesk,mansionStairs,mansionBedroomWall,mansionBedroomOpenings,mansionBookcase,mansionBookcaseDoor,insideMansion,garageGround} from '../../server/shared/mansion.mjs'
-import {addGhost,fadeInteriorWalls} from './Ghost'
+import {addGhost,fadeOccludingWall} from './Ghost'
 import {box,cylinder,oval,textured,mesh} from '../core/shapes'
 import {sign} from '../core/textures'
 import {diningChair,modernBed,modernSofa} from './Furniture'
@@ -530,12 +530,12 @@ export class Mansion{
   this.slidingShelf.position.z=T.MathUtils.damp(this.slidingShelf.position.z,mansionBookcase.z+(shelfOpen?.37:-.18),14,dt)
   const inside=insideMansion(x,z)&&y<mansion.roof-.22,basement=inside&&garageGround(x,z)<0&&y<-.38
   const upstairs=inside&&y>=mansion.upper-.18
-  fadeInteriorWalls(this.studyCutaway,showCutaway&&upstairs&&z>mansion.z+mansionBookcase.z&&z<mansion.z+13&&x>mansion.x+5.01&&x<mansion.x+10.87)
+  fadeOccludingWall(this.studyCutaway,showCutaway&&upstairs,x+dx,y,z+dz)
   this.levels[1].visible=!showCutaway||!basement
   this.levels[2].visible=!showCutaway||!basement&&(!inside||upstairs)
   this.levels[3].visible=!showCutaway||!inside&&!basement
-  for(const front of this.fronts.slice(1,3))fadeInteriorWalls(front,showCutaway&&inside)
-  this.upperEastGlazing.visible=!showCutaway||!upstairs
+  for(const [index,front] of this.fronts.entries())fadeOccludingWall(front,showCutaway&&inside&&!basement&&index===(upstairs?2:1),x+dx,y,z+dz)
+  fadeOccludingWall(this.upperEastGlazing,showCutaway&&upstairs,x+dx,y,z+dz)
   this.lamps.forEach((light,i)=>light.intensity=inside&&i===(basement?0:y>=mansion.upper-.18?2:1)?47*(basement?1:night):0)
   this.aquariumFish.forEach((fish,i)=>{
    const phase=now*.00081+i*2.1

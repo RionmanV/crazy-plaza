@@ -6,6 +6,7 @@
 //  suspect — the passenger got out on the way: "손님?" The taxi stays; back in, the ride goes on.
 //  chase   — they walked off: the taxi comes after them, trying to run them over (rams).
 //  shoot   — the rams kept missing: the driver gets out with an AK-47.
+//  settle  — a first apology stops the attack while the driver waits for the unpaid fare.
 //  return  — done (paid, knocked out, or got away): back in and off to the loop again.
 // Knocked out while chased, the fare on the meter is taken from their gold.
 import {taxiRules,taxiFare,taxiStarts,nearestOnLoop} from '../shared/taxi.mjs'
@@ -93,7 +94,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
  }
  function reset(t,time){
   t.fare=0;t.meters=0;t.passenger=null;t.caller=null;t.goal=null;t.rams=0;t.close=false;t.paid=false;t.paying=null
-  t.hailed=false;t.misses=0;t.planned=null;t.ramAt=undefined;t.remountAt=undefined
+  t.hailed=false;t.misses=0;t.planned=null;t.ramAt=undefined;t.remountAt=undefined;t.farePardoned=false
   t.walkBack=!inSeat(t.driver,t.car)&&!t.driver.respawnAt
   t.walkBackAt=time
   if(t.driver.weapon==='ak47')t.driver.weapon='fist'
@@ -164,11 +165,19 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    if(!angry(t)||t.passenger!==player.id||t.driver.respawnAt||t.paying)continue
    const from=t.mode==='shoot'?t.driver:t.car
    if(Math.hypot(from.x-player.x,from.z-player.z)>taxiRules.sorryReach)continue
-   if(pardoned(player,time)){talk(t,'또? 이번엔 안 속아!',player);return}
+   if(t.farePardoned||pardoned(player,time)){talk(t,'또? 이번엔 안 속아!',player);return}
    pardons.set(pardonKey(player),time+taxiRules.pardonFor)
    t.driver.emote='okay';t.driver.emotes=(t.driver.emotes??0)+1
-   talk(t,'에휴… 이번 한 번만 봐줄게요. 다음엔 없어요!',player)
-   stopAuto(t.car);reset(t,time)
+   stopAuto(t.car)
+   if(t.fare>0&&!t.paid){
+    t.farePardoned=true;t.sx=player.x;t.sz=player.z;t.goal=null;t.remountAt=undefined
+    stop(t.driver);Object.assign(t.driver,{gas:0,steer:0,weapon:'fist'})
+    t.driver.mind.path=[]
+    set(t,'settle',time);talk(t,'이번 한 번은 봐줄게요. 요금은 결제해 주세요.',player)
+   }else{
+    talk(t,'에휴… 이번 한 번만 봐줄게요. 다음엔 없어요!',player)
+    reset(t,time)
+   }
    return
   }
  }
@@ -189,6 +198,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   const t=taxis.find(t=>t.car.id===player.car)
   if(!t)return false
   if(player.seat===0)return false
+  if(t.mode==='settle')return true
   if(goal===null){stopAuto(t.car);t.goal=null;set(t,'ride',time);talk(t,'네, 여기 세울게요.',player);return true}
   if(!Array.isArray(goal)||goal.length!==2||!goal.every(Number.isFinite))return true
   if(Math.hypot(goal[0]-t.car.x,goal[1]-t.car.z)<8){reply(player,'이미 거기 있어요.');return true}
@@ -282,8 +292,8 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   if(!t||!t.fare)return reply(player,'낼 택시 요금이 없어요.')
   if(t.paid)return reply(player,'이미 결제했어요. 내리셔도 돼요.')
   if(t.paying)return reply(player,'요금을 결제하고 있어요.')
-  const riding=inSeat(player,t.car)&&player.seat>0&&(t.mode==='ride'||t.mode==='arrived')
-  if(!riding&&!(angry(t)&&t.passenger===player.id))return
+  const riding=inSeat(player,t.car)&&player.seat>0&&(t.mode==='ride'||t.mode==='arrived'||t.mode==='settle')
+  if(!riding&&!((angry(t)||t.mode==='settle')&&t.passenger===player.id))return
   const fare=t.fare,passengerId=t.passenger
   const freePassenger=player.id===passengerId&&player.gold==null
   if(!freePassenger&&(Number(player.gold)||0)<fare)return reply(player,'택시 요금을 결제할 골드가 부족해요.')
@@ -326,7 +336,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
     }else if(t.mode!=='flee')retaliate(t,attacker,time)
    }
    // Back in the driver's seat (after getting out to shoot, or the respawn).
-   if(driver.car!==car.id&&t.mode!=='shoot'){
+   if(driver.car!==car.id&&t.mode!=='shoot'&&t.mode!=='settle'){
     if(seatTaken(car,0)){stop(driver);continue}
     if(t.walkBack){
      if(!approachCar(driver,car,0,open,time,dt)){
@@ -417,6 +427,17 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
     continue
    }
    if(!passenger||!players.has(passenger.token)){talk(t,'…도망갔네.');reset(t,time);continue}
+   if(t.mode==='settle'){
+    stop(driver)
+    if(inSeat(driver,car)&&Math.abs(car.speed??0)>.4)driver.gas=-Math.sign(car.speed)
+    if(passenger.respawnAt&&!t.paying){charge(t,passenger,true);reset(t,time);continue}
+    if(!t.paying&&Math.hypot(passenger.x-t.sx,passenger.z-t.sz)>taxiRules.chaseAt){
+     const line='이젠 안 봐줘!'
+     if(inSeat(driver,car))startChase(t,passenger,time,line)
+     else fight(t,passenger,time,line)
+    }
+    continue
+   }
    if(inSeat(passenger,car)&&t.mode!=='shoot'&&t.fare>0){set(t,'ride',time);talk(t,'아 깜짝이야. 어디로 갈까요?',passenger);continue}
    const dx=passenger.x-car.x,dz=passenger.z-car.z,d=t.mode==='suspect'?Math.hypot(passenger.x-(t.sx??car.x),passenger.z-(t.sz??car.z)):Math.hypot(dx,dz)
    // Knocked out while chased: the fare is taken.

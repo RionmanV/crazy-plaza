@@ -9,7 +9,7 @@ import {addMover,showAllCells} from './cull'
 import {bench,campBench,lamp} from './Furniture'
 import {City} from './City'
 import {Buildings,updateCutaway} from './Buildings'
-import {addGhost,fadeInteriorWalls,updateGhosts} from './Ghost'
+import {addGhost,fadeOccludingWall,updateGhosts} from './Ghost'
 import {Shops} from './Shops'
 import {Jungle} from './Jungle'
 import {Plazas} from './Plazas'
@@ -71,7 +71,7 @@ export class World {
  private christmas!:ChristmasTree
  private mapObjects:T.Object3D[]=[]
  // Per house: the cut-away part (upper walls, roof) and the hinged door.
- private cutaways:T.Group[]=[]
+ private cutaways:T.Object3D[][]=[]
  private doors:T.Group[]=[]
  private buildings!:Buildings
  private shops!:Shops
@@ -362,7 +362,7 @@ export class World {
   const segments:[number,number,number,number][]=[
    [0,-d+.1,w*2,.2],[-w+.1,0,.2,d*2],[w-.1,0,.2,d*2],
    [(-w+left)/2,d-.1,left+w,.2],[(right+w)/2,d-.1,w-right,.2]]
-  for(const [sx,sz,sw,sd] of segments)box(base,wallColor,sx,.5,sz,sw,1,sd)
+  const lower=segments.map(([sx,sz,sw,sd])=>box(base,wallColor,sx,.5,sz,sw,1,sd))
   box(base,0xc99a6b,0,.06,d-.1,w*2+.04,.12,.24)
   // Furniture (bed, dresser, table, stools) is drawn by prop(), so it can be knocked about.
   // Outside: stepping stones to the door, a mailbox, a flower box.
@@ -372,24 +372,28 @@ export class World {
   box(g,0xa87051,1.3,.92,d+.12,1.5,.22,.26)
   for(let k=0;k<4;k++)oval(g,[0xf4979d,0xffd06e,0xf8e5b5,0xdac0ea][(k+index)%4],.8+k*.34,1.1,d+.12,.13,.1,.12)
 
-  const cut=new T.Group();cut.userData.ghostShell=true;cut.position.copy(g.position);this.scene.add(cut);addMover(cut,6);this.cutaways.push(cut)
-  for(const [sx,sz,sw,sd] of segments)box(cut,wallColor,sx,2,sz,sw,2,sd)
-  box(cut,wallColor,doorX,2.55,d-.1,doorHalf*2,.9,.2)
+  const cut=new T.Group();cut.userData.ghostShell=true;cut.position.copy(g.position);this.scene.add(cut);addMover(cut,6)
+  const upper=segments.map(([sx,sz,sw,sd])=>{
+   const wall=new T.Group();cut.add(wall);box(wall,wallColor,sx,2,sz,sw,2,sd);return wall
+  })
+  const lintel=box(cut,wallColor,doorX,2.55,d-.1,doorHalf*2,.9,.2)
   // Windows: front and the right side (the side the camera sees).
-  box(cut,0xffefc7,1.3,1.72,d+.02,1.4,1.1,.12)
-  box(cut,0x88bcbb,1.3,1.72,d+.06,1.18,.88,.08)
-  box(cut,0xffefc7,1.3,1.72,d+.1,.08,.88,.04)
-  box(cut,0xffefc7,w+.02,1.72,-.4,.12,1.1,1.6)
-  box(cut,0x88bcbb,w+.06,1.72,-.4,.08,.88,1.38)
+  box(upper[4],0xffefc7,1.3,1.72,d+.02,1.4,1.1,.12)
+  box(upper[4],0x88bcbb,1.3,1.72,d+.06,1.18,.88,.08)
+  box(upper[4],0xffefc7,1.3,1.72,d+.1,.08,.88,.04)
+  box(upper[2],0xffefc7,w+.02,1.72,-.4,.12,1.1,1.6)
+  box(upper[2],0x88bcbb,w+.06,1.72,-.4,.08,.88,1.38)
+  const roofing=new T.Group();cut.add(roofing)
   const roof=new T.Shape();roof.moveTo(-w-.4,0);roof.lineTo(0,1.85);roof.lineTo(w+.4,0);roof.closePath()
-  mesh(cut,new T.ExtrudeGeometry(roof,{depth:d*2+.6,bevelEnabled:false}),roofColors[roofStyle],0,3,-d-.3)
-  box(cut,0xcb9476,w-1.1,4.1,-.7,.55,1.4,.6)
-  box(cut,0xa86a56,0,3.02,0,w*2+.1,.08,d*2+.1)
+  mesh(roofing,new T.ExtrudeGeometry(roof,{depth:d*2+.6,bevelEnabled:false}),roofColors[roofStyle],0,3,-d-.3)
+  box(roofing,0xcb9476,w-1.1,4.1,-.7,.55,1.4,.6)
+  box(roofing,0xa86a56,0,3.02,0,w*2+.1,.08,d*2+.1)
   const door=new T.Group();door.position.set(x+left,0,z+d-.1);this.scene.add(door);this.doors.push(door)
   box(door,0x678d83,doorHalf,1.05,0,doorHalf*2-.04,2.1,.12)
   box(door,0x5a7c73,doorHalf,1.55,.07,doorHalf*2-.4,.7,.03)
   oval(door,0xecc782,doorHalf*2-.25,1,.1,.07,.07,.07)
   door.userData.ghostShell=true
+  this.cutaways.push([...lower,...upper,lintel,roofing])
   addGhost([floor,base,cut,door],{x,z,w:w+.4,d:d+.3,yaw:0,top:4.9,house:index})
  }
  private districts(s:T.Object3D){
@@ -505,9 +509,15 @@ export class World {
   this.interiorLights.setRoom(room,y)
   const inside=showCutaway&&y<house.wallTop-.5?houseAt(x,z):-1
   if(this.insideHouse!==inside){
-   if(this.insideHouse>=0)fadeInteriorWalls(this.cutaways[this.insideHouse],false)
-   if(inside>=0)fadeInteriorWalls(this.cutaways[inside],true)
+   if(this.insideHouse>=0){
+    for(const wall of this.cutaways[this.insideHouse])fadeOccludingWall(wall,false,x,y,z)
+    fadeOccludingWall(this.doors[this.insideHouse],false,x,y,z)
+   }
    this.insideHouse=inside
+  }
+  if(inside>=0){
+   for(const wall of this.cutaways[inside])fadeOccludingWall(wall,true,x,y,z)
+   fadeOccludingWall(this.doors[inside],true,x,y,z,true)
   }
   const ghostedHouse=updateGhosts(x,y,z,xray.toCamera.value,showCutaway)
   this.props?.hideHouseInterior(ghostedHouse)

@@ -2,7 +2,7 @@ import * as T from 'three'
 import {box,cylinder,oval,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
 import {merge} from './merge'
-import {addGhost,fadeInteriorWalls} from './Ghost'
+import {addGhost,fadeOccludingWall} from './Ghost'
 import type {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {furnish,buildFixture} from './Mansion'
 import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
@@ -33,8 +33,8 @@ type Door={group:T.Group;hold:T.Group;hinge:T.Group;index:number;floor:number;ar
 // Walls inside a storey (per area: the west flat's, the hall's two, the east flat's), drawn full and
 // cut down to waist height: inside, your storey shows the cut ones so you see over them (and its
 // ceiling lamps go), like looking into a doll's house.
-type Walls={tall:T.Object3D[][];low:T.Object3D[][];lamps:T.Object3D[][]}
-type Block={frame:T.Object3D[];near:T.Object3D[];rooms:T.Object3D[][];caps:T.Object3D[][];live:T.Group[][];shades:T.Mesh[];doors:Door[];lift:LiftCabin;area:number}&Walls
+type Walls={tall:T.Object3D[][];low:T.Object3D[][][];lamps:T.Object3D[][]}
+type Block={frame:T.Object3D[];near:T.Object3D[][];rooms:T.Object3D[][];caps:T.Object3D[][];live:T.Group[][];shades:T.Mesh[];doors:Door[];lift:LiftCabin;area:number}&Walls
 const cutHeight=1.1
 
 export class Apartments{
@@ -51,28 +51,35 @@ export class Apartments{
   // (west flat, hall, east flat) the inside and the solid block shown in its place.
   const scratch=new T.Group();scratch.position.set(spot.x,0,spot.z)
   const group=()=>{const g=new T.Group();scratch.add(g);return g}
-  const frame=Array.from({length:levelCount},group),near=Array.from({length:levelCount},group)
+  const frame=Array.from({length:levelCount},group),near=Array.from({length:levelCount},()=>[group(),group()] as const)
   const rooms=Array.from({length:levelCount},()=>areas.map(group)),caps=Array.from({length:levelCount},()=>areas.map(group))
-  const tall=Array.from({length:levelCount},()=>areas.map(group)),low=Array.from({length:levelCount},()=>areas.map(group))
+  const tall=Array.from({length:levelCount},()=>areas.map(group))
+  const low=Array.from({length:levelCount},()=>areas.map(()=>[] as T.Group[]))
   const lamps=Array.from({length:levelCount},()=>areas.map(group))
   const root=new T.Group();root.position.set(spot.x,0,spot.z);this.scene.add(root)
   const live=Array.from({length:levelCount},()=>areas.map(()=>{const g=new T.Group();root.add(g);return g}))
-  this.grounds(frame[0],near[0])
+  this.grounds(frame[0],frame[0])
   for(const p of apartmentPartsLocal){
    const slot=p.kind==='partition'?p.area:p.kind==='hallWall'?1:-1
-   if(slot>=0){this.part(tall[p.level][slot],p);this.cutPart(low[p.level][slot],p);continue}
+   if(slot>=0){
+    this.part(tall[p.level][slot],p)
+    if(p.bottom<p.level*H+cutHeight){
+     const section=group();this.cutPart(section,p);low[p.level][slot].push(section)
+    }
+    continue
+   }
    // Floors go with the hall: shown wherever you are inside, not drawn from outside.
    if(p.kind==='slab'){this.part(rooms[p.level][1],p);continue}
-   this.part(p.area>=0?rooms[p.level][p.area]:p.near?near[p.level]:frame[p.level],p)
+   this.part(p.area>=0?rooms[p.level][p.area]:p.near?near[p.level][p.x>=W-.55?1:0]:frame[p.level],p)
   }
   apartmentLevels.forEach((y,floor)=>{
-   this.facade(frame[floor],near[floor],floor,y)
+   this.facade(frame[floor],...near[floor],floor,y)
    this.floors(rooms[floor],y)
    this.lamps(lamps[floor],y)
    this.hallDetails(rooms[floor][1],floor,y)
    this.blocksInPlace(caps[floor],y)
   })
-  this.roof(frame[apartmentLevels.length],near[apartmentLevels.length])
+  this.roof(frame[apartmentLevels.length],near[apartmentLevels.length][0])
   for(const f of apartmentFurniture.filter(f=>f.apartment===index)){
    if(f.kind==='sink'||f.kind==='television')buildFixture(live[f.floor][f.area],f,spot,this)
    else this.furniture(rooms[f.floor][f.area],f,f.x-spot.x,f.z-spot.z)
@@ -82,8 +89,8 @@ export class Apartments{
   const bake=(g:T.Object3D,inner=false)=>{const m=merge(g,1e4);m.userData.ghostInner=inner;this.scene.add(m);baked.push(m);return m}
   const bakeInner=(g:T.Object3D)=>bake(g,true)
   const bakeShell=(g:T.Object3D)=>bake(g)
-  const block={frame:frame.map(bakeShell),near:near.map(bakeShell),rooms:rooms.map(row=>row.map(bakeInner)),caps:caps.map(row=>row.map(bakeInner)),
-   tall:tall.map(row=>row.map(bakeInner)),low:low.map(row=>row.map(bakeInner)),lamps:lamps.map(row=>row.map(bakeInner))}
+  const block={frame:frame.map(bakeShell),near:near.map(row=>row.map(bakeShell)),rooms:rooms.map(row=>row.map(bakeInner)),caps:caps.map(row=>row.map(bakeInner)),
+   tall:tall.map(row=>row.map(bakeInner)),low:low.map(row=>row.map(sections=>sections.map(bakeInner))),lamps:lamps.map(row=>row.map(bakeInner))}
   disposeScratch(scratch)
   // Doors that swing: the entrance (two leaves) and the flats' doors.
   const doors:Door[]=[]
@@ -149,50 +156,50 @@ export class Apartments{
  }
  // One storey's outside: plinth, the band at its floor, corner pilasters, the hall's warm panel up
  // the front, and windows. Faces: front (z +D) and east (x +W) go with the near walls.
- private facade(frameGroup:T.Object3D,nearGroup:T.Object3D,floor:number,y:number){
+ private facade(frameGroup:T.Object3D,front:T.Object3D,east:T.Object3D,floor:number,y:number){
   const out=.06
   const faceX=(g:T.Object3D,z:number,dir:number,x:number,w:number,y0:number,h:number,color:number,depth=out)=>box(g,color,x,y0+h/2,z+dir*depth/2,w,h,depth)
   const faceZ=(g:T.Object3D,x:number,dir:number,z:number,w:number,y0:number,h:number,color:number,depth=out)=>box(g,color,x+dir*depth/2,y0+h/2,z,depth,h,w)
   if(floor===0){
    faceX(frameGroup,-D,-1,0,W*2-.02,0,1,stone,.08);faceZ(frameGroup,-W,-1,0,D*2+.12,0,1,stone,.08)
-   faceX(nearGroup,D,1,-(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08);faceX(nearGroup,D,1,(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08)
-   faceZ(nearGroup,W,1,0,D*2+.12,0,1,stone,.08)
+   faceX(front,D,1,-(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08);faceX(front,D,1,(W+P.entrance+.4)/2,W-P.entrance-.4,0,1,stone,.08)
+   faceZ(east,W,1,0,D*2+.12,0,1,stone,.08)
   }else{
    faceX(frameGroup,-D,-1,0,W*2-.02,y-.22,.3,band,.14);faceZ(frameGroup,-W,-1,0,D*2+.28,y-.22,.3,band,.14)
-   faceX(nearGroup,D,1,0,W*2-.02,y-.22,.3,band,.14);faceZ(nearGroup,W,1,0,D*2+.28,y-.22,.3,band,.14)
+   faceX(front,D,1,0,W*2-.02,y-.22,.3,band,.14);faceZ(east,W,1,0,D*2+.28,y-.22,.3,band,.14)
   }
   const lo=floor===0?1:y+.08,hi=y+H-.22
   // Corner pilasters, in the accent colour.
   for(const sx of [-1,1])for(const sz of [-1,1]){
-   const g=sz>0||sx>0?nearGroup:frameGroup
-   faceX(g,sz*D,sz,sx*(W-.5),1,lo,hi-lo,accent,.1)
-   faceZ(g,sx*W,sx,sz*(D-.5),1,lo,hi-lo,accent,.1)
+   faceX(sz>0?front:frameGroup,sz*D,sz,sx*(W-.5),1,lo,hi-lo,accent,.1)
+   faceZ(sx>0?east:frameGroup,sx*W,sx,sz*(D-.5),1,lo,hi-lo,accent,.1)
   }
   // The hall's strip up the middle of the front and the back.
-  faceX(nearGroup,D,1,0,C*2-.4,lo,hi-lo,warmPanel,.04)
+  faceX(front,D,1,0,C*2-.4,lo,hi-lo,warmPanel,.04)
   faceX(frameGroup,-D,-1,P.stairX+C/2,C+.6,lo,hi-lo,warmPanel,.04)
   // Windows: each flat's five, the hall's over the entrance, one at each stair landing.
   for(const flat of [0,1])for(const w of flatWindows){
    const a=flatToLocal(flat,w.at,w.wall==='back'?20:0)
-   if(w.wall==='front')this.window(nearGroup,a.x,y+w.y,D-t,'x',1,w.w,w.h,w.balcony)
+   if(w.wall==='front')this.window(front,a.x,y+w.y,D-t,'x',1,w.w,w.h,w.balcony)
    else if(w.wall==='back')this.window(frameGroup,a.x,y+w.y,-D+t,'x',-1,w.w,w.h)
-   else{const side=flat?1:-1;this.window(flat?nearGroup:frameGroup,side*(W-t),y+w.y,D-w.at,'z',side,w.w,w.h)}
+   else{const side=flat?1:-1;this.window(flat?east:frameGroup,side*(W-t),y+w.y,D-w.at,'z',side,w.w,w.h)}
   }
-  if(floor>0)this.window(nearGroup,0,y+1.6,D-t,'x',1,2.4,1.6)
+  if(floor>0)this.window(front,0,y+1.6,D-t,'x',1,2.4,1.6)
   else{
    // Glass beside and above the entrance.
-   box(nearGroup,glass,0,3.0,D-t,P.entrance*2,.36,.2)
-   for(const s of [-1,1])box(nearGroup,trim,s*(P.entrance+.08),1.55,D-t+.2,.16,3.1,.08)
+   box(front,glass,0,3.0,D-t,P.entrance*2,.36,.46)
+   for(const s of [-1,1])box(front,trim,s*(P.entrance+.08),1.55,D-t+.2,.16,3.1,.08)
   }
   this.window(frameGroup,P.stairX+C/2,y+H/2+1.15,-D+t,'x',-1,1.2,1.3)
  }
  // A window: dark glass through the wall (nothing of the room shows through), a white frame on both
  // faces, a sill outside; wide ones get a mullion; a balcony one a small ledge and railing.
  private window(group:T.Object3D,x:number,y:number,z:number,along:'x'|'z',out:number,w:number,h:number,balcony=false){
-  const thick=.4
+  // The .04 m facade panels sit behind the pane, with a gap for the depth buffer.
+  const thick=.46
   const at=(a:number,b:number,c:number,sx:number,sy:number,sz:number,color:number)=>along==='x'?box(group,color,x+a,y+b,z+c,sx,sy,sz):box(group,color,x+c,y+b,z+a,sz,sy,sx)
   at(0,0,0,w,h,thick,glass)
-  at(-w/4,h/4,out*(thick/2+.004),w*.18,h*.35,.01,sheen)
+  at(-w/4,h/4,out*(thick/2+.012),w*.18,h*.35,.008,sheen)
   for(const side of [-1,1]){
    const face=side*(thick/2+.015)
    at(0,h/2+.05,face,w+.2,.1,.04,frame);at(0,-h/2-.05,face,w+.2,.1,.04,frame)
@@ -297,7 +304,10 @@ export class Apartments{
    // In a flat the hall beyond its door shows too, dimmed (like a room you are not in).
    const seen=(k:number,a:number)=>inside&&(cut?k===floor&&(a===area||a===1)||a===1&&area===1&&k<floor:k===floor)
    block.frame.forEach((g,k)=>g.visible=!inside||!cut||k<=floor)
-   block.near.forEach((g,k)=>{g.visible=!inside||!cut||k<=floor;fadeInteriorWalls(g,inside&&cut&&k===floor)})
+   block.near.forEach((row,k)=>row.forEach(g=>{
+    g.visible=!inside||!cut||k<=floor
+    fadeOccludingWall(g,inside&&cut&&k===floor,x,y,z)
+   }))
    block.rooms.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
    block.live.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
    block.caps.forEach((row,k)=>row.forEach((g,a)=>g.visible=inside&&cut&&k===floor&&a!==area&&a!==1))
@@ -305,15 +315,15 @@ export class Apartments{
    const lowered=(k:number)=>inside&&cut&&k===floor
    const walls=(k:number,a:number)=>a===1?!inside||!cut||k<=floor:seen(k,a)
    block.tall.forEach((row,k)=>row.forEach((g,a)=>g.visible=walls(k,a)&&!lowered(k)))
-   block.low.forEach((row,k)=>row.forEach((g,a)=>{
+   block.low.forEach((row,k)=>row.forEach((parts,a)=>parts.forEach(g=>{
     g.visible=walls(k,a)&&lowered(k)
-    fadeInteriorWalls(g,g.visible)
-   }))
+    fadeOccludingWall(g,g.visible,x,y,z)
+   })))
    block.lamps.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)&&!lowered(k)))
    for(const d of block.doors){
     d.group.visible=d.areas[0]<0||d.areas.some(a=>seen(d.floor,a))
     d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?d.swing:0,10,dt)
-    fadeInteriorWalls(d.hold,lowered(d.floor)&&d.areas[0]>=0)
+    fadeOccludingWall(d.hold,d.group.visible&&lowered(d.floor),x,y,z,true)
    }
    block.lift.cabin.visible=riding||inside
    block.lift.ceiling.visible=!showCutaway||!riding

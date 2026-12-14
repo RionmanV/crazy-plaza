@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {xray} from '../core/shapes'
 import {queueInterior} from './cull'
 
 // A building between the camera and the duck (when the duck is outside it) turns into a ghost: it
@@ -41,7 +42,7 @@ export function addGhost(objects:T.Object3D[],box:GhostBox){
 const cutawayMeshes=new WeakMap<T.Object3D,T.Mesh[]>()
 const cutawayMaterials=new WeakMap<T.Mesh,T.Material>()
 const cutawayState=new WeakMap<T.Object3D,boolean>()
-export function fadeInteriorWalls(group:T.Object3D,faint:boolean){
+function fadeInteriorWalls(group:T.Object3D,faint:boolean){
  if((cutawayState.get(group)??false)===faint)return
  cutawayState.set(group,faint)
  let meshes=cutawayMeshes.get(group)
@@ -59,6 +60,25 @@ export function fadeInteriorWalls(group:T.Object3D,faint:boolean){
   if(mesh.userData.ghostFrom)mesh.userData.ghostFrom=material
   else mesh.material=material
  }
+}
+
+const wallBounds=new WeakMap<T.Object3D,T.Box3>()
+const wallRay=new T.Ray(),wallHit=new T.Vector3()
+const avatarSamples=[.32,.84,1.32]
+// Interior cutaways are decided per wall section, from the duck toward the camera.
+export function fadeOccludingWall(group:T.Object3D,active:boolean,x:number,y:number,z:number,moving=false){
+ let faint=false
+ if(active){
+  let bounds=wallBounds.get(group)
+  if(!bounds){bounds=new T.Box3().setFromObject(group);wallBounds.set(group,bounds)}
+  else if(moving)bounds.setFromObject(group)
+  wallRay.direction.copy(xray.toCamera.value)
+  if(!bounds.isEmpty())for(const height of avatarSamples){
+   wallRay.origin.set(x,y+height,z)
+   if(wallRay.intersectBox(bounds,wallHit)&&wallHit.distanceToSquared(wallRay.origin)<1600){faint=true;break}
+  }
+ }
+ fadeInteriorWalls(group,faint)
 }
 
 function collect(e:Entry){

@@ -5,4 +5,4 @@ export const cityTaxiLoop:readonly [number,number][]
 export const taxiStarts:readonly {x:number;z:number;yaw:number;at:number;loop:typeof taxiLoop}[]
 export function nearestOnLoop(x:number,z:number,loop?:typeof taxiLoop):number
 // What screens see on a taxi (car.taxi).
-export type TaxiView={mode:'cruise'|'pickup'|'wait'|'ride'|'arrived'|'suspect'|'chase'|'shoot'|'return'|'flee';fare:number;passenger:string|null;caller:string|null;goal:[number,number]|null;paid:boolean}
+export type TaxiView={mode:'cruise'|'pickup'|'wait'|'ride'|'arrived'|'suspect'|'chase'|'shoot'|'settle'|'return'|'flee';fare:number;passenger:string|null;caller:string|null;goal:[number,number]|null;paid:boolean}

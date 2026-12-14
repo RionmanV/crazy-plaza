@@ -88,6 +88,50 @@ test('택시 기사는 가까이서 한 사과를 한 번만 받아 준다',()=>
  assert.ok(frame.chat.some(line=>line.text.includes('이번엔 안 속아')))
 })
 
+for(const fleeAgain of [false,true])test(fleeAgain?
+ '사과한 뒤 다시 도망치면 기사가 미납 요금을 유지하며 추격한다':
+ '미납 손님의 첫 사과가 받아들여진 뒤 걸어서도 결제할 수 있다',async()=>{
+ let now=1000,sequence=0
+ const charges=[],phoneStore={spendGold(uid,amount){charges.push([uid,amount]);return '980'}}
+ const room=createPlaza(()=>now,{taxis:true,phoneStore})
+ const a=room.join('미납 손님',{uid:'rider',gold:'1000'})
+ const rider=room._find(a.id)
+ const send=(extra={})=>room.input(a.token,{x:0,z:0,yaw:0,weapon:'fist',sequence:sequence++,...extra})
+ const taxi=send().cars.find(c=>c.kind==='taxi')
+ const view=frame=>frame.cars.find(c=>c.id===taxi.id).taxi
+ Object.assign(rider,{car:taxi.id,seat:1})
+ now+=100;room.tick()
+ Object.assign(rider,{car:-1,seat:-1})
+ room._place(a.token,taxi.x,taxi.z)
+ now+=100;room.tick()
+ room._place(a.token,taxi.x+17,taxi.z);now+=2000;room.tick()
+ let frame=send()
+ assert.equal(view(frame).mode,'chase')
+ const car=frame.cars.find(c=>c.id===taxi.id)
+ room._place(a.token,car.x+3,car.z);now+=100
+ frame=send({emote:'sorry'})
+ assert.equal(view(frame).mode,'settle')
+ assert.equal(view(frame).fare,20)
+ assert.equal(view(frame).passenger,a.id)
+ assert.ok(frame.chat.some(line=>line.text.includes('요금은 결제해 주세요')))
+ now+=1000;room.tick()
+ assert.equal(view(send()).mode,'settle')
+ if(fleeAgain){
+  room._place(a.token,car.x+20,car.z);now+=100;room.tick()
+  frame=send()
+  assert.equal(view(frame).mode,'chase')
+  assert.equal(view(frame).fare,20)
+  assert.ok(frame.chat.some(line=>line.text==='이젠 안 봐줘!'))
+ }
+ now+=100;send({phone:{do:'payTaxi'}})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(charges,[['rider',20]])
+ now+=100
+ const paid=view(send())
+ assert.equal(paid.mode,'return')
+ assert.equal(paid.fare,0)
+})
+
 test('빈 택시를 두 번 들이받으면 경고하고 세 번째에 요금 없이 싸운다',()=>{
  let now=1000,sequence=0
  const room=createPlaza(()=>now,{taxis:true})
