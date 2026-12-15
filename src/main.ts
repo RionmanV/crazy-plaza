@@ -5,7 +5,7 @@ import {parkWave,parkSurfStep,wavePeriod,parkCurrent,waveDistance,onDiveDeck,onD
 import {wrapSwing,swingAirDrag} from '../server/shared/playground-motion.mjs'
 /// <reference types="vite/client" />
 import * as T from 'three'
-import {canReachOutdoorParking,chooseInteraction,chooseVehicle,seats,turnCarousel,carouselSpeed,campfires,moveRides,rideState,aimCannons} from '../server/shared/plaza-interactions.mjs'
+import {canReachOutdoorParking,chooseInteraction,chooseVehicle,seats,turnCarousel,carouselSpeed,campfires,moveRides,rideState,aimCannons,seatIndexForSnapshot} from '../server/shared/plaza-interactions.mjs'
 import {fireNear,snackPop,roastName} from '../server/shared/marshmallow.mjs'
 import {FountainCoins} from './weapons/FountainCoins'
 import {RepulsorFx} from './weapons/RepulsorFx'
@@ -883,14 +883,15 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  const pos=remote.avatar.root.position
  const sitting=(snapshot.sitting??-1)>=0
  // Riding a carousel horse: go round with the horse itself, not lag behind on snapshots.
- const horse=seats[snapshot.sitting??-1]
- if((horse?.kind==='horse'||horse?.ride!==undefined)&&!(snapshot.seatWarp&&(snapshot.warped??0)!==remote.warp)){pos.set(horse.x,horse.y,horse.z);remote.avatar.root.rotation.y=horse.yaw}
+ const remoteSeat=seats[seatIndexForSnapshot(snapshot)]
+ const followsSeat=remoteSeat&&(remoteSeat.kind==='horse'||remoteSeat.kind==='cannon'||remoteSeat.ride!==undefined)
+ if(followsSeat&&!(snapshot.seatWarp&&(snapshot.warped??0)!==remote.warp)){pos.set(remoteSeat.x,remoteSeat.y,remoteSeat.z);remote.avatar.root.rotation.y=remoteSeat.yaw}
  if(snapshot.seatWarp&&(snapshot.warped??0)!==remote.warp){
   const {x,y,z}=pos,yaw=remote.avatar.root.rotation.y
   pos.set(snapshot.x,snapshot.y??0,snapshot.z)
   remote.avatar.root.rotation.y=snapshot.yaw
   remote.avatar.hopFrom(x,y,z,yaw,!sitting)
- }else if(horse?.kind!=='horse'&&horse?.ride===undefined){
+ }else if(!followsSeat){
   const blend=Math.hypot(snapshot.x-pos.x,snapshot.z-pos.z)>10||(snapshot.warped??0)!==remote.warp?1:1-Math.exp(-17*dt)
   pos.x+= (snapshot.x-pos.x)*blend; pos.z+=(snapshot.z-pos.z)*blend
   let height=snapshot.y??0
@@ -920,11 +921,11 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
   remote.avatar.setBowDraw(snapshot.weapon==='bow'?snapshot.bowDraw??0:0)
   remote.avatar.setBaseballDraw(snapshot.baseballDraw??0)
  }
- remote.avatar.setSeated(sitting,seats[snapshot.sitting??-1]?.kind==='bed')
+ remote.avatar.setSeated(sitting,remoteSeat?.kind==='bed')
  if(remote.avatar instanceof Player){
-  remote.avatar.setSpinner(horse?.kind==='spinner',snapshot.ridePush??0)
-  remote.avatar.setCarousel(horse?.kind==='horse')
-  remote.avatar.setPlaygroundTilt(horse?.kind==='swing'?rideState.swings[horse.ride!]:undefined,horse?.kind==='seesaw'?rideState.tilt*horse.end!:undefined)
+  remote.avatar.setSpinner(remoteSeat?.kind==='spinner',snapshot.ridePush??0)
+  remote.avatar.setCarousel(remoteSeat?.kind==='horse')
+  remote.avatar.setPlaygroundTilt(remoteSeat?.kind==='swing'?rideState.swings[remoteSeat.ride!]:undefined,remoteSeat?.kind==='seesaw'?rideState.tilt*remoteSeat.end!:undefined)
  }
  remote.avatar.setFlying(!!snapshot.flying,snapshot.flightMode==='iron',snapshot.flightBoost??0)
  if(remote.avatar instanceof Player){remote.avatar.setDiving(!!snapshot.diving,snapshot.vy??0);remote.avatar.setSwimming(!!snapshot.running&&(snapshot.car??-1)<0&&swimmingAt(snapshot.x,snapshot.y??0,snapshot.z));remote.avatar.setSurfing(!!snapshot.surfing||!!snapshot.swept||(snapshot.sliding??-1)>=0);remote.avatar.setRidePitch((snapshot.sliding??-1)>=0?rideAt(snapshot.ride??0,snapshot.sliding!).pitch:0)}
@@ -1151,7 +1152,7 @@ renderer.setAnimationLoop((now:number)=>{
  rideState.turn=(predicted+turnError*(1-Math.exp(-23*dt)))%(Math.PI*2)
  moveRides()
  aimCannons(rides.cannons?.map(c=>c[0])??[]);cannonView.aims=rides.cannons??[]
- const seat=seats[self?.sitting??-1]
+ const seat=seats[seatIndexForSnapshot(self)]
  const honk=!!(canAct&&riding&&self?.seat===0&&hasHorn(riding)&&self.hp>0)
  const horn=honk&&input.climbHeld,hornTap=honk&&actions.jump
  // 상향등: the driver's H flicks them; boarding picks up whatever the vehicle already had.
@@ -1535,7 +1536,7 @@ renderer.setAnimationLoop((now:number)=>{
  }
  const others=network.players.filter(p=>p.id!==network.id)
  const snapshotElapsed=Math.max(0,now-network.snapshotAt)
- const inWardrobe=(p:PlayerSnapshot|undefined)=>seats[p?.sitting??-1]?.kind==='wardrobe'
+ const inWardrobe=(p:PlayerSnapshot|undefined)=>seats[seatIndexForSnapshot(p)]?.kind==='wardrobe'
  const isHidden=(p:PlayerSnapshot|undefined)=>inWardrobe(p)||(p?.stealth??0)>snapshotElapsed
  const visibleOthers=others.filter(p=>!isHidden(p))
  const known=new Set(others.map(p=>p.id))
@@ -1953,7 +1954,7 @@ renderer.setAnimationLoop((now:number)=>{
  equipmentFx.update(network.paint,network.hooks,now,network.version,id=>id===network.id?pos:remotes.get(id)?.avatar.root.position)
  gadgetFx.update(playing?network.toys:noToys,now,network.version,id=>id===network.id?pos:remotes.get(id)?.avatar.root.position,dt)
  arrowFx.update(playing?network.arrows:[],now,network.version,network.id,pos,player.root.rotation.y)
- world.napCarpet?.update(napSeats.map(id=>network.players.some(p=>p.sitting===id&&p.hp>0)))
+ world.napCarpet?.update(napSeats.map(id=>network.players.some(p=>p.hp>0&&seatIndexForSnapshot(p)===id)))
  fx.update(dt);waveFx.update(dt);fireworkFx.update(dt);spellFx.update(dt);droppedThings.update(network.drops,performance.now());iceBlocks.sweep();world.update(dt,network.fires,camera.active,waveFront)
  // Apply presentation smoothing without changing the next prediction or network snapshot.
  pos.copy(drawnPlayer)

@@ -66,8 +66,8 @@ export const mansionFurniture=[
  ...[-.15,2.85].flatMap(z=>[9.17,11.13].map(x=>furnishing('chair',x,z,0,.39,.38,z<1?0:Math.PI,1))),
  furnishing('counter',11.25,7.1,0,3.4,1.04,Math.PI),
  furnishing('fridge',15.8,7.1,0,.79,.72,-Math.PI/2),
- furnishing('wardrobe',-14.45,-12.20,upper,1.30,.59,0),
- furnishing('wardrobe',2.10,-12.20,upper,1.43,.59,0),
+ furnishing('wardrobe',-14.45,-12.05,upper,1.17,.74,0),
+ furnishing('wardrobe',2.10,-12.05,upper,1.29,.74,0),
  ...[-11.46,-6.54,8.77].map(x=>furnishing('nightstand',x,-12.35,upper,.35,.36,0)),
 ]
 export const mansionSeats=furnitureSeats(mansionFurniture)

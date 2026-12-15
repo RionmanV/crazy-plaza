@@ -124,6 +124,26 @@ for(const b of buildings){
 export function aimCannons(yaws) {
  yaws.forEach((yaw, i) => Object.assign(seats[firstCannonSeat + i], cannonSeat(waterCannons[i], yaw), {yaw}))
 }
+// Seat indices can differ between map layouts. The cannon number is independent of other furniture.
+export function seatIndexForSnapshot(player) {
+ const id=player?.sitting??-1
+ if(id<0)return -1
+ const cannon=player.sittingCannon
+ if(Number.isInteger(cannon)&&cannon>=0&&cannon<waterCannons.length)return firstCannonSeat+cannon
+ const distance=seat=>{
+  if(!seat||Math.abs(seat.y-player.y)>.8)return Infinity
+  const gap=Math.hypot(seat.x-player.x,seat.z-player.z)
+  const moving=seat.kind==='cannon'||seat.kind==='horse'||seat.ride!==undefined
+  return gap<=(moving?2.35:.8)?gap:Infinity
+ }
+ if(distance(seats[id])<Infinity)return id
+ let closest=Infinity,best=-1
+ for(const [index,seat] of seats.entries()){
+  const gap=distance(seat)
+  if(gap<closest){closest=gap;best=index}
+ }
+ return best
+}
 export function moveRides({swings,tilt,turn}=rideState) {
  for (const seat of rideSeats) {
   if (seat.kind === 'swing') {

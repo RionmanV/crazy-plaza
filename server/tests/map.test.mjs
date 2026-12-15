@@ -250,6 +250,17 @@ test('the former jungle temple and pool are dry ground',()=>{
  }
 })
 
+test('물총 좌석은 다른 지도에서 옷장과 같은 번호를 받아도 물총으로 계산한다',async()=>{
+ const {seats,firstCannonSeat,seatIndexForSnapshot}=await import('../shared/plaza-interactions.mjs')
+ const cannon=seats[firstCannonSeat]
+ const wardrobe=seats.findIndex(seat=>seat.kind==='wardrobe')
+ assert.ok(wardrobe>=0)
+ const snapshot={x:cannon.x,y:cannon.y,z:cannon.z,sitting:wardrobe}
+ assert.equal(seatIndexForSnapshot({...snapshot,sittingCannon:0}),firstCannonSeat)
+ assert.equal(seatIndexForSnapshot(snapshot),firstCannonSeat)
+ assert.equal(seatIndexForSnapshot({...seats[wardrobe],sitting:wardrobe}),wardrobe)
+})
+
 test('정글은 순환도로와 떨어져 있고 사냥터와 잡화상은 걸어서 접근할 수 있다',()=>{
  const ring=roads.find(r=>r.ring&&!r.editor)
  assert.ok(ring.points.every(([x,z])=>jungleDepth(x,z)<-120))

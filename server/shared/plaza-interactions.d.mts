@@ -24,6 +24,7 @@ export type CoinThrow={id:number;player:string;x:number;y:number;z:number;left:n
 export const seats:Seat[]
 export function buildingSeats(b:Building):Seat[]
 export const firstCannonSeat:number
+export function seatIndexForSnapshot(player:(Position&{sitting?:number;sittingCannon?:number})|undefined):number
 export function aimCannons(yaws:readonly number[]):void
 export function seatAvailable(seat:Seat|undefined,open?:Doors):boolean
 export function nearbySeat(player:Position,open:Doors,taken:ReadonlySet<number>):number

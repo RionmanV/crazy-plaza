@@ -86,6 +86,7 @@ export interface PlayerSnapshot {
  baseballDraw?:number;baseballLeft?:number
  maxHp?:number
  sitting?:number
+ sittingCannon?:number
  seatWarp?:boolean
  seat?:number
  car?:number

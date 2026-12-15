@@ -1049,6 +1049,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(p===player?{bambooCharge:+(p.bambooCharge??bambooCapacity).toFixed(2),hides:p.hides}:{}),
    ...(p.wildlife?{wildlife:p.wildlife,lootable:!!p.respawnAt&&p.lootable&&p.lootOwner===(player.uid??player.id)}:{}),
    ...(seats[p.sitting]?.kind==='spinner'&&!p.respawnAt?{ridePush:time-p.seen<300?Math.sign(p.steer??0):0}:{}),
+   ...(seats[p.sitting]?.kind==='cannon'&&!p.respawnAt?{sittingCannon:seats[p.sitting].cannon}:{}),
    swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,seatWarp:p.seatWarp!==undefined&&p.seatWarp===p.warped,
    swingJump:p.swingJump!==undefined&&p.swingJump===p.warped||undefined,swingCarry:p.swingCarry||undefined,swingCarryX:p.swingCarryX||undefined,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
@@ -2238,8 +2239,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(seat.nap)napTick(player,time)
     const settled=Math.hypot(player.knockX,player.knockZ)<.1&&player.vy===0
     if(available&&settled){
-     // On a carousel horse: carried round with it.
-     if(seat.kind==='horse'||seat.ride!==undefined)Object.assign(player,{x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw,moving:false})
+     // Moving seats carry their riders to the new position.
+     if(seat.kind==='horse'||seat.kind==='cannon'||seat.ride!==undefined)Object.assign(player,{x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw,moving:false})
      player.yaw=seat.yaw;continue
     }
     const spot=!available&&settled&&standFrom(seat,open)
