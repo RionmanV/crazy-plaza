@@ -26,6 +26,20 @@ function taxiLabel(){
  const g=c.getContext('2d')!;g.fillStyle='#2b2b28';g.font='900 46px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('TAXI 택시',128,34)
  taxiText=new T.CanvasTexture(c);taxiText.colorSpace=T.SRGBColorSpace;return taxiText
 }
+function paintLineSigns(signs:LineSigns,line:number,color='#2f7de1'){
+ const front=signs.front.getContext('2d')!,side=signs.side.getContext('2d')!
+ front.fillStyle='#16191c';front.fillRect(0,0,256,40)
+ front.fillStyle='#ffb648';front.font='bold 26px sans-serif';front.textAlign='center';front.textBaseline='middle'
+ front.fillText(line?`${line}번  노선 버스`:'광장 순환',128,21)
+ side.clearRect(0,0,512,48)
+ if(line){
+  side.fillStyle=color;side.fillRect(0,0,512,48)
+  side.fillStyle='#ffffff';side.font='900 36px sans-serif';side.textAlign='center';side.textBaseline='middle'
+  side.fillText(`${line}번 버스`,256,26)
+ }
+ for(const t of signs.textures)t.needsUpdate=true
+ signs.shown=line
+}
 function tireSpots(model:{root:T.Object3D;wheels:T.Object3D[]}){
  const {root}=model,position=root.position.clone(),yaw=root.rotation.y
  root.position.set(0,0,0);root.rotation.y=0;root.updateMatrixWorld(true)
@@ -39,8 +53,10 @@ function tireSpots(model:{root:T.Object3D;wheels:T.Object3D[]}){
 type CabinShell={materials:{m:T.Material;base:number;clear:boolean}[];casters:T.Mesh[];opacity:number;speed:number;lastX:number;lastZ:number}
 type CamperPose={avatar:Player;id:string;seated:boolean;left:number}
 type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
- turn:number;crashes:number;jolt:number;joltSide:number;lean:number;pedal?:PedalRig;beam?:T.Group;leaves?:T.Group[];open?:number;shell?:CabinShell;camperDoor?:T.Group;cabinLamps?:T.Mesh[]}
-type CarState={id:number;kind?:string;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;crashes?:number;crash?:number;highBeam?:boolean;cabinLight?:boolean;heldBy?:string|null}&RideMotion
+ turn:number;crashes:number;jolt:number;joltSide:number;lean:number;pedal?:PedalRig;beam?:T.Group;leaves?:T.Group[];open?:number;shell?:CabinShell;camperDoor?:T.Group;cabinLamps?:T.Mesh[];lineSigns?:LineSigns}
+// A line bus's number: the destination sign up front and a sign on each side (repainted when the line changes).
+type LineSigns={front:HTMLCanvasElement;side:HTMLCanvasElement;textures:T.CanvasTexture[];shown:number}
+type CarState={id:number;kind?:string;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;crashes?:number;crash?:number;highBeam?:boolean;cabinLight?:boolean;heldBy?:string|null;line?:number;lineColor?:string;busStop?:{number:number;name:string}|null}&RideMotion
 export class Cars{
  private models:Model[]=[]
  private readonly camperGlow=new T.PointLight(0xffd2a1,15,4.6,1.8)
@@ -666,14 +682,19 @@ export class Cars{
   for(const side of [-1,1])box(.12,1.12,.12,side*1.44,2.06,4.53,paint,upper)
   box(3.04,.12,9.24,0,2.96,0,white,upper)
   box(1.6,.24,2.2,0,3.14,-.6,new T.MeshStandardMaterial({color:0xd5d9dc,roughness:.6}),upper)
+  const lineSigns:LineSigns={front:document.createElement('canvas'),side:document.createElement('canvas'),textures:[],shown:-1}
   {
-   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=40
-   const paintSign=canvas.getContext('2d')!
-   paintSign.fillStyle='#16191c';paintSign.fillRect(0,0,256,40)
-   paintSign.fillStyle='#ffb648';paintSign.font='bold 26px sans-serif';paintSign.textAlign='center';paintSign.textBaseline='middle'
-   paintSign.fillText('7  광장 순환',128,21)
-   const sign=new T.Mesh(new T.PlaneGeometry(1.9,.26),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas)}))
+   lineSigns.front.width=256;lineSigns.front.height=40;lineSigns.side.width=512;lineSigns.side.height=48
+   const frontText=new T.CanvasTexture(lineSigns.front),sideText=new T.CanvasTexture(lineSigns.side)
+   frontText.colorSpace=sideText.colorSpace=T.SRGBColorSpace;lineSigns.textures.push(frontText,sideText)
+   const sign=new T.Mesh(new T.PlaneGeometry(1.9,.26),new T.MeshBasicMaterial({map:frontText}))
    sign.position.set(0,2.77,4.61);upper.add(sign)
+   // 'N번 버스' on the white band above the windows, both sides (blank on the bus nobody runs).
+   for(const side of [-1,1]){
+    const plate=new T.Mesh(new T.PlaneGeometry(3.4,.26),new T.MeshBasicMaterial({map:sideText,transparent:true}))
+    plate.position.set(side*1.515,2.76,.2);plate.rotation.y=side*Math.PI/2;upper.add(plate)
+   }
+   paintLineSigns(lineSigns,0)
   }
   // Folding door: two glass leaves hinged at the ends of the opening, swinging outward.
   const leaves:T.Group[]=[]
@@ -686,7 +707,7 @@ export class Cars{
   }
   const shell=this.buildCabinShell(p,upper)
   root.position.set(p.x,0,p.z);root.rotation.y=p.yaw;scene.add(root)
-  return {kind:'bus',root,body,wheels,wheelRadius:.55,front,riders,looks:riders.map(()=>''),steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0,leaves,open:0,shell}
+  return {kind:'bus',root,body,wheels,wheelRadius:.55,front,riders,looks:riders.map(()=>''),steering,turn:0,crashes:-1,jolt:0,joltSide:1,lean:0,leaves,open:0,shell,lineSigns}
  }
  private buildCabinShell(p:{x:number;z:number},...parts:T.Group[]):CabinShell{
   // Keep the roof and window materials separate from the opaque lower body.
@@ -904,11 +925,12 @@ export class Cars{
      for(const mesh of shell.casters)mesh.castShadow=solid
     }
    }
+   if(model.lineSigns&&model.lineSigns.shown!==(c.line??0))paintLineSigns(model.lineSigns,c.line??0,c.lineColor)
    if(model.leaves){
     const s=Math.sin(root.rotation.y),k=Math.cos(root.rotation.y)
     const dx=root.position.x-1.6*k+3.05*s,dz=root.position.z+1.6*s+3.05*k
     const near=(x:number,z:number,y=0)=>y<1.5&&Math.hypot(x-dx,z-dz)<2.3
-    const wanted=near(position.x,position.z,position.y-root.position.y)||players.some(p=>p.hp>0&&(p.car??-1)<0&&near(p.x,p.z,(p.y??0)-root.position.y))
+    const wanted=!!c.busStop&&Math.abs(c.speed??0)<1||near(position.x,position.z,position.y-root.position.y)||players.some(p=>p.hp>0&&(p.car??-1)<0&&near(p.x,p.z,(p.y??0)-root.position.y))
     model.open=T.MathUtils.damp(model.open??0,wanted?1:0,7,dt)
     model.leaves[0].rotation.y=model.open*1.35;model.leaves[1].rotation.y=-model.open*1.35
    }

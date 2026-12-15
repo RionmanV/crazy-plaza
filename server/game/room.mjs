@@ -25,6 +25,7 @@ import {paintLife,paintLimit,rollStep,paintStep,tools,gadgets} from '../shared/e
 import {createGadgets} from './gadgets.mjs'
 import {createAssistants,assistantMind} from './assistant.mjs'
 import {createTaxis} from './taxi.mjs'
+import {createBuses} from './buses.mjs'
 import {createDucks} from './aiduck.mjs'
 import {assistant} from '../shared/assistant.mjs'
 import {planRoute,replanAuto,autoSteer,indoors} from '../shared/autopilot.mjs'
@@ -65,7 +66,7 @@ import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/n
 // the new balance, or null when the gold is not enough. clock: wall time for the day/night cycle.
 // citizens: how many 시민봇 walk the plaza (the live server has one; tests ask for them).
 // onQuest: {start(uid, npcId), finish(uid, npcId, reward) -> new gold or null, drop(uid, npcId)} for the admin-made NPCs' quests.
-export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, linger = 45000, capacity: maxPlayers = 32, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false} = {}) {
+export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, linger = 45000, capacity: maxPlayers = 32, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false, buses: withBuses = false} = {}) {
  const players = new Map()
  const playground=createPlayground()
  // 워터 놀이터's water cannons: where each points and whether it is firing.
@@ -126,7 +127,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   },
   dropDecoy:d=>{if(players.get(d.token)===d)players.delete(d.token)},
  })
- let helpers=null,ducks=null,taxis=null
+ let helpers=null,ducks=null,taxis=null,buses=null
  const spending=new Set()
  // 휴대폰 (phone.mjs): friends and gold through phoneStore (DB 043), parties, the paid car call.
  const phone=createPhone({players,reply,setGold,spending,store:phoneStore,now:()=>now(),duckOf:uid=>ducks?.duckOf(uid)??null,
@@ -1444,6 +1445,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function mayTakeSeat(player,car,seat){
   // A taxi's wheel is its driver's.
   if(taxis?.isTaxi(car))return seat!==0||player.npc==='taxi'
+  // A line bus's wheel is its robot driver's.
+  if(buses?.isLineBus(car))return seat!==0||player.npc==='busDriver'
   const key=carOwners.get(car.id)
   if(key===undefined||seat>1||key===ownerKey(player))return true
   if((player.npc==='assistant'||player.npc==='aiduck')&&key===player.ownerUid)return true
@@ -2074,7 +2077,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(player.sitting>=0)return
    const cabin=player.flying?null:activeCars().find(c=>c.kind==='camper'?canEnterCamper(player,c):isBus(c)&&atBusDoorOutside(player,c)&&Math.abs(c.speed||0)<4)
    if(cabin&&cabin.parkedAt&&carOwners.get(cabin.id)!==ownerKey(player)){player.interactReady=time+700;return reply(player,'주차된 차는 주인만 탈 수 있어요.')}
-   if(cabin){enterCabin(player,cabin,time);return}
+   if(cabin){if(buses&&!buses.boarding(player,cabin,time)){player.interactReady=time+700;return}enterCabin(player,cabin,time);return}
    const target=chooseVehicle(player,activeCars(),[...players.values()],open,aim,(car,seat)=>mayTakeSeat(player,car,seat))
    if(!target)return
    const car=cars[target.id]
@@ -2222,6 +2225,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...activeCars().map(c=>({x:c.x,z:c.z,radius:specOf(c).l}))])
   helpers?.tick(time,dt)
   taxis?.tick(time,dt)
+  buses?.tick(time,dt)
   ducks?.tick(time,dt)
   tendOwnedCars(time)
   tendParking(time)
@@ -2327,6 +2331,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(player.npc==='custom'&&!player.def.attackable)Object.assign(player,{hp:player.maxHp,knockX:0,knockZ:0,frozenUntil:0,respawnAt:0})
    if(player.respawnAt) {
     if(player.npc==='taxi'&&time>=player.respawnAt){spawn(player);taxis?.respawned(player,time);continue}
+    if(player.npc==='busDriver'&&time>=player.respawnAt){spawn(player);buses?.respawned(player);continue}
     player.moving=false
     if(time>=player.respawnAt){spawn(player);if(player.npc==='citizen')player.mind=botMind(player.x,player.z);if(player.npc==='assistant'){player.mind=assistantMind();player.hp=player.maxHp}if(player.npc==='aiduck')ducks?.respawned(player);if(player.npc==='custom'){player.mind=customMind();player.yaw=player.def.yaw*Math.PI/180}}
     continue
@@ -2643,6 +2648,15 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   rifle:(p,time,aim)=>rays.rifle(p,time,aim,'ak47'),vehicleTarget,
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   // Paid from the account's gold, as much as it has (guests ride free): done(the amount paid).
+  pay:(player,amount,done)=>{
+   const have=Math.min(amount,Number(player.gold)||0)
+   if(!phoneStore||!player.uid||have<=0)return done(0)
+   Promise.resolve(phoneStore.spendGold(player.uid,have)).then(gold=>{if(gold==null)return done(0);setGold(player.uid,gold);done(have)}).catch(()=>done(0))
+  }})
+ // 버스 노선: a robot-driven bus per line (shared/buses.mjs, game/buses.mjs).
+ if(withBuses)buses=createBuses({players,cars,open,addNpc,placeCar,driveTo,stopAuto,say,reply,
+  autoOf:car=>autos.get(car.id),
+  seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   pay:(player,amount,done)=>{
    const have=Math.min(amount,Number(player.gold)||0)
    if(!phoneStore||!player.uid||have<=0)return done(0)

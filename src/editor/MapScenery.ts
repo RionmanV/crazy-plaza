@@ -4,6 +4,7 @@ import {baseGiantTrees} from '../../server/shared/jungle.mjs'
 import {baseBoulders,onBridge} from '../../server/shared/terrain.mjs'
 import {storedMapLayout,landmarkAt,sceneryKey,type SceneryKind} from '../../server/shared/map-layout.mjs'
 import {hash,meadowPatches,pineAt,treeSeed} from '../world/Meadow'
+import {baseBusStops} from '../../server/shared/buses.mjs'
 
 function item(kind:SceneryKind,x:number,z:number,yaw=0,sprite:string=kind,radius?:number){
  const id=sceneryKey(kind,x,z),owner=outdoorAnchors.get(id)
@@ -23,6 +24,8 @@ export function mapScenery(){
  for(const {kind,x,z,yaw,style} of baseOutdoorProps)
   items.push(item(kind,x,z,yaw,style==='camp'?'campBench':kind==='lamp'&&style==='park'?'parkLamp':kind))
  for(const {x,z} of baseCityScenery)items.push(item('tree',x,z))
+ // 버스 정류장 that are there by default (shared/buses.mjs): moved like a bench.
+ for(const {x,z,yaw} of baseBusStops)items.push(item('busStop',x,z,yaw))
  for(const [x,z,r] of baseGiantTrees)items.push(item('tree',x,z,0,'broadleaf',r*3.1))
  const plants=meadowPatches().filter(p=>{
   if(p.kind==='flowers')return true

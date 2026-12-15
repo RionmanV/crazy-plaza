@@ -66,7 +66,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
  const duckDailyUsd = Number(process.env.AIDUCK_DAILY_USD) > 0 ? Number(process.env.AIDUCK_DAILY_USD) : 3
  // 정원: 32 unless PLAZA_CAPACITY says otherwise (raise it only on a server sized for it: see the load test).
  const capacity = Number.isSafeInteger(Number(env.PLAZA_CAPACITY)) && Number(env.PLAZA_CAPACITY) > 0 ? Number(env.PLAZA_CAPACITY) : 32
- const plaza = createPlaza(undefined,{capacity,citizens:1,taxis:true,grandmaNpc:true,bellNpc:true,assistants:true,aiDucks:true,duckBrain,duckDailyUsd,
+ const plaza = createPlaza(undefined,{capacity,citizens:1,taxis:true,buses:true,grandmaNpc:true,bellNpc:true,assistants:true,aiDucks:true,duckBrain,duckDailyUsd,
   duckStore:store.aiDuck?{load:uid=>store.aiDuck(uid),save:(uid,duck)=>store.saveAiDuck(uid,duck)}:null,
   onHire:(uid,desk)=>store.hireAssistant?store.hireAssistant(uid,desk):null,onFire:uid=>store.fireAssistant?.(uid),
   phoneStore:store.friends?store:null,onDonate:(uid,amount)=>store.donate(uid,amount),onCharity:uid=>store.charity(uid),

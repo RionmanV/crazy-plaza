@@ -26,6 +26,7 @@ import {waterpark,type ParkWave} from '../../server/shared/waterpark.mjs'
 import {Campfire} from './Campfire'
 import {ChristmasTree} from './ChristmasTree'
 import {CharityKettle} from './CharityKettle'
+import {BusStops} from './BusStops'
 import {BoardCafe} from './BoardCafe'
 import {BotShop} from './BotShop'
 import {DealerShop,NapCarpet} from './DealerShop'
@@ -138,6 +139,7 @@ export class World {
   stampField(scene,this.scatter(),120)
   this.christmas=new ChristmasTree(scene)
   new CharityKettle(scene)
+  new BusStops(scene)
   await step(.9,'눈을 덮는 중…')
   this.mapObjects=scene.children.slice(sceneStart).filter(object=>!(object instanceof T.Light)&&object!==this.fountainWater)
   for(const object of this.mapObjects)if(object!==this.christmas.root)snowCoat(object)

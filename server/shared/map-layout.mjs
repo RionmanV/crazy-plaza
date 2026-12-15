@@ -24,7 +24,7 @@ export const wildlifeKinds=['tiger','leopard']
 // 중형주택 (솔바람 저택) and 대저택: homes sold at 부동산. 중형주택 can be moved and added (up to
 // maxVillas, the ids the database allows); the one 대저택 can only be moved.
 export const homeTypes = {villa:{name:'중형주택'},mansion:{name:'대저택'}}
-export const decorKinds=['tree','boulder','bush','grass','bench','lamp']
+export const decorKinds=['tree','boulder','bush','grass','bench','lamp','busStop']
 export const maxMansions=4
 export const maxVillas = 9
 // 아파트A (shared/apartments.mjs): five storeys with a lift; placed in the editor, up to maxApartments.
