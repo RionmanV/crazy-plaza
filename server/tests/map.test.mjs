@@ -56,8 +56,7 @@ import assert from 'node:assert/strict'
 import {cameraClearAt,clearAt,walkTerrain,fall,grounded,jumpSpeed,obstacles,benches,lamps,roads,houses,house,props,trees,halfSize,playerRadius,groundAt,waterDepth,doors,firstBuildingDoor,inDoorway,regions,openGround} from '../shared/world.mjs'
 import {buildings,corners,boxesTouch,inCity,parkTrees,parkBenches,parkLamps} from '../shared/city.mjs'
 import {storey,storeyAt,toWorld,wall} from '../shared/buildings.mjs'
-import {inJungle} from '../shared/jungle.mjs'
-import {giantTrees} from '../shared/jungle.mjs'
+import {inJungle,jungleDepth,jungleAnimals,jungleClues,hideTrader,giantTrees} from '../shared/jungle.mjs'
 import {knockProp} from '../shared/props.mjs'
 import {carSpawns,carBlocked,driveCar} from '../shared/cars.mjs'
 import {mansion,mansionRamp,mansionBays,mansionStairs,mansionDoors,mansionBookcaseDoor,mansionFixtures,mansionLiftExit,garageGround} from '../shared/mansion.mjs'
@@ -248,6 +247,18 @@ test('the former jungle temple and pool are dry ground',()=>{
  for(const [x,z] of [[-315,185],[-442,120]]){
   assert.equal(groundAt(x,z,20),0)
   assert.equal(waterDepth(x,z),0)
+ }
+})
+
+test('정글은 순환도로와 떨어져 있고 사냥터·흔적·잡화상은 걸어서 접근할 수 있다',()=>{
+ const ring=roads.find(r=>r.ring&&!r.editor)
+ assert.ok(ring.points.every(([x,z])=>jungleDepth(x,z)<-120))
+ const entrance=roads.find(r=>r.key==='jungle-approach')
+ assert.ok(entrance?.points.length>2)
+ for(const spot of [...jungleAnimals,...jungleClues,hideTrader]){
+  assert.ok(inJungle(spot.x,spot.z))
+  assert.ok(clearAt(spot.x,spot.z,[],0))
+  assert.equal(waterDepth(spot.x,spot.z),0)
  }
 })
 

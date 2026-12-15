@@ -208,7 +208,7 @@ function objectsOf(from:Layout){
 // The game's own roads for a layout: plaza roads (their ends follow moved landmarks; a moved
 // building's paths follow it) and the ring road, each before the layout's own edit.
 function baseRoadsFor(from:Layout):BaseRoad[]{
- return [...plazaRoadsFor(from).map(spec=>({key:spec.key!,name:namedRoad(spec.key!)?.name,width:spec.width,color:spec.color,points:spec.points as [number,number][],kind:spec.asphalt?'asphalt' as const:'paved' as const,...(spec.drive?{drive:true}:{}),...(spec.closed?{closed:true}:{})})),
+ return [...plazaRoadsFor(from).map(spec=>({key:spec.key!,name:namedRoad(spec.key!)?.name,width:spec.width,color:spec.color,points:spec.points as [number,number][],kind:spec.asphalt?'asphalt' as const:spec.kind==='trail'?'trail' as const:'paved' as const,...(spec.drive?{drive:true}:{}),...(spec.closed?{closed:true}:{})})),
   {...ringRoad,kind:'asphalt'}]
 }
 let objects:MapObject[]=[],appliedObjects=new Map<string,MapObject>(),liveRoads:BaseRoad[]=[]

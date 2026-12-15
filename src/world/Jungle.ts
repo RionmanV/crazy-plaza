@@ -7,14 +7,33 @@ const canopy=[0x3f7a45,0x4c8a4a,0x357040,0x5a9450,0x2f6638]
 export class Jungle{
  constructor(root:T.Group){
   giantTrees.forEach(([x,z,r,h],i)=>this.giant(root,x,z,r,h,i))
-  for(const [i,{x,z}] of jungleClues.entries()){
-   for(let j=0;j<4;j++){
-    const track=blob(root,0x6a7250,x+Math.sin(i+j)*.23,.026,z-.58+j*.38,.16,.036,.23)
-    track.rotation.y=i
+  for(const [i,{x,z,kind}] of jungleClues.entries()){
+   const patch=new T.Group();patch.position.set(x,0,z);patch.rotation.y=i;root.add(patch)
+   if(kind==='cairn'){
+    blob(patch,0x7f8780,0,.12,0,.52,.2,.42)
+    blob(patch,0x9d9d89,-.08,.35,.03,.32,.17,.26)
+    blob(patch,0xb3ac91,.015,.54,-.01,.21,.13,.18)
+    continue
+   }
+   if(kind==='fur'||kind==='scratch'){
+    const log=cylinder(patch,0x795a39,0,.16,0,.19,.25,1.2,9);log.rotation.z=Math.PI/2
+    for(let n=0;n<4;n++){
+     const mark=box(patch,kind==='fur'?0xe8b255:0xcfaf7c,-.29+n*.17,.36,.035,.038,.025,kind==='fur'?.26:.21)
+     mark.rotation.y=n*.15-.4
+    }
+    continue
+   }
+   blob(patch,0x9c805a,0,.014,0,.75,.028,1.3).castShadow=false
+   for(let j=0;j<3;j++){
+    const dx=(j%2===0?-.24:.24),dz=-.68+j*.54
+    blob(patch,0x604938,dx,.048,dz-.08,.13,.013,.11).castShadow=false
+    for(const offset of [-.12,-.04,.04,.12]){
+     blob(patch,0x604938,dx+offset,.048,dz+.08+(Math.abs(offset)<.1?.06:0),.042,.011,.057).castShadow=false
+    }
    }
   }
   const {x,z}=hideTrader
-  const trade=new T.Group();trade.position.set(x,0,z);root.add(trade)
+  const trade=new T.Group();trade.position.set(x,0,z);trade.rotation.y=Math.PI/2;root.add(trade)
   for(const xx of [-1.1,1.1]){
    box(trade,0x755236,xx,.65,-.5,.12,1.3,.14)
    box(trade,0x755236,xx,1.15,.35,.12,2.3,.14)
@@ -25,6 +44,16 @@ export class Jungle{
   for(const [xx,c] of [[-.62,0xbf8a58],[.04,0xcda779],[.59,0x987152]] as const){
    box(trade,c,xx,.64,-.51,.49,.14,.43)
   }
+  box(trade,0x4d3423,0,1.64,.46,2.02,.49,.09)
+  const sign=document.createElement('canvas');sign.width=320;sign.height=72
+  const ink=sign.getContext('2d')!
+  ink.fillStyle='#2f5942';ink.fillRect(0,0,320,72)
+  ink.strokeStyle='#d8b66f';ink.lineWidth=4;ink.strokeRect(4,4,312,64)
+  ink.font='bold 37px system-ui';ink.textAlign='center';ink.textBaseline='middle'
+  ink.fillStyle='#fff2cc';ink.fillText(hideTrader.name,160,37)
+  const texture=new T.CanvasTexture(sign);texture.colorSpace=T.SRGBColorSpace
+  const board=new T.Mesh(new T.PlaneGeometry(1.94,.43),new T.MeshBasicMaterial({map:texture}))
+  board.position.set(0,1.64,.51);trade.add(board)
  }
  private giant(root:T.Group,x:number,z:number,r:number,h:number,i:number){
   const s=seeGroup(root)

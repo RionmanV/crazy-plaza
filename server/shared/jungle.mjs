@@ -1,25 +1,29 @@
 import {inBlob,blobDepth} from './blob.mjs'
 import {sceneryAt,sceneryKey,objectRemoved,storedMapLayout} from './map-layout.mjs'
-import {baseGiantTrees,jungleTrees} from './jungle-trees.mjs'
+import {baseGiantTrees as originalGiantTrees,jungleTrees as originalTrees} from './jungle-trees.mjs'
 
-export {baseGiantTrees,jungleTrees}
-export const jungleArea={x:-455,z:150,r:262,waves:[[3,13,.5],[5,8,1.7],[9,4,0]]}
+const shiftX=-240
+const translateTrees=trees=>trees.map(([x,z,...size])=>[+(x+shiftX).toFixed(2),z,...size])
+export const baseGiantTrees=translateTrees(originalGiantTrees)
+export const jungleTrees=translateTrees(originalTrees)
+export const jungleArea={x:-455+shiftX,z:150,r:262,waves:[[3,13,.5],[5,8,1.7],[9,4,0]]}
 export const inJungle=(x,z,margin=0)=>inBlob(jungleArea,x,z,margin)
 export const jungleDepth=(x,z)=>blobDepth(jungleArea,x,z)
 export const hidePrice=8
-export const hideTrader={x:-232,z:140,name:'정글 잡화상'}
+export const jungleEntrance={x:-194+shiftX,z:140}
+export const hideTrader={x:-218+shiftX,z:140,name:'정글 잡화상'}
 export const jungleAnimals=[
  {kind:'tiger',x:-325,z:165},{kind:'leopard',x:-398,z:39},{kind:'leopard',x:-412,z:250},
  {kind:'tiger',x:-540,z:276},{kind:'leopard',x:-567,z:92},{kind:'tiger',x:-613,z:203},
-]
+].map(spot=>({...spot,x:spot.x+shiftX}))
 export const jungleClues=[
- {x:-335,z:289,text:'이 발자국은 남서쪽으로 이어져요. 그쪽에 호랑이가 쉬어 가는 공터가 있어요.'},
- {x:-505,z:339,text:'나뭇가지에 줄무늬 털이 걸려 있어요. 북서쪽에서 나뭇잎이 흔들립니다.'},
- {x:-620,z:45,text:'돌에 작은 발톱 자국이 남아 있어요. 숲의 동쪽에 표범이 자주 나타납니다.'},
- {x:-477,z:150,text:'이 돌무더기는 길을 잃지 않게 쌓아 둔 표시예요. 잡화상은 숲 동쪽 가장자리에 있어요.'},
- {x:-393,z:212,text:'갈라진 뿌리 사이에 점박이 털이 몇 올 남아 있어요.'},
- {x:-512,z:39,text:'고양잇과 발자국이 여기서 두 갈래로 갈라져요.'},
-]
+ {x:-335,z:289,kind:'paw',label:'큰 발자국',text:'큰 발자국이 북쪽 공터로 이어져요. 호랑이가 지나는 길이에요.'},
+ {x:-505,z:339,kind:'fur',label:'줄무늬 털',text:'줄무늬 털이 북서쪽 가지에 걸려 있어요. 호랑이가 근처를 지나갔어요.'},
+ {x:-620,z:45,kind:'scratch',label:'긁힌 나무',text:'북동쪽에서 남쪽으로 흔적이 이어져요. 큰 고양잇과 동물들이 오가는 곳이에요.'},
+ {x:-477,z:150,kind:'cairn',label:'돌무더기',text:'돌무더기는 돌아가는 길 표시예요. 잡화상은 정글 동쪽 입구에 있어요.'},
+ {x:-393,z:212,kind:'fur',label:'점박이 털',text:'뿌리 사이에 점박이 털이 남았어요. 남서쪽 공터에서 표범이 보이기도 해요.'},
+ {x:-512,z:39,kind:'paw',label:'갈라진 발자국',text:'동쪽과 남서쪽으로 발자국이 갈라져요. 두 방향 모두 표범이 다니는 길이에요.'},
+].map(clue=>({...clue,x:clue.x+shiftX}))
 export const giantTrees=baseGiantTrees.flatMap(([x,z,r,h])=>{
  if(objectRemoved(storedMapLayout,'scenery',sceneryKey('tree',x,z)))return []
  const at=sceneryAt('tree',x,z)

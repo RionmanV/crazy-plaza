@@ -1,5 +1,5 @@
 import {sampleCurve,distanceToSegment,distanceToLine} from './curve.mjs'
-import {jungleArea,inJungle} from './jungle.mjs'
+import {jungleArea,inJungle,jungleEntrance} from './jungle.mjs'
 import {cityArea,inCity,ringX,ringPoint,cityRoadSpecs} from './city.mjs'
 import {waterpark,parkEntrance,parkSpring,parkOutdoorSpring} from './waterpark.mjs'
 import {mansion,mansionHome,mansionPaths} from './mansion.mjs'
@@ -239,6 +239,10 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
   if(join&&Math.hypot(join[0]-x,join[1]-z)>1)spec.points=[[fix(join[0]),fix(join[1])],...spec.points]
  }
  specs.push({...road(4.2,'#d6c2a8',observatoryRoadFor(layout)),key:'observatory-approach'},...cityRoadSpecs)
+ const start=nearestOnLines(-180,jungleEntrance.z,[closedCurve(ring,4)])
+ if(start&&!layout.baseRoads?.['plaza-ring']?.removed){
+  specs.push({...road(5.4,'#b29a73',[start,[-260,128],[-365,145],[jungleEntrance.x,jungleEntrance.z]]),key:'jungle-approach',kind:'trail'})
+ }
  const sites=[...(layout.removed?.includes('homes:mansion')?[]:[{...mansionHome,...layout.homes?.mansion,id:'mansion'}]),...layout.additions.filter(a=>a.kind==='mansion')]
  for(const home of sites){
  const prefix=home.id!=='mansion'?'estate-'+home.id:'mansion',paths=mansionPaths(home)
@@ -257,7 +261,7 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
 const routeSpecs=plazaRoadsFor(storedMapLayout)
 export const editableRoads=routeSpecs.map(spec=>{
  const key=spec.key
- return {key,...(namedRoad(key)?{name:namedRoad(key).name}:{}),width:spec.width,color:spec.color,points:spec.points.map(([x,z])=>[x,z]),kind:spec.asphalt?'asphalt':'paved',...(spec.drive?{drive:true}:{}),...(spec.closed?{closed:true}:{})}
+ return {key,...(namedRoad(key)?{name:namedRoad(key).name}:{}),width:spec.width,color:spec.color,points:spec.points.map(([x,z])=>[x,z]),kind:spec.asphalt?'asphalt':spec.kind==='trail'?'trail':'paved',...(spec.drive?{drive:true}:{}),...(spec.closed?{closed:true}:{})}
 })
 export function editRoadSpec(spec,change){
  if(!change)return spec

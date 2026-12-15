@@ -6,6 +6,7 @@ export const giantTrees:number[][]
 export const baseGiantTrees:number[][]
 export const jungleTrees:number[][]
 export const hidePrice:number
+export const jungleEntrance:{x:number;z:number}
 export const hideTrader:{x:number;z:number;name:string}
-export const jungleClues:readonly {x:number;z:number;text:string}[]
+export const jungleClues:readonly {x:number;z:number;kind:'paw'|'fur'|'scratch'|'cairn';label:string;text:string}[]
 export const jungleAnimals:readonly {kind:'tiger'|'leopard';x:number;z:number}[]

@@ -69,7 +69,7 @@ export function riverMouths(layout){
 // Base roads with a name instead of their end points: the ring road and the mansion's two roads
 // (those move with the mansion, so their end points do).
 // So are the paths of buildings the editor moves: each villa's path and driveway, a hall's doorway.
-export const namedRoads = {'plaza-ring':{name:'광장 순환도로',closed:true,minWidth:8,maxWidth:20},'city-ring':{name:'도시 순환도로',closed:true},'mansion-approach':{name:'대저택 진입로'},'mansion-drive':{name:'대저택 차고 길'},'observatory-approach':{name:'전망대 길'}}
+export const namedRoads = {'plaza-ring':{name:'광장 순환도로',closed:true,minWidth:8,maxWidth:20},'city-ring':{name:'도시 순환도로',closed:true},'mansion-approach':{name:'대저택 진입로'},'mansion-drive':{name:'대저택 차고 길'},'observatory-approach':{name:'전망대 길'},'jungle-approach':{name:'정글 진입로'}}
 export function namedRoad(key) {
  if(Object.hasOwn(namedRoads,key))return namedRoads[key]
  if(/^estate-[\w-]+-(drive|approach)$/.test(key))return {name:key.endsWith('drive')?'대저택 차고 길':'대저택 진입로'}

@@ -3,12 +3,12 @@ import {halfSize,maxHealth,obstacles,regions,pond,arena,market,houses,house,road
 import {shops} from '../../server/shared/shops.mjs'
 import {river,bridges,mudPatches,terrainRegions,lakes,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden} from '../../server/shared/terrain.mjs'
 import {buildings,park} from '../../server/shared/city.mjs'
-import {giantTrees} from '../../server/shared/jungle.mjs'
+import {giantTrees,hideTrader,jungleClues} from '../../server/shared/jungle.mjs'
 import {clampMapPoint} from '../../server/shared/map-layout.mjs'
 import {corners} from '../../server/shared/city.mjs'
 import {trailColors} from './Landscape'
 import {wavePool,divingPool,lazyRiver,caveRiver,wallOutline,hall,splashPool,parkBridges,slideTower} from '../../server/shared/waterpark.mjs'
-type Point={id:string;x:number;z:number;yaw:number}
+type Point={id:string;x:number;z:number;yaw:number;npc?:string;wildlife?:'tiger'|'leopard';hp?:number;name?:string}
 export class MapView {
  private pendingDestination:[number,number]|null=null
  previewDestination(goal:[number,number]|null){this.pendingDestination=goal;this.updated=0}
@@ -398,10 +398,29 @@ export class MapView {
   const shown=full?this.shownHome:null
   if(this.myHome&&!(shown&&shown.x===this.myHome.x&&shown.z===this.myHome.z))pin(this.myHome,false)
   if(shown)pin(shown,true)
+  const jungleMark=(x:number,z:number,symbol:string,color:string,label?:string)=>{
+   const [px,pz]=at(x,z),r=full?7:5
+   if(px<-r||px>size+r||pz<-r||pz>size+r)return
+   ctx.save();ctx.textAlign='center';ctx.textBaseline='middle'
+   ctx.fillStyle=color;ctx.strokeStyle='#fff8db';ctx.lineWidth=1.5
+   ctx.beginPath();ctx.arc(px,pz,r,0,Math.PI*2);ctx.fill();ctx.stroke()
+   ctx.fillStyle='#fff8db';ctx.font=`bold ${full?10:8}px system-ui`;ctx.fillText(symbol,px,pz+.3)
+   if(full&&label){
+    ctx.font='bold 11px system-ui';ctx.lineWidth=3;ctx.strokeText(label,px,pz-15)
+    ctx.fillStyle=color;ctx.fillText(label,px,pz-15)
+   }
+   ctx.restore()
+  }
+  jungleMark(hideTrader.x,hideTrader.z,'G','#226950',hideTrader.name)
+  for(const clue of jungleClues)jungleMark(clue.x,clue.z,'?','#6e4d86',this.zoom>=3?clue.label:undefined)
   // Players are rose dots; NPCs (citizens, the grandma, bots) are smaller blue diamonds.
   for(const p of others){
-   const npc=(p as {npc?:string}).npc,[px,pz]=at(p.x,p.z)
-   if(npc){
+   if(p.wildlife){
+    if((p.hp??1)>0)jungleMark(p.x,p.z,p.wildlife==='tiger'?'호':'표','#a14321',this.zoom>=3?p.name:undefined)
+    continue
+   }
+   const [px,pz]=at(p.x,p.z)
+   if(p.npc){
     const r=full?4.6:3.8
     ctx.fillStyle='#4f8fd8';ctx.strokeStyle='#eef6ff';ctx.lineWidth=1.6
     ctx.beginPath();ctx.moveTo(px,pz-r);ctx.lineTo(px+r,pz);ctx.lineTo(px,pz+r);ctx.lineTo(px-r,pz);ctx.closePath();ctx.fill();ctx.stroke()

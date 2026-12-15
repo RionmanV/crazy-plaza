@@ -40,6 +40,7 @@ import {Player} from './character/Player'
 import {NpcAvatar,DummyModel,BotModel} from './character/NpcModels'
 import {SlimeModel,GolemModel} from './character/MonsterModels'
 import {WildcatModel} from './character/WildcatModel'
+import {jungleClues} from '../server/shared/jungle.mjs'
 import {TaxiMeter} from './ui/TaxiMeter'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
@@ -1775,7 +1776,7 @@ renderer.setAnimationLoop((now:number)=>{
    const owedTaxi=network.cars.find(c=>c.taxi?.passenger===network.id&&['suspect','settle','chase','shoot'].includes(c.taxi.mode))
    taxiMeter.update(inTaxi?riding?.taxi??null:owedTaxi?.taxi??null,inTaxi,network.id,pickup?Math.round(Math.hypot(pickup.x-pos.x,pickup.z-pos.z)):undefined)
   }
-  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers.filter(p=>!p.wildlife),network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
+  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
   hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
@@ -1858,7 +1859,7 @@ renderer.setAnimationLoop((now:number)=>{
   else if(target?.kind==='npc')promptText.textContent=(network.players.find(p=>p.npc==='custom'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)?.name??'NPC')+'와 대화'
   else if(target?.kind==='wildlifeLoot')promptText.textContent='가죽 챙기기'
   else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 판매 (장당 8G)'
-  else if(target?.kind==='jungleClue')promptText.textContent='숲의 흔적 살펴보기'
+  else if(target?.kind==='jungleClue')promptText.textContent=jungleClues[target.id].label+' 살펴보기'
   else if(target?.kind==='grandma')promptText.textContent='코코아 할머니와 이야기'
   else if(target?.kind==='food'){const stall=foodStalls[target.id];promptText.textContent=stall?`${stall.name}에게 ${foodNames[stall.food as keyof typeof foodNames]} 받기 (무료)`:''}
   else if(target?.kind==='bell')promptText.textContent='구세군과 이야기'
