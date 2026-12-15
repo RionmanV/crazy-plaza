@@ -2,10 +2,10 @@
 // They live in the players map like everyone else, so every attack, skill, arrow and car hits
 // them the ordinary way; room.mjs pins the dummies in place and lets the bots think here.
 import {onBridge,roads} from '../shared/terrain.mjs'
-import {clearAt,waterDepth} from '../shared/world.mjs'
+import {clearAt,waterDepth,moveAcross} from '../shared/world.mjs'
 import {nightness} from '../shared/daytime.mjs'
 import {weapons} from '../shared/weapons.mjs'
-import {canReachCar,carAccessPoints,carOverlap} from '../shared/cars.mjs'
+import {canReachCar,carAccessPoints,carOverlap,specOf} from '../shared/cars.mjs'
 
 // How far a bot keeps chasing someone who hurt it: about what the screen shows fully zoomed out.
 export const botSight = 32
@@ -324,30 +324,73 @@ export function customMind() {
  return {mode: 'home', goal: null, goalAt: 0, until: 0, chase: null, swingAt: 0, swingReady: 0, talkTo: null, lookAt: 0,
   path: [], navX: Infinity, navZ: Infinity, replanAt: 0}
 }
+// Aim at the near face of an occupied vehicle, even when the rider is on the far side.
+export function catTarget(bot,t,open){
+ const id=t.car>=0?t.car:t.bus
+ if(!(id>=0))return t
+ const car=open.botTraffic?.cars.find(c=>c.id===id)
+ if(!car)return t
+ const {w,l}=specOf(car),s=Math.sin(car.yaw),c=Math.cos(car.yaw),dx=bot.x-car.x,dz=bot.z-car.z
+ const side=Math.max(-w,Math.min(w,dx*c-dz*s)),along=Math.max(-l,Math.min(l,dx*s+dz*c))
+ return {x:car.x+c*side+s*along,z:car.z-s*side+c*along}
+}
+
+function hunt(bot,t,time,dt,open,y){
+ const m=bot.mind,{reach,windup,every}=bot.swing
+ const point=catTarget(bot,t,open),dx=point.x-bot.x,dz=point.z-bot.z,d=Math.hypot(dx,dz)
+ const bite=d<=reach,range=bot.wildlife==='tiger'?6.2:6.8
+ if(m.swingAt){
+  stop(bot)
+  // Crouch, then commit to the launch direction. Sidestepping can evade the swipe.
+  if(bot.combo===2||time<m.launchAt)face(bot,dx,dz,dt,25)
+  else{
+   const progress=Math.min(1,(time-m.launchAt)/320)
+   const step=(progress-m.progress)*m.distance
+   m.progress=progress
+   moveAcross(bot,Math.sin(bot.yaw)*step,Math.cos(bot.yaw)*step,open)
+  }
+  return false
+ }
+ if(time>=m.swingReady&&d<=range&&clearPath(bot.x,bot.z,point.x,point.z,open,false,y)){
+  stop(bot)
+  bot.combo=bite?2:1
+  m.hitReach=bite?reach:reach+.55
+  m.swingAt=time+(bite?260:windup)
+  m.swingReady=time+every
+  m.launchAt=time+160;m.distance=Math.max(0,d-reach*.83);m.progress=0
+  bot.attack++
+ }else if(d>reach*.83){head(bot,point.x,point.z,2,dt,open,time);return false}
+ else stop(bot)
+ face(bot,dx,dz,dt,25)
+ return !!m.swingAt
+}
 export function thinkCustom(bot, everyone, alive, time, dt, open) {
  const m = bot.mind, def = bot.def, [hx, hz] = bot.spawnAt, {reach, windup, every} = bot.swing
  // within: a monster's room (몬스터 빌딩). It only sees, chases and strolls inside it, on its own floor.
  const y = floorOf(bot), inside = (x, z, py = y) => !bot.within || bot.within(x, z) && Math.abs(py - y) < 2
+ const canHunt=p=>!!bot.wildlife||(p.car<0&&p.bus<0)
  if (def.attitude === 'hostile' && !m.chase && time >= m.lookAt) {
   m.lookAt = time + 300
   let best = null, bestDistance = def.sight
   for (const p of everyone) {
-   if (p.npc || !alive(p) || p.car >= 0 || p.bus >= 0 || Math.abs((p.y ?? 0) - (bot.y ?? 0)) > 2 || !inside(p.x, p.z, p.y ?? 0)) continue
+   if (p.npc || !alive(p) || !canHunt(p) || Math.abs((p.y ?? 0) - (bot.y ?? 0)) > 2 || !inside(p.x, p.z, p.y ?? 0)) continue
    const d = Math.hypot(p.x - bot.x, p.z - bot.z)
    if (d < bestDistance && clearPath(bot.x, bot.z, p.x, p.z, open, false, y)) {best = p; bestDistance = d}
   }
   if (best) provoke(bot, best, time)
  }
  if(def.attitude==='gentle'){m.chase=null;m.foes?.clear()}
- else pickFoe(bot,alive,Math.max(def.sight*1.5,8),p=>p.car<0&&p.bus<0&&inside(p.x,p.z,p.y??0))
+ else pickFoe(bot,alive,Math.max(def.sight*1.5,8),p=>canHunt(p)&&inside(p.x,p.z,p.y??0))
  if (m.chase) {
   const t = m.chase, dx = t.x - bot.x, dz = t.z - bot.z, d = Math.hypot(dx, dz)
   // It gives up when they get away (or it has strayed too far from its spot), and walks back.
   const strayed = Math.hypot(bot.x - hx, bot.z - hz) > def.sight + def.wander + 10
-  if (!alive(t) || t.car >= 0 || t.bus >= 0 || d > Math.max(def.sight * 1.5, 8) || strayed || !inside(t.x, t.z, t.y ?? 0)) {
+  if (!alive(t) || !canHunt(t) || d > Math.max(def.sight * 1.5, 8) || strayed || !inside(t.x, t.z, t.y ?? 0)) {
+   m.swingAt=0
    if(strayed)m.foes?.clear();else m.foes?.delete(t)
    m.chase=null;m.goal=null;m.mode='home';stop(bot);return false
   }
+  if(bot.wildlife)return hunt(bot,t,time,dt,open,y)
   if (d > reach * .8) head(bot, t.x, t.z, 2 * (def.chase ?? 1), dt, open, time)
   else {stop(bot); face(bot, dx, dz, dt, 14)}
   if (def.damage > 0 && d < reach && time >= m.swingReady && !m.swingAt && clearPath(bot.x, bot.z, t.x, t.z, open, false, y)) {

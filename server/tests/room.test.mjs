@@ -4890,3 +4890,35 @@ test('a bot with no way round the cars and ducks in its way still gets going', a
  assert.ok(stood<20,`stood still ${stood} steps`)
  assert.ok(Math.hypot(bot.x-200,bot.z)<8,`got up to them (${bot.x.toFixed(1)}, ${bot.z.toFixed(1)})`)
 })
+
+for(const kind of ['tiger','leopard']){
+ test(`${kind} 덮치기는 앞으로 이동하고 물기는 더 강하며 차량 탑승자도 추격한다`,()=>{
+  const {room,advance,connect}=scenario({wildlifeNpcs:true})
+  const a=connect('탐험가',{uid:'cat-test',gear:['myCar']})
+  const cat=room._find(a.send().players.find(p=>p.wildlife===kind).id)
+  const target=room._find(a.id)
+  room._place(a.token,60,60,0);advance(50)
+  const car=a.send({callCar:'myCar',yaw:0}).cars.find(c=>c.owner===a.id)
+  room._place(a.token,car.x-1.8,car.z,0);advance(50)
+  a.send({interact:true,board:true,yaw:Math.PI/2});advance(50)
+  assert.equal(target.car,car.id)
+  const start=car.z+12
+  Object.assign(cat,{x:car.x,z:start,y:0,within:undefined,spawnAt:[car.x,start]})
+  cat.mind.lookAt=0
+  for(let i=0;i<150&&!cat.mind.swingAt;i++)advance(10)
+  assert.equal(cat.mind.chase,target)
+  assert.equal(cat.combo,1)
+  const launch=cat.z
+  assert.ok(launch<start)
+  advance(450)
+  assert.ok(cat.z<launch-1)
+  assert.equal(target.hp,target.maxHp)
+  advance(60)
+  assert.equal(target.hp,target.maxHp-cat.def.damage)
+  target.hp=target.maxHp
+  advance(1400)
+  assert.equal(cat.combo,2)
+  assert.equal(target.hp,target.maxHp-Math.round(cat.def.damage*1.5))
+  assert.equal(target.car,car.id)
+ })
+}

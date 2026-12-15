@@ -3,7 +3,7 @@ import {createRepulsors} from './repulsor.mjs'
 import {createHooks} from './hooks.mjs'
 import {createPhone} from './phone.mjs'
 import {createArrows} from './arrows.mjs'
-import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSight,batonDamage,swingReach,customMind,thinkCustom} from './bots.mjs'
+import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSight,batonDamage,swingReach,customMind,thinkCustom,catTarget,clearPath} from './bots.mjs'
 import {npcAppearance,holdsQuestItem,questItems,endingLine,npcQuestEntries,questId,questRewardItems} from '../shared/npcs.mjs'
 import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,jetSet} from '../shared/apparel.mjs'
 import {emoteIds} from '../shared/emotes.mjs'
@@ -555,15 +555,21 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const m=bot.mind,t=m.chase
   m.swingAt=0
   if(bot.respawnAt||!t||!alive(t))return
-  const dx=t.x-bot.x,dz=t.z-bot.z,d=Math.hypot(dx,dz)
+  const point=bot.wildlife?catTarget(bot,t,open):t
+  const dx=point.x-bot.x,dz=point.z-bot.z,d=Math.hypot(dx,dz)
+  if(bot.wildlife&&!clearPath(bot.x,bot.z,point.x,point.z,open,false,bot.y))return
   // An admin-made NPC hits with its own weapon, reach and damage.
-  const custom=bot.npc==='custom',reach=custom?bot.swing.reach:swingReach
+  const custom=bot.npc==='custom',reach=bot.wildlife?m.hitReach:custom?bot.swing.reach:swingReach
   if(d>reach+.3||t.dodgeEnd>time||Math.abs(t.y-bot.y)>2)return
   if(d>.01&&(Math.sin(bot.yaw)*dx+Math.cos(bot.yaw)*dz)/d<.2)return
   if(guarded(t,bot))return
   const knock=custom?Math.max(7,(weapons[bot.weapon]?.knock[0]??0)*.5):7
-  hurt(t,custom?bot.def.damage:batonDamage,bot);t.hit++;t.hitWeapon=custom?bot.weapon:'baton';bot.landed++
-  t.knockX=d>.01?dx/d*knock:Math.sin(bot.yaw)*knock;t.knockZ=d>.01?dz/d*knock:Math.cos(bot.yaw)*knock
+  const bite=bot.wildlife&&bot.combo===2
+  hurt(t,bite?Math.round(bot.def.damage*1.5):custom?bot.def.damage:batonDamage,bot);t.hit++;t.hitWeapon=custom?bot.weapon:'baton';bot.landed++
+  if(t.car<0&&t.bus<0){
+   const force=bite?3:knock
+   t.knockX=d>.01?dx/d*force:Math.sin(bot.yaw)*force;t.knockZ=d>.01?dz/d*force:Math.cos(bot.yaw)*force
+  }
   // Knocked out: a 비서봇 on 호위 remembers it (and does not go after them again once they are back).
   if(!t.hp){m.chase=null;m.mode='back';m.beaten=t;m.beatenAt=time}
  }
@@ -629,7 +635,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle(sx,sz)?inJungle:undefined,runScale:tiger?1.35:1.65})
    applyNpc(bot,{name,x:sx,z:sz,yaw:0,look:'cat-0',attitude:'hostile',attackable:true,move:'wander',
     wander:14,pace:tiger?.9:1,hp:tiger?350:245,weapon:'fist',damage:tiger?42:32,sight:tiger?19:23,lines:[]})
-   bot.swing={reach:tiger?2.55:2.2,windup:tiger?390:290,every:tiger?1320:1040}
+   bot.swing={reach:tiger?2.25:2.05,windup:480,every:tiger?1320:1040}
   }
  }
  function collectWildlife(player,animal){
