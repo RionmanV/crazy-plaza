@@ -4800,7 +4800,7 @@ test('내 집 팔기 · 내 침대 · 내 캠핑카 · /탈출',async()=>{
  room._place(a.token,s.x+Math.sin(s.yaw)*.9,s.z+Math.cos(s.yaw)*.9,s.y-.64);advance(800)
  frame=a.send({interact:true,interactId:1});advance(50);await settle()
  assert.equal(player(frame,a.id).sitting,bed)
- assert.deepEqual(saved.at(-1),['a',{bed:{kind:'home',seat:bed,home:'villa1'},camper:null,last:null}])
+ {const [who,{bed:b,camper,last}]=saved.at(-1);assert.deepEqual([who,b.kind,b.seat,b.home,camper,last],['a','home',bed,'villa1',null,null]);assert.ok(Math.hypot(b.x-s.x,b.z-s.z)<.05)}
  // Leaving and coming back (the account carries its places): right where it left, standing.
  room.leave(a.token);advance(100);await settle()
  assert.ok(saved.at(-1)[1].last,'where it left is kept')

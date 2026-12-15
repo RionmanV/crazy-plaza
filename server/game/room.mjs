@@ -1578,6 +1578,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(!bed)return false
   const others=[...players.values()].filter(p=>p!==player)
   if(bed.kind==='home'){
+   // Found again by where it stands (seat numbers move whenever the map is edited), in that home.
+   const mine=i=>seats[i]?.kind==='bed'&&!seats[i].nap&&!seats[i].sunbed&&homeAt(seats[i].x,seats[i].z,seats[i].y)===bed.home
+   if(Number.isFinite(bed.x)){
+    let best=-1,gap=1.5
+    seats.forEach((s,i)=>{if(!mine(i))return;const d=Math.hypot(s.x-bed.x,s.z-bed.z,(s.y-bed.y)*2);if(d<gap){gap=d;best=i}})
+    if(best<0)return false
+    if(best!==bed.seat)bed={...bed,seat:best}
+   }
    const seat=seats[bed.seat]
    if(!seat||seat.kind!=='bed'||seat.nap||homeStates.get(bed.home)?.owner!==player.uid||homeAt(seat.x,seat.z,seat.y)!==bed.home)return false
    if(others.some(p=>p.sitting===bed.seat)){
@@ -2153,7 +2161,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // A bed in your own home becomes where you get up.
   if(seats[id].kind==='bed'&&!seats[id].nap&&player.uid){
    const home=homeAt(x,z,y)
-   if(home&&homeStates.get(home)?.owner===player.uid)setBed(player,{kind:'home',seat:id,home})
+   if(home&&homeStates.get(home)?.owner===player.uid){const s=seats[id];setBed(player,{kind:'home',seat:id,home,x:+s.x.toFixed(2),y:+s.y.toFixed(2),z:+s.z.toFixed(2)})}
   }
  }
  function toggleDoor(index) {
@@ -2169,6 +2177,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    .filter(p=>!p.respawnAt&&p.car<0&&!(p.bus>=0)&&!p.flying&&p.npc!=='decoy')}
   for(const p of players.values())if(p.dialog&&time>p.dialog.until)closeDialog(p)
   turnCarousel(carouselAngleAt(time))
+  // Down while riding: out of the vehicle where it is (the car stays there; they get up at their bed).
+  for(const p of players.values()){
+   if(!p.respawnAt)continue
+   if(p.car>=0&&cars[p.car]){const car=cars[p.car],exit=exitCar(car,open,p.seat)??{x:car.x,z:car.z};if(p.seat===0)stopAuto(car);Object.assign(p,exit,{car:-1,seat:-1,horn:false,hornUntil:0,y:exit.y??garageGround(exit.x,exit.z),vy:0});p.warped++}
+   else if(p.bus>=0&&cars[p.bus])leaveCabin(p,cars[p.bus])
+  }
   const controls=[]
   for(const p of players.values()){
    const seat=seats[p.sitting]
@@ -2663,5 +2677,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    // Standing in a bus: the place inside it is kept in bus coordinates.
    if(p.bus>=0&&cars[p.bus]){const at=worldToBus(cars[p.bus],x,z);Object.assign(p,{busSide:at.side,busAlong:at.along,busX:x,busZ:z})}},
   // _find: a duck's live state by id (tests poke at health and knockback).
-  _find:id=>[...players.values()].find(p=>p.id===id)}
+  _find:id=>[...players.values()].find(p=>p.id===id),
+  // _car: a vehicle's live state by id.
+  _car:id=>cars[id]}
 }

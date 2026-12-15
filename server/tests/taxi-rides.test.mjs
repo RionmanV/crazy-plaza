@@ -5,6 +5,7 @@ import {createTaxis} from '../game/taxi.mjs'
 import {approachCar} from '../game/bots.mjs'
 import {autoSteer,replanAuto} from '../shared/autopilot.mjs'
 import {taxiFare} from '../shared/taxi.mjs'
+import {taxiLines as L} from '../game/taxi-lines.mjs'
 import {busToWorld,carOverlap,driveCar} from '../shared/cars.mjs'
 
 test('택시 기본 20G에 30m마다 1G가 붙는다',()=>{
@@ -68,7 +69,7 @@ test('손을 흔들면 근처 빈 택시가 멈추고 미탑승 손님은 추격
  now+=200
  const called=send({emote:'wave'})
  assert.equal(called.cars.find(c=>c.id===taxi.id).taxi.caller,a.id)
- assert.ok(called.chat.some(line=>line.text==='부르셨어요?'&&!line.bubbleOnly))
+ assert.ok(called.chat.some(line=>L.hailed.includes(line.text)&&!line.bubbleOnly))
  let waiting=false,dismissed=false
  for(let i=0;i<500&&!dismissed;i++){
   now+=50;room.tick()
@@ -110,13 +111,13 @@ test('택시 기사는 가까이서 한 사과를 한 번만 받아 준다',()=>
  }
  now+=100;attack();now+=100
  let frame=send({emote:'sorry'})
- assert.ok(frame.chat.some(line=>line.text==='너 뭐야!!'))
+ assert.ok(frame.chat.some(line=>L.hit.includes(line.text)))
  assert.equal(frame.cars.find(c=>c.id===taxi.id).taxi.mode,'return')
- assert.ok(frame.chat.some(line=>line.text.includes('이번 한 번만')))
+ assert.ok(frame.chat.some(line=>L.forgive.includes(line.text)))
  now+=800;attack();now+=100
  frame=send({emote:'sorry'})
  assert.equal(frame.cars.find(c=>c.id===taxi.id).taxi.mode,'shoot')
- assert.ok(frame.chat.some(line=>line.text.includes('이번엔 안 속아')))
+ assert.ok(frame.chat.some(line=>L.refuse.includes(line.text)))
 })
 
 for(const fleeAgain of [false,true])test(fleeAgain?
@@ -144,7 +145,7 @@ for(const fleeAgain of [false,true])test(fleeAgain?
  assert.equal(view(frame).mode,'settle')
  assert.equal(view(frame).fare,20)
  assert.equal(view(frame).passenger,a.id)
- assert.ok(frame.chat.some(line=>line.text.includes('요금은 결제해 주세요')))
+ assert.ok(frame.chat.some(line=>L.forgiveFare.some(s=>s.replaceAll('${fare}','')===line.text.replace(/\d+(?=G)/,''))))
  now+=1000;room.tick()
  assert.equal(view(send()).mode,'settle')
  if(fleeAgain){
@@ -152,7 +153,7 @@ for(const fleeAgain of [false,true])test(fleeAgain?
   frame=send()
   assert.equal(view(frame).mode,'chase')
   assert.equal(view(frame).fare,20)
-  assert.ok(frame.chat.some(line=>line.text==='이젠 안 봐줘!'))
+  assert.ok(frame.chat.some(line=>L.settleBroken.includes(line.text)))
  }
  now+=100;send({phone:{do:'payTaxi'}})
  await new Promise(resolve=>setImmediate(resolve))
@@ -172,14 +173,14 @@ test('빈 택시를 두 번 들이받으면 경고하고 세 번째에 요금 �
  const ram=frame.cars.find(car=>car.kind==='car'&&!car.display)
  Object.assign(room._find(player.id),{car:ram.id,seat:0})
  let result=frame
- for(const [index,line] of ['운전 똑바로','앞 좀 보고','일부러 그러는 거지'].entries()){
+ for(const [index,said] of [L.bump,L.bump,L.bumpFight].entries()){
   const {x,z,yaw}=result.cars.find(car=>car.id===taxi.id)
   Object.assign(ram,{x:x-Math.sin(yaw)*3.95,z:z-Math.cos(yaw)*3.95,yaw,speed:20,vx:0,vz:0})
   now+=1100;room.tick()
   for(let i=0;i<4;i++){now+=50;room.tick()}
   result=send()
   assert.equal(result.cars.find(car=>car.id===taxi.id).taxi.mode,index<2?'cruise':'shoot')
-  assert.ok(result.chat.some(entry=>entry.npc&&entry.text.includes(line)&&!entry.bubbleOnly))
+  assert.ok(result.chat.some(entry=>entry.npc&&said.includes(entry.text)&&!entry.bubbleOnly))
  }
  const view=result.cars.find(car=>car.id===taxi.id).taxi
  assert.equal(view.passenger,player.id)
@@ -210,8 +211,8 @@ test('앞을 막은 차에 두 번 경고하고 끼임 복귀 없이 길막에 �
  cars.push(blocker)
  players.set('driver',{id:'driver',token:'driver',car:blocker.id,seat:0,x:blocker.x,z:blocker.z})
  for(const time of [1000,4000,9000,13200])fleet.tick(time,.05)
- assert.ok(lines.includes('저기요, 좀 비켜 주실래요?'))
- assert.ok(lines.includes('안 비켜?! 영업 방해야!'))
+ assert.ok(lines.some(l=>L.block1.includes(l)))
+ assert.ok(lines.some(l=>L.block2.includes(l)))
  assert.deepEqual([taxi.x,taxi.z,taxi.taxi.mode],[x,z,'cruise'])
  assert.equal(shots,0)
  fleet.tick(14000,.05)
@@ -298,4 +299,56 @@ test('택시가 목적지를 기다리다 먼저 안내하고 요금을 받지 �
   if(elapsed===15000)assert.equal(person.car,taxi.id)
  }
  assert.equal(person.car,-1)
+})
+
+test('물에 빠진 택시와 물에 서 있는 택시 기사는 몇 초 뒤 도로로 돌아간다',async()=>{
+ const {waterDepth}=await import('../shared/world.mjs')
+ let time=1000
+ const room=createPlaza(()=>time,{taxis:true}),a=room.join('손님',null)
+ const frame=room.input(a.token,{x:0,z:0,yaw:0,sequence:0})
+ const [first,second]=frame.cars.filter(c=>c.kind==='taxi')
+ const car=room._car(first.id),other=room._car(second.id)
+ const driver=[...frame.players].find(p=>p.npc==='taxi'&&p.car===second.id),walker=room._find(driver.id)
+ assert.ok(waterDepth(-110,200)>.6)
+ Object.assign(car,{x:-110,z:200,speed:0,vx:0,vz:0})
+ Object.assign(walker,{car:-1,seat:-1,x:-100,z:200})
+ assert.ok(waterDepth(walker.x,walker.z)>.6)
+ for(;time<6500;time+=50)room.tick()
+ assert.ok(waterDepth(car.x,car.z)<.6)
+ assert.equal(walker.car,other.id)
+ assert.ok(waterDepth(other.x,other.z)<.6)
+})
+
+test('택시 기사를 쓰러뜨리면 원한을 모두 잊는다',()=>{
+ let time=1000
+ const room=createPlaza(()=>time,{taxis:true}),a=room.join('손님',null)
+ const frame=room.input(a.token,{x:0,z:0,yaw:0,sequence:0})
+ const car=frame.cars.find(c=>c.kind==='taxi'),driver=room._find(frame.players.find(p=>p.npc==='taxi'&&p.car===car.id).id)
+ room._place(a.token,car.x+4,car.z)
+ room._hurt(driver.id,5,a.token);time+=50;room.tick()
+ assert.equal(room._car(car.id).taxi.mode,'shoot')
+ room._hurt(driver.id,999,a.token);time+=50;room.tick()
+ assert.equal(driver.hurtBy,null)
+ for(;time<12500;time+=50)room.tick()
+ assert.ok(driver.hp>0)
+ assert.ok(['cruise','return'].includes(room._car(car.id).taxi.mode))
+})
+
+test('추격하는 택시는 사이에 집이 있으면 돌아서 따라온다',async()=>{
+ const {houses}=await import('../shared/world.mjs')
+ let now=1000,seq=0
+ const room=createPlaza(()=>now,{taxis:true})
+ const a=room.join('도망자',null),me=room._find(a.id)
+ const send=(extra={})=>room.input(a.token,{x:0,z:0,yaw:0,weapon:'fist',sequence:seq++,...extra})
+ const car=room._car(send().cars.find(c=>c.kind==='taxi').id)
+ const door=busToWorld(car,1.7,-1.25);room._place(a.token,door.x,door.z)
+ now+=100;send({board:true,interact:true});now+=100;room.tick()
+ const [hx,hz]=houses[0]
+ Object.assign(car,{x:hx-26,z:hz,yaw:Math.PI/2,speed:0,vx:0,vz:0})
+ Object.assign(me,{car:-1,seat:-1,x:car.x,z:car.z})
+ now+=100;room.tick()
+ room._place(a.token,hx+9,hz)
+ let closest=Infinity
+ for(let i=0;i<500&&!me.respawnAt;i++){now+=50;room.tick();if(i%20===0)send();closest=Math.min(closest,Math.hypot(car.x-me.x,car.z-me.z))}
+ assert.ok(closest<6,`가장 가까이 온 거리 ${closest.toFixed(1)}m`)
 })
