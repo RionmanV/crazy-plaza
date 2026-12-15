@@ -43,6 +43,7 @@ import {WildcatModel} from './character/WildcatModel'
 import {TaxiMeter} from './ui/TaxiMeter'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
+import {connectNetNotice,connectNetDebug} from './ui/NetStatus'
 import {ImpactAudio} from './core/ImpactAudio'
 import {Hotbar} from './ui/Hotbar'
 import {Inventory} from './ui/Inventory'
@@ -163,6 +164,7 @@ world.setupProps(id=>{const near=nearProp(id);if(near>0)audio.thud(props[id].kin
  id=>{const near=nearProp(id);if(near>0){audio.land(props[id].kind==='tree',near);if(props[id].kind==='tree'&&near>.75)shake=Math.max(shake,.18)}})
 canvas.addEventListener('wheel',e=>{e.preventDefault();camera.zoomBy(e.deltaY)},{passive:false})
 const map=new MapView(),network=new PlazaNetwork()
+connectNetNotice(network);connectNetDebug(network)
 let mapCaptureQueued=false,mapResolution=0
 async function drawMap(){
  const resolution=qualitySteps[quality].map
@@ -653,7 +655,7 @@ network.onChat=messages=>{
 scene.add(player.root);player.root.position.set(0,0,5)
 
 // tally: the damage count under a 허수아비.
-type Remote={avatar:Player|NpcAvatar;held?:boolean;tally?:HTMLElement;label:HTMLElement;floorMarker?:FloorMarker;attack:number;hit:number;dodges:number;jumps:number;bounces:number;casts:number;fire:number;warp:number;slipped:number;emotes:number;eats:number;sips?:number;busSide?:number;busAlong?:number}
+type Remote={lodDt?:number;lodTick?:number;avatar:Player|NpcAvatar;held?:boolean;tally?:HTMLElement;label:HTMLElement;floorMarker?:FloorMarker;attack:number;hit:number;dodges:number;jumps:number;bounces:number;casts:number;fire:number;warp:number;slipped:number;emotes:number;eats:number;sips?:number;busSide?:number;busAlong?:number}
 const remotes=new Map<string,Remote>()
 function removeRemote(id:string,remote:Remote){
  scene.remove(remote.avatar.root);remote.avatar.dispose();remote.label.remove();remote.tally?.remove();remotes.delete(id)
@@ -979,7 +981,12 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  }
  if(remote.avatar instanceof NpcAvatar)remote.avatar.show(snapshot)
  iceBlocks.show(snapshot.id,pos,(snapshot.frozen??0)/1000)
- remote.avatar.animate(snapshot.frozen?0:dt,snapshot.moving,snapshot.running,snapshot.hp===0)
+ // 먼 캐릭터는 간단히: far off (or in a big crowd, nearer) they are animated every third frame.
+ const lodRange=remotes.size>30?35:60,me=player.root.position
+ remote.lodDt=(remote.lodDt??0)+dt
+ if(camera.scoping||Math.hypot(pos.x-me.x,pos.z-me.z)<lodRange||(remote.lodTick=(remote.lodTick??0)+1)%3===0){
+  remote.avatar.animate(snapshot.frozen?0:remote.lodDt,snapshot.moving,snapshot.running,snapshot.hp===0);remote.lodDt=0
+ }
  if(remote.tally){const text=(snapshot.dealt??0).toLocaleString('ko-KR');if(remote.tally.textContent!==text)remote.tally.textContent=text;remote.tally.classList.toggle('zero',!snapshot.dealt)}
  return remote
 }
@@ -1551,6 +1558,7 @@ renderer.setAnimationLoop((now:number)=>{
  const carView=camera.scoping?{x:camera.telescope.position.x,z:camera.telescope.position.z,reach:camera.telescope.far}
   :camera.aiming?{x:camera.eye.position.x,z:camera.eye.position.z,reach:camera.eye.far}
   :{x:camera.focus.x,z:camera.focus.z,reach:Math.max(85,camera.groundReach()+12)}
+ network.farView=camera.scoping
  cars.update(network.cars,dt,drive.id,drawnCar,drive.yaw+driveEase.y,network.players,drive,inBus?busId:riding&&hasCabin(riding)?riding.id:-1,carView,snapshotElapsed/1000)
  world.setSight(carView.x,carView.z,carView.reach)
  // Whoever stands in a bus moves with the bus as it is drawn this frame.
@@ -1776,7 +1784,9 @@ renderer.setAnimationLoop((now:number)=>{
    const owedTaxi=network.cars.find(c=>c.taxi?.passenger===network.id&&['suspect','settle','chase','shoot'].includes(c.taxi.mode))
    taxiMeter.update(inTaxi?riding?.taxi??null:owedTaxi?.taxi??null,inTaxi,network.id,pickup?Math.round(Math.hypot(pickup.x-pos.x,pickup.z-pos.z)):undefined)
   }
-  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
+  // 네트워크: people beyond what is sent in full show on the map from their once-a-second spots.
+  const farMarks=network.far.filter(f=>!known.has(f[0])&&f[0]!==network.id).map(([id,x,z,npc])=>({id,x,z,yaw:0,npc:npc?'npc':undefined}))
+  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},farMarks.length?[...visibleOthers,...farMarks]:visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
   hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))

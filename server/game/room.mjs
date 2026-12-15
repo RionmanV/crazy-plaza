@@ -3,6 +3,7 @@ import {createRepulsors} from './repulsor.mjs'
 import {createHooks} from './hooks.mjs'
 import {createPhone} from './phone.mjs'
 import {createArrows} from './arrows.mjs'
+import {createSync,encodeFrame,slimEntry} from '../shared/netsync.mjs'
 import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSight,batonDamage,swingReach,customMind,thinkCustom,catTarget,clearPath} from './bots.mjs'
 import {npcAppearance,holdsQuestItem,questItems,endingLine,npcQuestEntries,questId,questRewardItems} from '../shared/npcs.mjs'
 import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,jetSet} from '../shared/apparel.mjs'
@@ -64,7 +65,7 @@ import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/n
 // the new balance, or null when the gold is not enough. clock: wall time for the day/night cycle.
 // citizens: how many 시민봇 walk the plaza (the live server has one; tests ask for them).
 // onQuest: {start(uid, npcId), finish(uid, npcId, reward) -> new gold or null, drop(uid, npcId)} for the admin-made NPCs' quests.
-export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false} = {}) {
+export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, linger = 45000, capacity: maxPlayers = 32, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false} = {}) {
  const players = new Map()
  const playground=createPlayground()
  // 워터 놀이터's water cannons: where each points and whether it is firing.
@@ -73,7 +74,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // crashes counts hard hits (crash: how hard the last one was) so clients can play the bang.
  const cars=carSpawns.map((p,id)=>({...p,id,speed:0,vx:0,vz:0,spin:0,crashes:0,crash:0}))
  const crashed=(car,power)=>{car.crashes++;car.crash=Math.round(power*10)/10}
- const capacity = 32
+ const capacity = maxPlayers
  let nextId = 0, npcId = 0, lastTick = now()
  const open = doors.map(()=>0)
  const fires=campfires.map(()=>false)
@@ -247,7 +248,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function setLock(on){
   if(on===(lockedAccounts!==null))return on
   const time=now()
-  lockedAccounts=on?new Set([...players.values()].filter(p=>p.uid&&time-p.seen<=4500).map(p=>p.uid)):null
+  lockedAccounts=on?new Set([...players.values()].filter(p=>p.uid&&time-p.seen<=linger).map(p=>p.uid)):null
   return on
  }
  const mansionWater=estates.flatMap(()=>mansionFixtures.map(()=>false))
@@ -303,7 +304,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  const savedBamboo=new Map()
  const removeStale = time => {
-  for(const player of players.values())if(!player.npc&&time-player.seen>4500)depart(player,time)
+  for(const player of players.values())if(!player.npc&&time-player.seen>linger)depart(player,time)
   for(const [token,until] of replaced)if(until<=time)replaced.delete(token)
   for(const [uid,saved] of savedBamboo)if(saved.charge+(time-saved.at)/10000>=bambooCapacity)savedBamboo.delete(uid)
  }
@@ -742,10 +743,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
  }
  const driverOf=car=>[...players.values()].find(p=>p.car===car.id&&p.seat===0&&!p.respawnAt)
- function input(token,command) {
+ // quiet: the caller sends its own frame (WebSocket, or a poll from a new page) instead of the whole snapshot.
+ const accepted=Object.freeze({ok:true})
+ function input(token,command,quiet=false) {
   const player=players.get(token),time=now()
   if(!player&&replaced.has(token))return {replaced:true}
-  if(!player || time-player.seen>4500)return null
+  if(!player || time-player.seen>linger)return null
   if(time-player.lastInput<40)return {limited:true}
   if(!command || ![command.x,command.z,command.yaw].every(Number.isFinite) ||
     !Number.isSafeInteger(command.sequence) || command.sequence<=player.sequence)return {invalid:true}
@@ -790,6 +793,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }
   }
   player.phoneOpen=command.phoneOpen===true
+  // 망원경: looking far off, so ducks and cars farther away are sent too (shared/netsync.mjs).
+  player.farView=command.farView===true
   const phonePose=command.phonePose
   player.phonePose=phonePose==='read'&&player.phoneOpen||phonePose==='camera'||phonePose==='shoot'?phonePose:undefined
   // 퀘스트 창의 포기: a quest in progress is dropped (the NPC offers it again next time).
@@ -811,7 +816,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const canSelect=lift.site==='observatory'?canSelectObservatoryFloor(player):nearCabinPanel(player,lift.position)
    if(canSelect)lift.request(command.mansion?.floor,time,true)
    player.gas=player.steer=0
-   return snapshot(player,time)
+   return quiet?accepted:snapshot(player,time)
   }
   // 내 차 (불러오기), 자율 주행 (map: M + right click), and orders for a 비서봇 (E window).
   if(nearGarageDesk(player)&&!player.respawnAt&&player.car<0&&player.sitting<0&&(player.callReady??0)<=time&&
@@ -946,7 +951,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     else if(flightGrounded(player,open)){player.jumps++;player.vy=jumpSpeed*(player.jetBall?jetSet.jump:1)}
    }
    if(!player.diving&&!player.flying&&use&&player.interactReady<=time){player.interactReady=time+250;interact(player,time,command.useYaw,board)}
-   if(player.ridingLift)return snapshot(player,time)
+   if(player.ridingLift)return quiet?accepted:snapshot(player,time)
    // Skill cast: only owned skills, off cooldown, aimed within range (clamped).
    const skill=command.cast
    const selfCast=skill==='stealth'
@@ -987,7 +992,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     beginMelee(player,time)
    }
   }
-  return snapshot(player,time)
+  return quiet?accepted:snapshot(player,time)
  }
  function beginMelee(player,time){
   player.attack++
@@ -1014,9 +1019,13 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   player.combo=2;player.lastAttackAt=time;player.attackReady=time+weapons.baseball_bat.recover
   beginMelee(player,time)
  }
+ // The whole picture for one player (tests, and pages from before 네트워크 개편 that still poll for it).
  function snapshot(player,time){
-  expireChat(time)
-  const phoneState=phone.view(player)
+  return {...sharedTop(time),...personalTop(player,time),cars:activeCars().map(car=>carView(car,player)),
+   players:[...players.values()].map(p=>personalEntry(publicEntry(p,time),p,player,time))}
+ }
+ // Chat lines this player has not acknowledged yet (up to 12).
+ function chatNews(player,time){
   const news=[]
   for(let i=chat.length?Math.max(0,player.chatSeen-chat[0].id+1):0;i<chat.length&&news.length<12;i++){
    const {id,from,by,to,text,system,bubble,npc,channel,uids,names,expires}=chat[i]
@@ -1026,10 +1035,13 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     ...(channel?{channel}:{}),...(peer?{peer,peerName:names[peer]}:{})})
    player.chatSent=Math.max(player.chatSent,id)
   }
-  const {swings,swingRates,tilt,tiltRate,turn,spinRate}=playground
-  const wallTime=clock()
-  const occupants=[...players.values()]
-  const playerCount=occupants.filter(p=>!p.npc&&time-p.seen<=4500).length
+  return news
+ }
+ // What only this player sees: their quests, phone, talk window, gold, elevator…
+ function personalTop(player,time){
+  expireChat(time)
+  const phoneState=phone.view(player)
+  const news=chatNews(player,time)
   const elevator=(lifts.mansion??lifts[estates[0]?.id]??lifts.observatory).view(time),observatoryElevator=lifts.observatory.view(time)
   const lift=player.ridingLift==='mansion'?elevator:player.ridingLift==='observatory'?observatoryElevator:player.ridingLift?lifts[player.ridingLift]?.view(time)??null:null
   const apartmentElevators=apartmentLifts.map((_,a)=>lifts[apartmentLiftSite(a)].view(time))
@@ -1051,9 +1063,26 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    quests.push({id:-1,title:job.title,goal:back?`${keeper.name}에게 돌아가 E`:`${name} ${h.kills}/${job.count}마리 잡기 (${dungeon.name})`,giver:keeper.name,reward:job.reward,done:false,repeat:true,
     x:Math.round(back?keeper.x:dungeon.x),z:Math.round(back?keeper.z:dungeon.z)})
   }
-  return {playerCount,estate,quests,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},nap:napView(player),home:homeView(player),trade:player.trade,charity:player.charity??null,phone:phoneState,board:boardView(player),dialog:player.dialog?{name:player.dialog.npc.name,me:player.dialog.lines[player.dialog.index].me,text:player.dialog.lines[player.dialog.index].text,index:player.dialog.index,count:player.dialog.lines.length}:null,repulsors:rays.snapshot(time),gold:player.gold,coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),toys:toys.snapshot(time,player),arrows:arrows.snapshot(time),bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),cars:activeCars().map(car=>carView(car,player)),doors:open,fires:[...fires],props:propSnapshot(knocked,time),chat:news,players:occupants.map(p=>({
-   ...(p===player?{bambooCharge:+(p.bambooCharge??bambooCapacity).toFixed(2),hides:p.hides}:{}),
-   ...(p.wildlife?{wildlife:p.wildlife,lootable:!!p.respawnAt&&p.lootable&&p.lootOwner===(player.uid??player.id)}:{}),
+  return {estate,quests,nap:napView(player),home:homeView(player),trade:player.trade,charity:player.charity??null,phone:phoneState,board:boardView(player),
+   dialog:player.dialog?{name:player.dialog.npc.name,me:player.dialog.lines[player.dialog.index].me,text:player.dialog.lines[player.dialog.index].text,index:player.dialog.index,count:player.dialog.lines.length}:null,
+   gold:player.gold,toys:toys.snapshot(time,player),chat:news}
+ }
+ // What everyone sees the same: the clock, rides, shots in the air, doors, coins…
+ function sharedTop(time){
+  const {swings,swingRates,tilt,tiltRate,turn,spinRate}=playground
+  const wallTime=clock()
+  let playerCount=0
+  for(const p of players.values())if(!p.npc&&time-p.seen<=linger)playerCount++
+  return {playerCount,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),
+   rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},
+   repulsors:rays.snapshot(time),coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),arrows:arrows.snapshot(time),
+   bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),doors:open,fires:[...fires],props:propSnapshot(knocked,time)}
+ }
+ // One duck as everyone sees it. What differs by who looks (their own gauges, a 비서봇 or AI 오리 of
+ // theirs, loot that is theirs) is added by personalEntry.
+ function publicEntry(p,time){
+  return {
+   ...(p.wildlife?{wildlife:p.wildlife,lootable:!!p.respawnAt&&p.lootable&&false}:{}),
    ...(seats[p.sitting]?.kind==='spinner'&&!p.respawnAt?{ridePush:time-p.seen<300?Math.sign(p.steer??0):0}:{}),
    ...(seats[p.sitting]?.kind==='cannon'&&!p.respawnAt?{sittingCannon:seats[p.sitting].cannon}:{}),
    swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
@@ -1067,11 +1096,87 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    casts:p.casts,castSkill:p.castSkill,castX:p.castX,castZ:p.castZ,castFromX:p.castFromX??p.x,castFromZ:p.castFromZ??p.z,grants:p.grants,emote:p.emote??'',emotes:p.emotes??0,snack:p.snack==null||p.respawnAt?null:+p.snack.toFixed(3),cocoa:p.respawnAt?0:p.cocoa||0,sips:p.sips??0,roasting:!!p.roasting,eats:p.eats??0,ate:p.ate??0,
    cooldown:Math.max(0,(p.dodgeReady-time)/1000),frozen:p.respawnAt?0:Math.max(0,(p.frozenUntil??0)-time),jetBall:!!p.jetBall&&!p.respawnAt,jetLeft:Math.max(0,((p.jetReady??0)-time)/1000),respawn:Math.max(0,(p.respawnAt-time)/1000),
    ...(!p.respawnAt&&p.stealthUntil>time?{stealth:p.stealthUntil-time}:{}),
-   ...(p.npc==='aiduck'&&ducks?{aiduck:ducks.viewOf(p,player)}:{}),
-   ...(p.npc==='assistant'?{assistant:{desk:p.desk,owner:helpers?.ownerOf(p)?.name??(p.ownerUid?'(자리 비움)':null),mine:!!helpers?.isMine(p,player),left:helpers?.isMine(p,player)?helpers.leftOf(p):null,order:p.order,guard:!!p.guard,wheel:p.wheel!==false,price:helpers?.price??0}}:{}),
    ...(p.npc&&p.npc!=='decoy'?{npc:p.npc,dealt:Math.round(p.dealt),bonks:p.bonks,bonkX:p.bonkX,bonkZ:p.bonkZ,angry:!!p.mind?.chase}:{}),
    ...(p.npc==='custom'?{robot:p.robot,npcId:p.npcId,monster:p.monster,talk:!!(p.def.lines.length||p.questsOffered?.length),attitude:p.def.attitude,invincible:!p.def.attackable,size:p.size??1,pose:p.pose??'stand'}:{})
-  }))}
+  }
+ }
+ // Whether p looks different to viewer than to everyone else.
+ const personalTo=(p,viewer)=>p===viewer||p.npc==='aiduck'&&!!ducks||p.npc==='assistant'||!!p.wildlife&&!!p.respawnAt&&!!p.lootable
+ function personalEntry(entry,p,viewer,time){
+  if(!personalTo(p,viewer))return entry
+  const out={...entry}
+  if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=p.hides}
+  if(p.wildlife)out.lootable=!!p.respawnAt&&p.lootable&&p.lootOwner===(viewer.uid??viewer.id)
+  if(p.npc==='aiduck'&&ducks)out.aiduck=ducks.viewOf(p,viewer)
+  if(p.npc==='assistant')out.assistant={desk:p.desk,owner:helpers?.ownerOf(p)?.name??(p.ownerUid?'(자리 비움)':null),mine:!!helpers?.isMine(p,viewer),left:helpers?.isMine(p,viewer)?helpers.leftOf(p):null,order:p.order,guard:!!p.guard,wheel:p.wheel!==false,price:helpers?.price??0}
+  return out
+ }
+ // 네트워크 개편: the public part of every duck and car is made once per tick and kept as the same
+ // object while nothing in it changes, so each player's frame (shared/netsync.mjs) only compares
+ // and sends what is near them and what changed.
+ let frameTick=0,shared=null
+ const frozenJson=new WeakMap()
+ const jsonOf=value=>{let json=frozenJson.get(value);if(json===undefined){json=JSON.stringify(value);frozenJson.set(value,json)}return json}
+ // next with its nested objects copied (the live ones change in place), or prev when nothing changed.
+ function steady(next,prev){
+  let changed=!prev
+  for(const key in next){
+   const value=next[key]
+   if(value!==null&&typeof value==='object'){
+    const json=JSON.stringify(value),old=prev?.[key]
+    if(old!==null&&typeof old==='object'&&jsonOf(old)===json)next[key]=old
+    else{next[key]=JSON.parse(json);frozenJson.set(next[key],json);changed=true}
+   }else if(!changed&&prev[key]!==value)changed=true
+  }
+  if(!changed)for(const key in prev)if(!(key in next)){changed=true;break}
+  return changed?next:prev
+ }
+ const onMap=(p,time)=>!(p.wildlife||p.monster||p.def?.attitude==='hostile'||p.stealthUntil>time||seats[p.sitting]?.kind==='wardrobe'||p.npc==='decoy')
+ function sharedFrame(time){
+  if(shared?.tick===frameTick)return shared
+  const prev=shared,entries=new Map(),raw=new Map(),cars=new Map(),far=[]
+  for(const p of players.values()){
+   entries.set(p.id,steady(slimEntry(publicEntry(p,time)),prev?.players.get(p.id)))
+   raw.set(p.id,p)
+   if(onMap(p,time))far.push([p.id,Math.round(p.x),Math.round(p.z),p.npc?1:0])
+  }
+  const rawCars=activeCars()
+  for(const car of rawCars)cars.set(car.id,steady(slimEntry(car,true),prev?.cars.get(car.id)))
+  const top=sharedTop(time)
+  top.doors=[...open]
+  const topJson={}
+  for(const key in top)topJson[key]=top[key]===undefined?undefined:JSON.stringify(top[key])
+  return shared={tick:frameTick,players:entries,raw,cars,rawCars,far,top,topJson,cache:new Map(),looks:new Map()}
+ }
+ // The next frame for one player: what is near them and what changed since the last one they got.
+ // got: the last frame number the client applied (HTTP polling); full: send everything again.
+ function frame(token,{got,full=false}={}){
+  const player=players.get(token)
+  if(!player)return replaced.has(token)?{replaced:true}:null
+  const time=now(),sh=sharedFrame(time)
+  const sync=player.sync??=createSync()
+  if(got!==undefined&&got!==sync.seq)full=true
+  const minePlayers=new Map(),mineCars=new Map(),keepPlayers=[],keepCars=[]
+  for(const [id,p] of sh.raw){
+   if(p===player||!personalTo(p,player))continue
+   // Most viewers see the same (not their duck, not their loot): one object per look and tick, so it is
+   // compared and sent like any shared entry.
+   const extra=personalEntry({},p,player,time),key=id+JSON.stringify(extra)
+   let entry=sh.looks.get(key)
+   if(!entry){entry={...sh.players.get(id),...extra};sh.looks.set(key,entry)}
+   minePlayers.set(id,entry)
+   if(p.npc==='aiduck'&&player.uid&&p.ownerUid===player.uid||p.npc==='assistant'&&helpers?.isMine(p,player))keepPlayers.push(id)
+  }
+  for(const car of sh.rawCars){
+   const entry=sh.cars.get(car.id)
+   if(!entry)continue
+   if(car.owner||car.taxi)mineCars.set(car.id,{...entry,frontSeats:[mayTakeSeat(player,car,0),mayTakeSeat(player,car,1)]})
+   if(car.id===player.car||car.owner===player.id||car.heldBy===player.id||car.taxi&&(car.taxi.caller===player.id||car.taxi.passenger===player.id))keepCars.push(car.id)
+  }
+  const self=slimEntry(personalEntry(publicEntry(player,time),player,player,time),true)
+  for(const key in self){const value=self[key];if(value!==null&&typeof value==='object')self[key]=JSON.parse(JSON.stringify(value))}
+  return encodeFrame(sync,{time,x:player.x,z:player.z,scope:player.farView===true,self,players:sh.players,cars:sh.cars,minePlayers,mineCars,
+   keepPlayers,keepCars:new Set(keepCars),top:{...sh.top,...personalTop(player,time)},topJson:sh.topJson,far:sh.far,cache:sh.cache},full)
  }
  // A chat line. Lines starting with / are commands (admins only).
  // to: 'party' for the party's chat, a friend's account id for a talk with that friend.
@@ -2059,7 +2164,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function tick() {
   const time=now(),dt=Math.min(.055,Math.max(0,(time-lastTick)/1000))
   const waveFront=parkWave(time%wavePeriod)
-  lastTick=time;removeStale(time);for(const lift of allLifts)lift.step(time);expireChat(time);syncBoardGames()
+  frameTick++;lastTick=time;removeStale(time);for(const lift of allLifts)lift.step(time);expireChat(time);syncBoardGames()
   open.botTraffic={cars:activeCars().filter(c=>!c.display&&!c.sunk&&!isAquatic(c)),people:[...players.values()]
    .filter(p=>!p.respawnAt&&p.car<0&&!(p.bus>=0)&&!p.flying&&p.npc!=='decoy')}
   for(const p of players.values())if(p.dialog&&time>p.dialog.until)closeDialog(p)
@@ -2497,14 +2602,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const chief=clerks.find(clerk=>clerk.id==='chief')
  function canVisitChief(token,uid){
   const p=players.get(token)
-  return !!p&&p.uid===uid&&now()-p.seen<=4500&&alive(p)&&p.car<0&&p.bus<0&&p.sitting<0&&
+  return !!p&&p.uid===uid&&now()-p.seen<=linger&&alive(p)&&p.car<0&&p.bus<0&&p.sitting<0&&
    !p.flying&&!p.ridingLift&&nearClerk(p,chief)
  }
  function receiveChiefGift(uid,item){
   for(const p of players.values())if(p.uid===uid&&!p.gear.has(item)){p.gear.add(item);p.grants++}
  }
  // Accounts with a duck in the plaza right now (for the admin program's "접속 중").
- const online=()=>new Set([...players.values()].filter(p=>p.uid&&now()-p.seen<=4500).map(p=>p.uid))
+ const online=()=>new Set([...players.values()].filter(p=>p.uid&&now()-p.seen<=linger).map(p=>p.uid))
  for(let i=0;i<citizens;i++){const [x,z]=botSpawn(i);addNpc('citizen','시민봇',x,z)}
  if(grandmaNpc)addNpc('grandma',grandma.name,grandma.x,grandma.z,grandma.yaw)
  if(bellNpc)addNpc('bell',bellRinger.name,bellRinger.x,bellRinger.z,bellRinger.yaw)
@@ -2534,7 +2639,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   // Following behind the owner's 비서봇 when it walks with them (a line, not a heap).
   leaderOf:owner=>{const bot=helpers?.botOf(owner);return bot&&bot.order==='follow'&&!bot.fetching&&!bot.mind.chase?bot:null}})
- return {join,input,tick,setStars,refreshAccount,rename,removeAccount,online,canJoin,setLock,isLocked:()=>lockedAccounts!==null,setWhitelist,leave:token=>{const p=players.get(token);if(p)depart(p)},capacity,
+ return {join,input,frame,view:token=>{const p=players.get(token);return p?snapshot(p,now()):null},linger,tick,setStars,refreshAccount,rename,removeAccount,online,canJoin,setLock,isLocked:()=>lockedAccounts!==null,setWhitelist,leave:token=>{const p=players.get(token);if(p)depart(p)},capacity,
   setNpcs,setGacha,gachaList:()=>gacha,setDealer,dealerList:()=>dealer,setShopGoods,shopGoodsList:()=>shopGoods,setHomes,homesList:()=>[...homeStates.values()],setParking,parkingList:()=>[...parked.values()],canVisitChief,receiveChiefGift,
   // 비서봇: owners from the database (on start) and the hire price (admin program).
   loadAssistants:list=>helpers?.load(list),

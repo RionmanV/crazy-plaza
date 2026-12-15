@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
     "pg": "8.23.1",
-    "@anthropic-ai/sdk": "1.17.0"
+    "ws": "8.23.2"
   }
 }

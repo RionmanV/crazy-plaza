@@ -18,6 +18,7 @@ import type {Appearance} from '../../server/shared/characters.mjs'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
 import type {RideMotion} from '../../server/shared/cars.mjs'
 import type {ChiefVisit} from '../../server/shared/chief-gift.mjs'
+import {createMirror,applyFrame,type Frame,type FarMark} from '../../server/shared/netsync.mjs'
 export type CarSnapshot={id:number;kind?:string;display?:boolean;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;horn?:boolean;highBeam?:boolean;cabinLight?:boolean;crashes?:number;crash?:number;heldBy?:string|null
  // 내 차: the owner's duck id and name (public cars: null). auto: where it drives itself to (자율 주행).
  owner?:string|null;ownerName?:string|null;parkedAt?:unknown;frontSeats?:[boolean,boolean];course?:number;auto?:{goal:[number,number];route:[number,number][];at?:number}|null;taxi?:TaxiView}&RideMotion
@@ -34,6 +35,8 @@ export interface PlayerCommand {
  fire?:boolean
  // Skill cast (one-shot): skill id and ground target.
  cast?:string; tx?:number; tz?:number
+ // 네트워크: the last frame applied (HTTP polling; -1 asks for everything), and 망원경 looking far off.
+ got?:number; farView?:boolean
  // A chat line (one per request) and the newest chat message id already shown.
  chat?:string; seen?:number; chatRequest?:number
  // Who the line is for: 'party' (the party's chat) or a friend's account id (a talk with them).
@@ -175,6 +178,25 @@ export class PlazaNetwork {
  onChat?:(messages:ChatMessage[])=>void
  onChatReset?:()=>void
  active=false
+ // 통신 (shared/netsync.mjs): WebSocket first; HTTP polling with the same frames if it cannot connect.
+ transport:'socket'|'poll'='socket'
+ private socket:WebSocket|null=null
+ private socketReady=false
+ private socketFails=0
+ // While polling, the socket is tried again now and then (a server restart is not a network without WebSocket).
+ private socketRetryAt=0
+ private resyncing=false
+ private mirror=createMirror()
+ // 망원경: ask for ducks and cars farther off (main.ts sets it while scoping).
+ farView=false
+ // People out of sight, for the map: [id, x, z, npc].
+ far:FarMark[]=[]
+ // A line to show on screen (서버 업데이트, 새 버전), or null to hide it.
+ onNotice?:(text:string|null)=>void
+ private notice:string|null=null
+ private reloading=false
+ // For the debug view (?net): frames and bytes received, full frames, inputs sent.
+ stats={frames:0,full:0,bytes:0,sent:0,since:performance.now()}
  id=''
  players:PlayerSnapshot[]=[]
  coins:CoinThrow[]=[]
@@ -247,6 +269,8 @@ export class PlazaNetwork {
   this.playerCount=null
   this.pendingMansion=undefined;this.pendingClerkQuest=undefined;this.mansion={water:[],bays:[],lift:null}
   if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
+  this.dropSocket(true)
+  this.mirror=createMirror();this.far=[];this.resyncing=false
   this.sentAppearance=undefined;this.sentClothing=undefined;this.active=false;this.generation++;this.token='';this.id='';this.dialog=null;this.quests=[];this.board=null;this.pendingAct=[];this.players=[];this.cars=[];this.coins=[];this.repulsors={bolts:[],beams:[],impacts:[]};this.gold=null;this.bladeHits=[];this.paint=[];this.drops=[];this.hooks=[];this.toys={portals:[],bananas:[],magnets:[],events:[]};this.busy=false
   this.locked=false;this.fires=[];this.lastCommand=idle();this.pendingCast=undefined;this.pendingBuy=undefined;this.pendingArrow=undefined;this.pendingCall=undefined;this.phoneQueue=[];this.phone=null;this.pendingAuto=undefined;this.pendingOrder=undefined;this.pendingDuck=undefined;this.steer=undefined;this.steerHeld=false;this.pendingInteraction=undefined;this.pendingSeat=undefined;this.chatQueue=[];this.chatSeen=0;this.onChatReset?.()
  }
@@ -306,7 +330,8 @@ export class PlazaNetwork {
  poll(now:number){
   if(!this.active||this.busy||now<this.nextPoll)return
   this.busy=true
-  this.nextPoll=now+50
+  // A steady 20 a second on average (calls come from both the frame loop and a 50 ms timer), never closer than 30 ms.
+  this.nextPoll=Math.max(now+30,this.nextPoll+50)
   void this.exchange(this.generation)
  }
  private post(route:string,token:string,body?:PlayerCommand|{appearance?:Appearance;clothing?:Apparel;autoGuest:true},keepalive=false) {
@@ -359,79 +384,183 @@ export class PlazaNetwork {
      return
     }
     if(!res.ok)throw Error('Join unavailable')
-    const entry=await res.json() as {token:string;id:string;weapon?:WeaponName;name?:string;stars?:Stars;chatCursor?:number;locked?:boolean}
+    const entry=await res.json() as {token:string;id:string;weapon?:WeaponName;name?:string;stars?:Stars;chatCursor?:number;locked?:boolean;build?:string|null}
     if(generation!==this.generation){void this.post('leave',entry.token,undefined,true).catch(()=>{});return}
     this.token=entry.token;this.id=entry.id;this.sequence=0;this.sentAppearance=appearance;this.sentClothing=clothing
     this.locked=entry.locked===true
     this.chatSeen=entry.chatCursor??0;this.onChatReset?.()
+    this.mirror=createMirror();this.resyncing=false
     if(entry.weapon){this.lastCommand.weapon=entry.weapon;this.onJoin?.(entry.weapon,entry.stars,entry.name)}
+    if(this.checkBuild(entry.build))return
    }
-   // Round floats: shorter bodies, well under the server's 1 KB limit.
-   const c=this.lastCommand
-   const interaction=this.pendingInteraction
-   const jumpId=this.pendingJumps.shift()
-   const command:PlayerCommand={...c,x:+c.x.toFixed(3),z:+c.z.toFixed(3),yaw:+c.yaw.toFixed(3),sequence:this.sequence++,...this.pendingCast,seen:this.chatSeen,jump:jumpId!==undefined,jumpId,interact:!!interaction,interactId:interaction?.id,useYaw:interaction?.yaw,board:interaction?.board,vehicleSeat:this.pendingSeat}
-   this.pendingInteraction=undefined;this.pendingSeat=undefined
-   this.pendingCast=undefined
-   if(this.pendingBuy){command.buy=this.pendingBuy;this.pendingBuy=undefined}
-   if(this.pendingCocoa){command.cocoa=true;this.pendingCocoa=false}
-   if(this.pendingDonate){command.donate=true;this.pendingDonate=false}
-   if(this.pendingFlip){command.boardFlip=true;this.pendingFlip=false}
-   if(this.pendingRing){command.boardRing=true;this.pendingRing=false}
-   if(this.pendingStart){command.boardStart=true;this.pendingStart=false}
-   if(this.pendingAct.length)command.boardAct=this.pendingAct.shift()
-   if(this.pendingEmote){command.emote=this.pendingEmote;this.pendingEmote=undefined}
-   if(this.pendingArrow!==undefined){command.arrowTarget=this.pendingArrow;this.pendingArrow=undefined}
-   if(this.pendingCall){command.callCar=this.pendingCall;this.pendingCall=undefined}
-   if(this.pendingPark){command.parkCar=this.pendingPark;this.pendingPark=undefined}
-   if(this.pendingGuests){command.homeGuests=this.pendingGuests;this.pendingGuests=undefined}
-   if(this.pendingSell){command.sellHome=true;this.pendingSell=false}
-   if(this.pendingDrop!==undefined){command.questDrop=this.pendingDrop;this.pendingDrop=undefined}
-   if(this.pendingClerkQuest!==undefined){command.clerkQuest=this.pendingClerkQuest;this.pendingClerkQuest=undefined}
-   if(this.phoneOpen)command.phoneOpen=true
-   if(this.phoneQueue.length&&performance.now()-this.phoneSent>300){command.phone=this.phoneQueue.shift();this.phoneSent=performance.now()}
-   if(this.pendingAuto!==undefined){command.autoDrive=this.pendingAuto;this.pendingAuto=undefined}
-   if(this.pendingOrder){command.assistant=this.pendingOrder;this.pendingOrder=undefined}
-   if(this.pendingDuck){command.aiduck=this.pendingDuck;this.pendingDuck=undefined}
-   if(this.pendingMansion){command.mansion=this.pendingMansion;this.pendingMansion=undefined}
-   if(this.steer){command.arrowSteer=this.steer;if(!this.steerHeld)this.steer=undefined}
-   if(this.appearance!==this.sentAppearance)command.appearance=this.appearance
-   if(this.clothing!==this.sentClothing)command.clothing=this.clothing
-   const time=performance.now()
-   if(this.chatQueue.length&&time>=this.chatAt){const line=this.chatQueue.shift()!;command.chat=line.text;command.chatRequest=line.id;if(line.to)command.chatTo=line.to;this.chatAt=time+650}
-   for(const key of presses)this.lastCommand[key]=false
-   this.lastCommand.toolAim=undefined
-   this.onSend?.(command.sequence)
+   if(this.transport==='socket'){
+    // Until the socket is up nothing is taken out of the queues: presses wait for it.
+    if(!this.socketReady){this.connect(generation);return}
+    const socket=this.socket!
+    // A slow line: wait rather than pile inputs up behind it.
+    if(socket.bufferedAmount>4096)return
+    const command=this.nextCommand()
+    try{socket.send(JSON.stringify({t:'i',...command}))}
+    catch(error){this.requeue(generation,command);throw error}
+    this.stats.sent++
+    if(command.appearance)this.sentAppearance=command.appearance
+    if(command.clothing)this.sentClothing=command.clothing
+    return
+   }
+   if(!this.socket&&performance.now()>=this.socketRetryAt){this.socketRetryAt=performance.now()+30000;this.connect(generation)}
+   const command=this.nextCommand()
+   command.got=this.resyncing?-1:this.mirror.seq
    let res:Response
    try{res=await this.post('input',this.token,command)}
    catch(error){this.requeue(generation,command);throw error}
+   this.stats.sent++
    if(generation!==this.generation)return
    if(res.status===429){this.requeue(generation,command);return}
-   if(res.status===401){this.token='';this.onChatReset?.();throw Error('Session expired')}
-   if(res.status===409){this.token='';this.active=false;this.players=[];this.chatQueue=[];this.state='replaced';return}
+   if(res.status===401){this.expired();throw Error('Session expired')}
+   if(res.status===409){this.replacedHere();return}
    if(!res.ok)throw Error('Connection unavailable')
-   const snapshot=await res.json() as {estate?:MansionState;playerCount?:number;winterMs?:number;parkMs?:number;locked?:boolean;day?:number;spin?:number;rides?:PlazaNetwork['rides'];trade?:ShopTrade;nap?:{gold:number;max:number};home?:HomeView;dialog?:TalkLine|null;quests?:QuestEntry[];charity?:PlazaNetwork['charity'];phone?:PhoneView|null;board?:BoardView|null;players:PlayerSnapshot[];doors?:number[];fires?:boolean[];cars?:CarSnapshot[];props?:PropSnapshot[];gold?:string|null;coins?:CoinThrow[];repulsors?:PlazaNetwork['repulsors'];paint?:Paint[];arrows?:Arrow[];hooks?:Hook[];toys?:Toys;bladeHits?:BladeImpact[];drops?:Drop[];chat?:(Omit<ChatMessage,'expiresAt'>&{remaining:number})[]}
+   const text=await res.text()
    if(generation!==this.generation)return
-   this.snapshotAt=performance.now()
-   this.playerCount=snapshot.playerCount??null
-   this.mansion=snapshot.estate??{water:[],bays:[],lift:null}
-   this.locked=snapshot.locked===true;this.bladeHits=snapshot.bladeHits??[]
-   this.fires=snapshot.fires??[]
-   if(snapshot.parkMs!==undefined){this.parkMs=snapshot.parkMs;this.parkAt=performance.now()}
-   if(snapshot.winterMs!==undefined){this.winterMs=snapshot.winterMs;this.winterAt=performance.now()}
-   if(snapshot.rides?.swings){this.rides=snapshot.rides;this.ridesAt=performance.now()}
    if(command.appearance)this.sentAppearance=command.appearance
    if(command.clothing)this.sentClothing=command.clothing
-   const fresh=(snapshot.chat??[]).filter(m=>m.id>this.chatSeen)
-   if(fresh.length){
-    this.chatSeen=fresh[fresh.length-1].id
-    const received=performance.now()
-    this.onChat?.(fresh.map(({remaining,...line})=>({...line,expiresAt:time+remaining})).filter(line=>line.expiresAt>received))
-   }
-   this.repulsors=snapshot.repulsors??{bolts:[],beams:[],impacts:[]};this.gold=snapshot.gold??null;this.coins=snapshot.coins??[];this.paint=snapshot.paint??[];this.drops=snapshot.drops??[];this.hooks=snapshot.hooks??[];this.toys=snapshot.toys??{portals:[],bananas:[],magnets:[],events:[]};this.arrows=snapshot.arrows??[];this.cars=snapshot.cars??[];this.players=snapshot.players;this.props=snapshot.props??[];if(snapshot.day!==undefined){this.day=snapshot.day;this.dayAt=performance.now()}if(snapshot.spin!==undefined){this.spin=snapshot.spin;this.spinAt=performance.now()}this.trade=snapshot.trade??this.trade;this.nap=snapshot.nap??null;this.home=snapshot.home??null;{const key=this.home?.locked.join(',')??'';if(key!==this.homeKey){this.homeKey=key;this.barrier=homeBarrier(new Set(this.home?.locked??[]))}}this.dialog=snapshot.dialog??null;this.quests=snapshot.quests??[];this.charity=snapshot.charity??null;this.phone=snapshot.phone??null;this.board=snapshot.board??null;this.doors=Object.assign(snapshot.doors??[],{knocked:new Set(this.props.map(p=>p[0])),barred:this.barrier});this.version++;this.state='online'
+   this.stats.bytes+=text.length
+   this.receive(JSON.parse(text) as Frame)
   } catch {
    if(generation!==this.generation)return
-   this.players=[];this.state='retry';this.nextPoll=performance.now()+1250
+   // The world stays as it was (frozen) while we try again.
+   this.state='retry';this.nextPoll=performance.now()+1250
   } finally {if(generation===this.generation)this.busy=false}
  }
+ // The next input to send, with whatever one-shot actions are waiting.
+ private nextCommand():PlayerCommand{
+  // Round floats: shorter bodies, well under the server's 1 KB limit.
+  const c=this.lastCommand
+  const interaction=this.pendingInteraction
+  const jumpId=this.pendingJumps.shift()
+  const command:PlayerCommand={...c,x:+c.x.toFixed(3),z:+c.z.toFixed(3),yaw:+c.yaw.toFixed(3),sequence:this.sequence++,...this.pendingCast,seen:this.chatSeen,jump:jumpId!==undefined,jumpId,interact:!!interaction,interactId:interaction?.id,useYaw:interaction?.yaw,board:interaction?.board,vehicleSeat:this.pendingSeat}
+  this.pendingInteraction=undefined;this.pendingSeat=undefined
+  this.pendingCast=undefined
+  if(this.pendingBuy){command.buy=this.pendingBuy;this.pendingBuy=undefined}
+  if(this.pendingCocoa){command.cocoa=true;this.pendingCocoa=false}
+  if(this.pendingDonate){command.donate=true;this.pendingDonate=false}
+  if(this.pendingFlip){command.boardFlip=true;this.pendingFlip=false}
+  if(this.pendingRing){command.boardRing=true;this.pendingRing=false}
+  if(this.pendingStart){command.boardStart=true;this.pendingStart=false}
+  if(this.pendingAct.length)command.boardAct=this.pendingAct.shift()
+  if(this.pendingEmote){command.emote=this.pendingEmote;this.pendingEmote=undefined}
+  if(this.pendingArrow!==undefined){command.arrowTarget=this.pendingArrow;this.pendingArrow=undefined}
+  if(this.pendingCall){command.callCar=this.pendingCall;this.pendingCall=undefined}
+  if(this.pendingPark){command.parkCar=this.pendingPark;this.pendingPark=undefined}
+  if(this.pendingGuests){command.homeGuests=this.pendingGuests;this.pendingGuests=undefined}
+  if(this.pendingSell){command.sellHome=true;this.pendingSell=false}
+  if(this.pendingDrop!==undefined){command.questDrop=this.pendingDrop;this.pendingDrop=undefined}
+  if(this.pendingClerkQuest!==undefined){command.clerkQuest=this.pendingClerkQuest;this.pendingClerkQuest=undefined}
+  if(this.phoneOpen)command.phoneOpen=true
+  if(this.farView)command.farView=true
+  if(this.phoneQueue.length&&performance.now()-this.phoneSent>300){command.phone=this.phoneQueue.shift();this.phoneSent=performance.now()}
+  if(this.pendingAuto!==undefined){command.autoDrive=this.pendingAuto;this.pendingAuto=undefined}
+  if(this.pendingOrder){command.assistant=this.pendingOrder;this.pendingOrder=undefined}
+  if(this.pendingDuck){command.aiduck=this.pendingDuck;this.pendingDuck=undefined}
+  if(this.pendingMansion){command.mansion=this.pendingMansion;this.pendingMansion=undefined}
+  if(this.steer){command.arrowSteer=this.steer;if(!this.steerHeld)this.steer=undefined}
+  if(this.appearance!==this.sentAppearance)command.appearance=this.appearance
+  if(this.clothing!==this.sentClothing)command.clothing=this.clothing
+  const time=performance.now()
+  if(this.chatQueue.length&&time>=this.chatAt){const line=this.chatQueue.shift()!;command.chat=line.text;command.chatRequest=line.id;if(line.to)command.chatTo=line.to;this.chatAt=time+650}
+  for(const key of presses)this.lastCommand[key]=false
+  this.lastCommand.toolAim=undefined
+  this.onSend?.(command.sequence)
+  return command
+ }
+ // Our place in the plaza is gone (left too long, or the server restarted): join again.
+ private expired(){this.token='';this.onChatReset?.();this.dropSocket();this.nextPoll=0}
+ private replacedHere(){this.token='';this.active=false;this.players=[];this.chatQueue=[];this.state='replaced';this.dropSocket()}
+ private dropSocket(leave=false){
+  const socket=this.socket
+  this.socket=null;this.socketReady=false
+  if(!socket)return
+  try{if(leave&&socket.readyState===WebSocket.OPEN)socket.send('{"t":"leave"}');socket.close(1000)}catch{}
+ }
+ private connect(generation:number){
+  if(this.socket)return
+  const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/plaza/ws'
+  let socket:WebSocket
+  try{socket=new WebSocket(url)}catch{this.transport='poll';return}
+  this.socket=socket
+  let opened=false
+  const giveUp=setTimeout(()=>{if(!opened)socket.close()},5000)
+  socket.onopen=()=>{opened=true;clearTimeout(giveUp);socket.send(JSON.stringify({t:'auth',token:this.token}))}
+  socket.onmessage=event=>{
+   if(socket!==this.socket||generation!==this.generation||typeof event.data!=='string')return
+   this.stats.bytes+=event.data.length
+   let message:{t:string;build?:string|null;reason?:string}
+   try{message=JSON.parse(event.data)}catch{return}
+   if(message.t==='hello'){this.checkBuild(message.build);return}
+   if(message.t==='f'){this.socketReady=true;this.socketFails=0;this.transport='socket';this.receive(message as Frame);return}
+   if(message.t==='expired'){this.expired();return}
+   if(message.t==='replaced'){this.replacedHere();return}
+   if(message.t==='bye'&&message.reason==='restart')this.announce('서버를 업데이트하는 중이에요. 잠시 후 저절로 다시 연결돼요…')
+  }
+  socket.onclose=()=>{
+   clearTimeout(giveUp)
+   if(socket!==this.socket)return
+   this.socket=null;this.socketReady=false
+   if(generation!==this.generation||!this.active||this.transport==='poll')return
+   // Never got through three times running (a proxy or network without WebSocket): poll instead.
+   if(!opened&&++this.socketFails>=3){this.transport='poll';this.socketRetryAt=performance.now()+30000}
+   if(this.state==='online')this.state='retry'
+   this.nextPoll=performance.now()+Math.min(3000,250*2**Math.min(4,this.socketFails))
+  }
+ }
+ // A new page build is out (배포): reload into it, once per build.
+ private checkBuild(build:string|null|undefined){
+  if(!build||__BUILD_ID__==='dev'||build===__BUILD_ID__||this.reloading)return false
+  let again=false
+  try{again=sessionStorage.getItem('plaza-reload')===build;sessionStorage.setItem('plaza-reload',build)}catch{}
+  if(again){this.announce('새 버전이 나왔어요. 새로고침(F5) 해 주세요.');return false}
+  this.reloading=true
+  this.announce('새 버전으로 바뀌어요. 잠시 후 새로고침합니다…')
+  setTimeout(()=>{this.close();location.reload()},1500)
+  return true
+ }
+ private announce(text:string|null){this.notice=text;this.onNotice?.(text)}
+ // Ask for everything again (the debug view's button, or when frames did not line up).
+ resync(){
+  if(this.resyncing)return
+  this.resyncing=true
+  if(this.socketReady)try{this.socket!.send('{"t":"resync"}')}catch{}
+ }
+ private receive(frame:Frame){
+  this.stats.frames++
+  if(frame.full){this.stats.full++;this.resyncing=false}
+  else if(frame.s!==this.mirror.seq+1){this.resync();return}
+  if(!applyFrame(this.mirror,frame))this.resync()
+  const now=performance.now(),top=this.mirror.top as Snapshot
+  this.snapshotAt=now
+  this.playerCount=top.playerCount??null
+  this.mansion=top.estate??{water:[],bays:[],lift:null}
+  this.locked=top.locked===true;this.bladeHits=top.bladeHits??[]
+  this.fires=top.fires??[]
+  // Clocks only when they come (the page runs them on from there).
+  const sent=frame as Snapshot
+  if(sent.parkMs!==undefined){this.parkMs=sent.parkMs;this.parkAt=now}
+  if(sent.winterMs!==undefined){this.winterMs=sent.winterMs;this.winterAt=now}
+  if(sent.rides?.swings){this.rides=sent.rides;this.ridesAt=now}
+  if(sent.day!==undefined){this.day=sent.day;this.dayAt=now}
+  if(sent.spin!==undefined){this.spin=sent.spin;this.spinAt=now}
+  const fresh=(sent.chat??[]).filter(m=>m.id>this.chatSeen)
+  if(fresh.length){
+   this.chatSeen=fresh[fresh.length-1].id
+   this.onChat?.(fresh.map(({remaining,...line})=>({...line,expiresAt:now+remaining})).filter(line=>line.expiresAt>now))
+  }
+  this.repulsors=top.repulsors??{bolts:[],beams:[],impacts:[]};this.gold=top.gold??null;this.coins=top.coins??[];this.paint=top.paint??[];this.drops=top.drops??[];this.hooks=top.hooks??[];this.toys=top.toys??{portals:[],bananas:[],magnets:[],events:[]};this.arrows=top.arrows??[]
+  this.cars=[...this.mirror.cars.values()] as unknown as CarSnapshot[];this.players=[...this.mirror.players.values()] as unknown as PlayerSnapshot[];this.props=top.props??[];this.far=this.mirror.far
+  this.trade=top.trade??this.trade;this.nap=top.nap??null;this.home=top.home??null
+  {const key=this.home?.locked.join(',')??'';if(key!==this.homeKey){this.homeKey=key;this.barrier=homeBarrier(new Set(this.home?.locked??[]))}}
+  this.dialog=top.dialog??null;this.quests=top.quests??[];this.charity=top.charity??null;this.phone=top.phone??null;this.board=top.board??null
+  this.doors=Object.assign([...(top.doors??[])],{knocked:new Set(this.props.map(p=>p[0])),barred:this.barrier});this.version++;this.state='online'
+  if(this.notice&&!this.reloading)this.announce(null)
+ }
 }
+// Everything a frame can carry besides the ducks and the cars (see server/game/room.mjs personalTop, sharedTop).
+type Snapshot={estate?:MansionState;playerCount?:number;winterMs?:number;parkMs?:number;locked?:boolean;day?:number;spin?:number;rides?:PlazaNetwork['rides'];trade?:ShopTrade;nap?:{gold:number;max:number};home?:HomeView;dialog?:TalkLine|null;quests?:QuestEntry[];charity?:PlazaNetwork['charity'];phone?:PhoneView|null;board?:BoardView|null;doors?:number[];fires?:boolean[];props?:PropSnapshot[];gold?:string|null;coins?:CoinThrow[];repulsors?:PlazaNetwork['repulsors'];paint?:Paint[];arrows?:Arrow[];hooks?:Hook[];toys?:Toys;bladeHits?:BladeImpact[];drops?:Drop[];chat?:(Omit<ChatMessage,'expiresAt'>&{remaining:number})[]}

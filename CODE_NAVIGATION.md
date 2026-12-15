@@ -6,6 +6,7 @@
 |---|---|---|
 | 키보드·모바일 조작 | `src/core/Input.ts`의 `axis`, `actions` | 조작 안내는 `index.html`의 `controls-panel`. 차량 조향은 `server/shared/cars.mjs`의 `driveCar` |
 | 이동·충돌·동기화 | `server/shared/world.mjs`의 `moveAcross`, `groundAt` | 클라이언트 통신은 `src/net/Network.ts`의 `PlazaNetwork.update`. 서버는 `server/game/room.mjs`의 `input`, `tick`, `snapshot` |
+| 통신·접속 유지 | 서버는 `server/game/socket.mjs`의 `attachPlazaSocket`(WebSocket), 프레임은 `server/game/room.mjs`의 `frame`, `sharedFrame`과 `server/shared/netsync.mjs`의 `encodeFrame`(주변만·바뀐 칸만) | 클라이언트는 `src/net/Network.ts`의 `connect`, `receive`, `checkBuild`(배포 후 자동 새로고침). 끊김 유예는 room의 `linger`(45초). 디버그 화면은 주소에 `?net`(`src/ui/NetStatus.ts`). 부하 시험 `tools/loadtest.mjs`. 시험은 `server/tests/netsync.test.mjs`, `socket.test.mjs` |
 | E 상호작용·차량 탑승 | `server/shared/plaza-interactions.mjs`의 `chooseInteraction`, `chooseVehicle` | 서버 처리는 `server/game/room.mjs`의 `interact`. 좌석·경적 규칙은 [VEHICLE_RULES.md](./VEHICLE_RULES.md) |
 | 택시·자율주행 | `server/game/taxi.mjs`의 `createTaxis` 안 `call`, `go`, `payNow`, `tick`. 장애물과 우회는 `server/shared/autopilot.mjs`의 `planRoute`, `autoSteer` | 화면은 `src/ui/TaxiMeter.ts`의 `confirm`, `update`. 요금·하차 테스트는 `server/tests/taxi-rides.test.mjs` |
 | 전체 지도·목적지 | `src/world/MapView.ts`의 `toggleMap`, `setDrivable`, `previewDestination` | 차량 목적지와 확인창 연결은 `src/main.ts`에서 `map.onDrive` 검색 |

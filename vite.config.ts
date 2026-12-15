@@ -44,5 +44,21 @@ const mapEditorSave: Plugin = {
  },
 }
 
+// 배포 감지: each build gets its own id, written to dist/version.json for the server to hand out;
+// a page from an older build reloads when it connects (src/net/Network.ts checkBuild). 'dev' while developing.
+const buildVersion = (build: string): Plugin => ({
+ name: 'build-version',
+ apply: 'build',
+ generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) + '\n' }) },
+})
+
 const apiPort=process.env.CRAZY_PLAZA_LOCAL==='1'?18080:8080
-export default defineConfig({ plugins: [mapEditorSave], server: { proxy: { '/api/': `http://127.0.0.1:${apiPort}` } } })
+export default defineConfig(({ command }) => {
+ const build = command === 'build' ? new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 8) : 'dev'
+ return {
+  plugins: [mapEditorSave, buildVersion(build)],
+  define: { __BUILD_ID__: JSON.stringify(build) },
+  // ws: the plaza's WebSocket (/api/plaza/ws) goes through to the API too.
+  server: { proxy: { '/api/': { target: `http://127.0.0.1:${apiPort}`, ws: true } } },
+ }
+})

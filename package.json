@@ -8,15 +8,16 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "auth": "node --env-file-if-exists=.env server/index.mjs",
-    "test:auth": "node --test server/tests/index.test.mjs server/tests/postgres.test.mjs server/tests/admin.test.mjs",
-    "test:plaza": "node --import ./server/tests/default-map.mjs --test server/tests/room.test.mjs server/tests/map.test.mjs server/tests/map-layout.test.mjs server/tests/taxi-rides.test.mjs",
+    "test:auth": "node --test server/tests/index.test.mjs server/tests/postgres.test.mjs server/tests/admin.test.mjs server/tests/socket.test.mjs",
+    "test:plaza": "node --import ./server/tests/default-map.mjs --test server/tests/room.test.mjs server/tests/map.test.mjs server/tests/map-layout.test.mjs server/tests/taxi-rides.test.mjs server/tests/netsync.test.mjs",
     "deploy": "powershell -NoProfile -File deploy/Deploy.ps1",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/Release.ps1",
     "deploy:now": "powershell -NoProfile -ExecutionPolicy Bypass -File deploy/DeployNow.ps1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "^8.23.2"
   },
   "devDependencies": {
     "@types/three": "0.180.0",

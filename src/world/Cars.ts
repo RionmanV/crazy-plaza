@@ -817,9 +817,10 @@ export class Cars{
  update(cars:readonly CarState[],dt:number,local:number,position:T.Vector3,heading:number,players:readonly PlayerSnapshot[],localRide:RideMotion,insideCabin=-1,view:{x:number;z:number;reach:number}={x:position.x,z:position.z,reach:85},snapshotAge=0){
   this.camperGlow.visible=false
   this.camperRising.clear()
-  // Vehicles the server no longer lists (removed with /rv) disappear.
+  // Vehicles the server no longer lists (removed with /rv, or out of sight: 네트워크 개편) disappear.
+  // One that comes back starts its crash count afresh, so crashes far away do not bang on arrival.
   const listed=new Set(cars.map(c=>c.id))
-  if(cars.length)for(const [id,model] of this.models.entries())if(model)model.root.visible=listed.has(id)
+  for(const [id,model] of this.models.entries())if(model){const shown=listed.has(id);if(!shown&&model.root.visible)model.crashes=-1;model.root.visible=shown}
   for(const c of cars){
    if(c.id<0||c.id>63)continue
    let model=this.models[c.id]

@@ -455,7 +455,10 @@ test('players share movement, punches, and knockback in one plaza',()=>{
  const remaining=b.send()
  assert.equal(remaining.players.length,1)
  assert.equal(remaining.playerCount,1)
+ // A short drop (a phone switching apps, a bad signal) keeps the duck; a long silence does not.
  advance(4600)
+ assert.ok(b.send(),'still there after a few seconds without input')
+ advance(45100)
  assert.equal(b.send(),null)
 })
 

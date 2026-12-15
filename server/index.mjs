@@ -6,6 +6,8 @@ import { realpathSync } from 'node:fs'
 import {join} from 'node:path'
 import {createPostgresStore} from './db/postgres.mjs'
 import {createPlaza} from './game/room.mjs'
+import {attachPlazaSocket} from './game/socket.mjs'
+import {readFileSync} from 'node:fs'
 import {createDuckBrain} from './game/duck-brain.mjs'
 import {createAdminServer} from './admin.mjs'
 import {createMusic} from './shared/music.mjs'
@@ -20,6 +22,9 @@ const isRepulsorOwner=user=>!!user&&!user.guest&&isOwnerEmail(user.email)
 const isAdmin=user=>!!user&&(user.role==='SUPER_ADMIN'||isRepulsorOwner(user))
 
 const token = () => randomBytes(32).toString('base64url')
+// The page build this server was deployed with (vite writes dist/version.json); a page from an older
+// build reloads itself when it connects (src/net/Network.ts).
+const readBuild = () => {try{const build=JSON.parse(readFileSync(new URL('../dist/version.json',import.meta.url),'utf8')).build;return typeof build==='string'?build:null}catch{return null}}
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(v => v.trim().split('=')))
 
@@ -34,6 +39,8 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
   ?new Set(['localhost','127.0.0.1'].map(host=>`http://${host}${originUrl.port?':'+originUrl.port:''}`))
   :undefined
  const sameOrigin=req=>req.headers.origin===origin||localOriginAliases?.has(req.headers.origin)===true
+ const plazaOrigin=req=>sameOrigin(req)||(secure && req.headers.origin==='https://15.164.9.105' && req.headers.host==='15.164.9.105')
+ const build=env.CRAZY_PLAZA_BUILD||readBuild()
  if (!secure && !['localhost', '127.0.0.1'].includes(new URL(origin).hostname)) throw new Error('PUBLIC_ORIGIN must use HTTPS')
  const configured = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
  const callback = origin + '/api/auth/google/callback'
@@ -57,7 +64,9 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
  const duckBrain = process.env.ANTHROPIC_API_KEY ? createDuckBrain() : null
  if (!duckBrain) console.log('AI 오리: ANTHROPIC_API_KEY not set (ducks only follow)')
  const duckDailyUsd = Number(process.env.AIDUCK_DAILY_USD) > 0 ? Number(process.env.AIDUCK_DAILY_USD) : 3
- const plaza = createPlaza(undefined,{citizens:1,taxis:true,grandmaNpc:true,bellNpc:true,assistants:true,aiDucks:true,duckBrain,duckDailyUsd,
+ // 정원: 32 unless PLAZA_CAPACITY says otherwise (raise it only on a server sized for it: see the load test).
+ const capacity = Number.isSafeInteger(Number(env.PLAZA_CAPACITY)) && Number(env.PLAZA_CAPACITY) > 0 ? Number(env.PLAZA_CAPACITY) : 32
+ const plaza = createPlaza(undefined,{capacity,citizens:1,taxis:true,grandmaNpc:true,bellNpc:true,assistants:true,aiDucks:true,duckBrain,duckDailyUsd,
   duckStore:store.aiDuck?{load:uid=>store.aiDuck(uid),save:(uid,duck)=>store.saveAiDuck(uid,duck)}:null,
   onHire:(uid,desk)=>store.hireAssistant?store.hireAssistant(uid,desk):null,onFire:uid=>store.fireAssistant?.(uid),
   phoneStore:store.friends?store:null,onDonate:(uid,amount)=>store.donate(uid,amount),onCharity:uid=>store.charity(uid),
@@ -156,9 +165,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
    }
    if (path.startsWith('/api/plaza/')) {
     if(req.method!=='POST')return json(405,{error:'POST required'})
-    const allowedOrigin = sameOrigin(req) ||
-     (secure && req.headers.origin==='https://15.164.9.105' && req.headers.host==='15.164.9.105')
-    if(!allowedOrigin)return json(403,{error:'Forbidden origin'})
+    if(!plazaOrigin(req))return json(403,{error:'Forbidden origin'})
     if(path==='/api/plaza/join'){
      let body=''
      for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>1024)return json(413,{error:'Too large'})}
@@ -172,7 +179,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
      const [quests,outdoor]=user?await Promise.all([store.questStates?.(user.id),store.outdoor?.(user.id)]):[]
      const entry=plaza.join(user?(user.nickname||(user.guest?user.name:undefined)):undefined,
       user?{uid:user.id,quests,outdoor,gold:user.gold,weapon:allowedWeapon(user,user.weapon)?gameWeapon(user.weapon):'fist',stars:gameStars(user),owned:Object.keys(gameStars(user)),repulsorOwner:isRepulsorOwner(user),gear:user.gear,skills:ownedSkills(user.skills),admin:isAdmin(user),guest:!!user.guest,places:user.places??null}:undefined,appearance,join?.clothing)
-     if(entry)return json(201,entry)
+     if(entry)return json(201,{...entry,build})
      return plaza.canJoin(user?.id,isAdmin(user))?json(503,{error:'Plaza is full'}):json(423,{error:'Plaza is locked'})
     }
     const match=/^Bearer ([A-Za-z0-9_-]{32})$/.exec(req.headers.authorization||'')
@@ -193,11 +200,18 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
     let command
     try{command=JSON.parse(body)}catch{return json(400,{error:'Invalid command'})}
     if(Buffer.byteLength(body)>1024&&command?.phone?.do!=='carSeats')return json(413,{error:'Too large'})
-    const snapshot=plaza.input(match[1],command)
+    // A page since 네트워크 개편 sends got (the last frame it applied) and gets a frame (shared/netsync.mjs);
+    // a page from before gets the whole snapshot as it always did, until it reloads.
+    const framed=Number.isSafeInteger(command?.got)
+    const snapshot=plaza.input(match[1],command,framed)
     if(!snapshot)return json(401,{error:'Plaza session expired'})
     if(snapshot.replaced)return json(409,{error:'Signed in somewhere else'})
     if(snapshot.limited)return json(429,{error:'Wait before sending more input'})
-    return snapshot.invalid?json(400,{error:'Invalid command'}):json(200,snapshot)
+    if(snapshot.invalid)return json(400,{error:'Invalid command'})
+    if(!framed)return json(200,snapshot)
+    const frame=plaza.frame(match[1],{got:command.got})
+    if(!frame)return json(401,{error:'Plaza session expired'})
+    return json(200,frame)
    }
    if (req.method === 'GET' && path === '/api/health') {await store.health();return json(200,localAliases?{ok:true,local:true}:{ok:true})}
    // 출석 보상 (출석봇 in 크레이지 센터): today's state, and claiming today's gold.
@@ -318,8 +332,9 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
  })
  // The admin program's API (server/admin.mjs) changes the same plaza.
  server.plaza = plaza
+ server.sockets = attachPlazaSocket(server,{plaza,allowed:plazaOrigin,build})
  server.music = music
- server.on('close', () => {clearInterval(timer);clearInterval(plazaTimer)})
+ server.on('close', () => {clearInterval(timer);clearInterval(plazaTimer);server.sockets.close()})
  server.requestTimeout = 15_000; server.headersTimeout = 10_000
  return server
 }
@@ -329,7 +344,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
  const server = createAuthServer(process.env,fetch,store)
  const admin = createAdminServer({store,plaza:server.plaza,music:server.music,port:Number(process.env.ADMIN_PORT || 8090)})
  void admin.start().then(()=>console.log('Admin API listening on loopback'))
- const shutdown=()=>{admin.close();server.close(()=>{void store.close().finally(()=>process.exit(0))})}
+  // Pages are told first (they show 업데이트 중 and come back by themselves).
+ const shutdown=()=>{server.sockets.close('restart');admin.close();server.close(()=>{void store.close().finally(()=>process.exit(0))})}
  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown)
  server.listen(Number(process.env.PORT || 8080), '127.0.0.1', () => console.log('Crazy Plaza auth server listening on loopback'))
 }
