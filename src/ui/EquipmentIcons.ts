@@ -4,7 +4,7 @@ import type {WeaponName} from '../../server/shared/weapons.mjs'
 // Shared 64-unit artboard. No SVG IDs: the same item can appear in several slots.
 const ink='#382838',gold='#ffc335',lemon='#fff09b',red='#ff4556',ruby='#b82648'
 const steel='#798cb2',ice='#c9efff',blue='#429bff',cyan='#45e7ea',wood='#e69449',brown='#a95736'
-const icon=(art:string,angle=0,scale=1)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true" stroke="${ink}" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><g transform="translate(32 32) scale(${scale}) rotate(${angle}) translate(-32 -32)">${art}</g></svg>`
+const icon=(art:string,angle=0,scale=1,length=1)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true" stroke="${ink}" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" fill="none"><g transform="translate(32 32) scale(${scale}) rotate(${angle}) scale(1 ${length}) translate(-32 -32)">${art}</g></svg>`
 const path=(color:string,d:string,w=3.1)=>`<path fill="${color}" stroke-width="${w}" d="${d}"/>`
 const line=(d:string,color=ink,w=2.4)=>`<path d="${d}" stroke="${color}" stroke-width="${w}"/>`
 const dot=(x:number,y:number,r:number,color:string,w=0)=>`<circle cx="${x}" cy="${y}" r="${r}" stroke-width="${w}" fill="${color}"/>`
@@ -13,9 +13,9 @@ const glint=(x:number,y:number,color=lemon)=>path(color,`M${x} ${y-6}q1 5 6 6-5 
 const shine=(d:string)=>line(d,'#fffefa',2.6)
 const shaft=(d:string,color:string,width:number)=>line(d,ink,width+5.6)+line(d,color,width)
 const hammerHandle=(toy:boolean)=>box(27,22,10,39,4,toy?gold:wood)+line('M30 35v19',lemon,2)+line('M28 49h8m-8 5h8',toy?'#db7630':brown,2)
-const glove=(color:string,shadow:string)=>path(color,'M15 38Q6 33 7 21q0-6 6-7 1-6 9-5 5-6 12-1 8-2 11 5 7 1 7 9v12q0 7-8 12v9H18Z')+
+const glove=(color:string,shadow:string)=>path(color,'M15 38Q7 33 7 22V17Q7 9 18 13C18 6 26 5 29 10C31 3 41 5 41 11Q52 6 52 17V34Q52 41 44 46V55H18Z')+
  path(shadow,'M10 27Q22 43 42 32l8-9v11q0 7-9 11v8H19l-3-15Z',0)+
- line('M14 15v8m9-13v10m11-11v10m10-5v8')+shine('M18 14v3m10-6v3')+
+ line('M18 13v10m11-13v10m12-9v7')+shine('M12 17v3m11-8v3m12-5v3')+
  path(color,'M37 39q9-4 6-9l-8-1q-8-2-5-8 2-4 10-3l11 2q8 2 5 13-2 9-13 13',2.8)+shine('M36 22l9 1')
 
 export const weaponIcons:Record<WeaponName,string>={
@@ -29,11 +29,11 @@ export const weaponIcons:Record<WeaponName,string>={
   shine('M26 15h8')+dot(38,15,1.4,lemon),32,.96),
  baseball_bat:icon(path('#ffb65f','M28 56C29 43 22 23 22 8c0-9 20-9 20 0 0 15-7 35-6 48Z')+
   path(wood,'M35 4Q42 4 40 16L34 46H31Q38 10 35 4Z',0)+shine('M27 10l1 13')+
-  box(26,39,12,19,3,red)+line('M27 43l10 4m-10 2 10 4','#ffd298')+box(24,55,16,7,3,gold)+glint(14,21),43),
+  box(26,39,12,19,3,red)+line('M27 43l10 4m-10 2 10 4','#ffd298')+box(24,55,16,7,3,gold)+glint(14,21),43,1,1.13),
  baton:icon(box(26,2,12,57,6,'#42435d')+line('M30 8v21','#9cafd1',3)+box(24,37,16,23,5,steel)+
-  line('M27 44h10m-10 6h10m-10 5h10')+box(20,32,24,8,4,gold)+glint(46,16,ice),42),
+  line('M27 44h10m-10 6h10m-10 5h10')+box(20,32,24,8,4,gold)+glint(46,16,ice),42,1,1.16),
  katana:icon(path(ice,'M26 39V6l12-5v38Z')+path('#76b1e3','M33 8l3-4v33h-7Z',0)+shine('M29 9v20')+
-  box(26,39,12,22,3,ruby)+line('M29 44l6 5-6 5',lemon,3)+box(18,35,28,7,3,gold)+box(25,56,14,6,2,gold)+glint(45,14),45),
+  box(26,39,12,22,3,ruby)+line('M29 44l6 5-6 5',lemon,3)+box(18,35,28,7,3,gold)+box(25,56,14,6,2,gold)+glint(45,14),45,1,1.14),
  roller:icon(shaft('M49 17h7v16H32v9',ice,4)+box(7,7,43,21,6,'#a26bfb')+
   path('#7336bf','M9 19q17 6 39-1v5q0 3-5 3H14q-5 0-5-4Z',0)+
   path('#b485ff','M9 19v13a4 4 0 0 0 8 0v-6q0-5 5-4l2 2q6 3 7-5',2.6)+
