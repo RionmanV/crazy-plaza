@@ -2181,7 +2181,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const p of players.values()){
    if(!p.respawnAt)continue
    if(p.car>=0&&cars[p.car]){const car=cars[p.car],exit=exitCar(car,open,p.seat)??{x:car.x,z:car.z};if(p.seat===0)stopAuto(car);Object.assign(p,exit,{car:-1,seat:-1,horn:false,hornUntil:0,y:exit.y??garageGround(exit.x,exit.z),vy:0});p.warped++}
-   else if(p.bus>=0&&cars[p.bus])leaveCabin(p,cars[p.bus])
+   else if(p.bus>=0&&cars[p.bus]){Object.assign(p,busDoorOutside(cars[p.bus]),{bus:-1,y:0,vy:0});p.warped++}
   }
   const controls=[]
   for(const p of players.values()){

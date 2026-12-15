@@ -4925,3 +4925,21 @@ for(const kind of ['tiger','leopard']){
   assert.equal(target.car,car.id)
  })
 }
+
+test('차나 버스에 탄 채 쓰러지면 그 자리에서 내리고 차는 따라오지 않는다',()=>{
+ let now=1000
+ const room=createPlaza(()=>now),a=room.join('운전자',null),b=room.join('승객',null)
+ const frame=room.input(a.token,{x:0,z:0,yaw:0,sequence:0})
+ const car=frame.cars.find(c=>c.kind==='car'&&!c.display),bus=frame.cars.find(c=>c.kind==='bus')
+ const me=room._find(a.id),rider=room._find(b.id)
+ Object.assign(me,{car:car.id,seat:0,x:car.x,z:car.z})
+ if(bus)Object.assign(rider,{bus:bus.id,x:bus.x,z:bus.z})
+ const {x,z}=car
+ room._hurt(a.id,999,b.token);if(bus)room._hurt(b.id,999,a.token)
+ now+=50;room.tick()
+ assert.equal(me.car,-1);assert.equal(me.seat,-1)
+ if(bus)assert.equal(rider.bus,-1)
+ for(;now<12500;now+=100)room.tick()
+ assert.ok(me.hp>0)
+ assert.ok(Math.hypot(car.x-x,car.z-z)<1,'차는 제자리에 있다')
+})
