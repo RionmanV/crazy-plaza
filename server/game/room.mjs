@@ -26,6 +26,7 @@ import {createGadgets} from './gadgets.mjs'
 import {createAssistants,assistantMind} from './assistant.mjs'
 import {createTaxis} from './taxi.mjs'
 import {createBuses} from './buses.mjs'
+import {swampPace} from '../shared/swamps.mjs'
 import {createDucks} from './aiduck.mjs'
 import {assistant} from '../shared/assistant.mjs'
 import {planRoute,replanAuto,autoSteer,indoors} from '../shared/autopilot.mjs'
@@ -2420,7 +2421,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }else{
     const boosted=!player.swimming&&hasJetSet(player.clothing)
     const paved=!player.swimming&&!player.jetBall&&!player.npc&&onPath(player.x,player.z)?pathBoost:1
-    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved*((player.gunSlowUntil??0)>time?gunSlow.factor:1):0
+    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved*((player.gunSlowUntil??0)>time?gunSlow.factor:1)*(player.swimming?1:swampPace(player.x,player.z)):0
     const step=paintStep(player,player.y<.4?paint:[],player.id,player.moveX*speed,player.moveZ*speed,dt)
     walkTerrain(player,step.x,step.z,dt,open)
    }

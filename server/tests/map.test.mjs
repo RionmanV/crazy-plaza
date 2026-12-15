@@ -506,3 +506,14 @@ test('every mansion sofa seat is called a sofa and lets you get up onto the floo
  assert.equal(sofas.length,8)
  for(const s of sofas){const spot=standFrom(s,new Set());assert.ok(spot&&Math.abs(spot.y-s.level)<.05,`sofa seat at ${s.x},${s.z}: ${JSON.stringify(spot)}`)}
 })
+
+test('정글 늪에서는 일반 차와 걷는 사람이 느려지고 레토나는 그대로 달린다',async()=>{
+ const {swamps,swampDepth,swampPace,swampWalk,swampCarTop}=await import('../shared/swamps.mjs')
+ const {driveCar}=await import('../shared/cars.mjs')
+ assert.ok(swamps.length>=6,'늪이 여러 개 있다')
+ const s=swamps[0]
+ assert.equal(swampDepth(s.x,s.z),1);assert.equal(swampPace(s.x,s.z),swampWalk)
+ const run=kind=>{const car={kind,x:s.x,z:s.z,yaw:0,speed:14};for(let i=0;i<60;i++){driveCar(car,1,0,.05,[]);car.x=s.x;car.z=s.z}return car.speed}
+ assert.ok(run('car')<=swampCarTop+.01,'일반 차는 늪에서 느려진다')
+ assert.ok(run('retona')>swampCarTop+3,'레토나는 늪에서도 빠르다')
+})

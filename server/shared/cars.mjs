@@ -4,6 +4,7 @@ import {parkCurrent,tubeStations,dolphinStation,parkSurfStep,tubeRental,raftAt,r
 import {parkingSpots} from './city.mjs'
 import {garageGround} from './mansion.mjs'
 import {displayCars} from './dealer.mjs'
+import {swampDepth,swampCarTop,bogsDown} from './swamps.mjs'
 import {applyVehicles,storedMapLayout} from './map-layout.mjs'
 // Vehicles face +z at yaw 0, so the driver's left is local +x. The driver sits on the left.
 // w/l: half width and half length of the body (players bump into this box).
@@ -327,6 +328,11 @@ export function driveCar(car,gas,steer,dt,open,parked=false,hitProp,sprint=false
  }
  else if(gas<0)speed=speed>0?Math.max(0,speed-spec.brake*dt):Math.max(-spec.reverse,speed+spec.accel*.7*gas*dt)
  else speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-(parked?slideFriction*1.6:spec.coast)*dt)
+ // 늪: bogged down (all but the 레토나), slowing hard to a crawl the deeper in it is.
+ if(bogsDown(car.kind)){
+  const bog=swampDepth(car.x,car.z)
+  if(bog>0){const cap=spec.top-(spec.top-swampCarTop)*bog;if(Math.abs(speed)>cap)speed=Math.sign(speed)*Math.max(cap,Math.min(Math.abs(speed),Math.abs(car.speed||0))-16*dt)}
+ }
  const slide=Math.hypot(vx,vz)
  if(slide>0){const keep=Math.max(0,slide-slideFriction*dt)/slide*Math.exp(-.8*dt);vx*=keep;vz*=keep}
  let spin=(car.spin||0)*Math.exp(-spinFade*dt)

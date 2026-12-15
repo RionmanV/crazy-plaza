@@ -12,6 +12,7 @@ import {Buildings,updateCutaway} from './Buildings'
 import {addGhost,fadeOccludingWall,updateGhosts} from './Ghost'
 import {Shops} from './Shops'
 import {Jungle} from './Jungle'
+import {Swamps} from './Swamps'
 import {Plazas} from './Plazas'
 import {Playground} from './Playground'
 import {StepPiano} from './StepPiano'
@@ -113,6 +114,7 @@ export class World {
   await step(.4,'도시와 정글을 만드는 중…')
   this.city=new City(s,scene)
   new Jungle(s)
+  new Swamps(s)
   this.fires=campfires.map(({x,z})=>new Campfire(s,scene,x,z))
   scene.add(this.fireLight)
   this.plazas=new Plazas(s,scene)

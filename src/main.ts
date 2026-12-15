@@ -93,6 +93,7 @@ import {hasJetSet,jetSet,apparel,headSlots} from '../server/shared/apparel.mjs'
 import {villaFixtures} from '../server/shared/villas.mjs'
 import {halls,nearHallKeeper,parkingSpots,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
 import {homeOfHouse} from '../server/shared/homes.mjs'
+import {swampPace} from '../server/shared/swamps.mjs'
 import {weapons,isHammer,isGun,ak47Magazine,gunSlow,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
@@ -1383,7 +1384,7 @@ renderer.setAnimationLoop((now:number)=>{
    const direction=dodgeLeft>0?dodgeDirection:motion
    const boost=jet&&!swimming
    const paved=!swimming&&!jetBall&&onPath(pos.x,pos.z)?pathBoost:1
-   const speed=dodgeLeft>0&&!jetBall?dodgeSpeed:(running?runSpeed*(boost?jetSet.run:swimming?swimSprint:1):walkSpeed*(boost?jetSet.walk:1))*paved*(now<gunSlowUntil?gunSlow.factor:1)
+   const speed=dodgeLeft>0&&!jetBall?dodgeSpeed:(running?runSpeed*(boost?jetSet.run:swimming?swimSprint:1):walkSpeed*(boost?jetSet.walk:1))*paved*(now<gunSlowUntil?gunSlow.factor:1)*(swimming?1:swampPace(pos.x,pos.z))
    const seat=self?.seat??-1,inCar=(self?.car??-1)>=0
    // 자율 주행 (the car drives itself): follow the server's car until a key takes over.
    if(inCar&&seat===0&&!riding?.display&&!(riding?.auto&&!gas&&!steer)){

@@ -17,6 +17,7 @@ import {inCity,buildingAt} from './city.mjs'
 import {insideBuilding} from './buildings.mjs'
 import {center} from './center.mjs'
 import {houseAt} from './world.mjs'
+import {inSwamp,bogsDown} from './swamps.mjs'
 // Under a roof: a city building, the 크레이지 센터 or a house (a car never goes in, nor is set down there).
 export const indoors = (x, z) => buildingAt(x, z, .6) >= 0 || insideBuilding(center, x, z, .6) || houseAt(x, z) >= 0
 
@@ -40,6 +41,8 @@ function cellCost(gx, gz, avoid, kind = 'car') {
   else {
    const town = inCity(x, z, 4)
    cost = onPath(x, z) ? 1 : town ? 9 : 3
+   // 늪: round it if there is a way (the 레토나 goes straight through).
+   if (bogsDown(kind) && inSwamp(x, z)) cost += 12
    // Something solid close by (a street tree, a lamp, a wall): keep away if there is room.
    if (circleBlocked(x, z, 2.2)) cost += 6
    else if (circleBlocked(x, z, 3.4)) cost += 2
