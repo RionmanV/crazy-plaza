@@ -47,11 +47,13 @@ test('PostgreSQL: 꿀팁봇 등록과 가죽 수량을 저장하고 판매를 �
   await store.createGuest(hash)
   const {id,gold}=await store.session(hash)
   await store.setTipsFriend(id,true)
-  assert.equal(await store.collectHides(id,3),3)
-  assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:3})
-  const paid=(await Promise.all([store.sellHides(id),store.sellHides(id)])).filter(Boolean)
-  assert.deepEqual(paid,[{sold:3,gold:String(BigInt(gold)+24n)}])
-  assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:0})
+  assert.deepEqual(await store.collectHides(id,3,'tiger'),{tiger:3,leopard:0})
+  assert.deepEqual(await store.collectHides(id,2,'leopard'),{tiger:3,leopard:2})
+  assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:0,tiger:3,leopard:2})
+  const paid=(await Promise.all([store.sellHides(id,{tiger:2,leopard:5}),store.sellHides(id,{tiger:2,leopard:5})])).filter(Boolean)
+  assert.deepEqual(paid[0],{tiger_sold:2,leopard_sold:2,tiger:1,leopard:0,gold:String(BigInt(gold)+40n)})
+  assert.deepEqual(paid[1],{tiger_sold:1,leopard_sold:0,tiger:0,leopard:0,gold:String(BigInt(gold)+52n)})
+  assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:0,tiger:0,leopard:0})
  }finally{await store.revoke(hash);await store.close()}
 })
 

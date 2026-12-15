@@ -10,6 +10,9 @@ export const jungleArea={x:-455+shiftX,z:150,r:262,waves:[[3,13,.5],[5,8,1.7],[9
 export const inJungle=(x,z,margin=0)=>inBlob(jungleArea,x,z,margin)
 export const jungleDepth=(x,z)=>blobDepth(jungleArea,x,z)
 export const hidePrice=8
+// What the 정글 잡화상 pays for each kind of hide (DB 060 sell_wildlife_hides pays the same).
+export const hidePrices={tiger:12,leopard:8}
+export const hideNames={tiger:'호랑이 가죽',leopard:'표범 가죽'}
 export const jungleEntrance={x:-194+shiftX,z:140}
 const trader={id:'trader',x:-218+shiftX,z:140,name:'정글 잡화상'}
 const animals=[

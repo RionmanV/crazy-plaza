@@ -10,7 +10,7 @@ import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,
 import {emoteIds} from '../shared/emotes.mjs'
 import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
 import {clerks} from '../shared/center.mjs'
-import {hidePrice,jungleAnimals,inJungle} from '../shared/jungle.mjs'
+import {hidePrices,hideNames,hideTrader,jungleAnimals,inJungle} from '../shared/jungle.mjs'
 import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
 import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
@@ -325,7 +325,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const owned=new Set((account?.owned?.length?account.owned:starterWeapons).filter(w=>Object.hasOwn(weapons,w)))
   return {token,repulsorReady:0,repulsorTotal:0,repulsorHeld:false,repulsorPressAt:null,fireFlash:0,gold:account?.gold??null,tool:'',hookReady:0,arrowReady:0,id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
-   tipsFriend:account?.outdoor?.tips_friend===true,hides:account?.outdoor?.hides??0,
+   tipsFriend:account?.outdoor?.tips_friend===true,hideBag:{tiger:account?.outdoor?.tiger??0,leopard:account?.outdoor?.leopard??0},
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
  }
  const taxiNotices=new Map()
@@ -647,21 +647,29 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(spending.has(player.uid))return
   const amount=animal.lootAmount,death=animal.respawnAt
   animal.lootable=false;spending.add(player.uid)
-  Promise.resolve().then(()=>phoneStore.collectHides(player.uid,amount)).then(count=>{
-   if(count==null)throw new Error('hide inventory full')
-   player.hides=count;reply(player,`야생동물 가죽 × ${amount} 획득. 정글 잡화상에게 팔 수 있어요.`)
+  const kind=animal.wildlife==='tiger'?'tiger':'leopard'
+  Promise.resolve().then(()=>phoneStore.collectHides(player.uid,amount,kind)).then(bag=>{
+   if(!bag)throw new Error('hide inventory full')
+   player.hideBag={tiger:bag.tiger,leopard:bag.leopard};reply(player,`${hideNames[kind]} × ${amount} 획득. 정글 잡화상에게 팔 수 있어요.`)
   }).catch(()=>{
    if(animal.respawnAt===death)animal.lootable=true
    reply(player,'가죽을 챙기지 못했어요. 가방을 확인해 주세요.')
   }).finally(()=>spending.delete(player.uid))
  }
- function sellWildlife(player){
-  if(!player.hides||!player.uid||!phoneStore?.sellHides)return reply(player,`정글 잡화상 · 가죽 1장에 ${hidePrice}G에 사요.`)
+ // 정글 잡화상: sells the hides picked in its window ({tiger, leopard} counts), near the stall only.
+ function sellWildlife(player,want){
+  const count=v=>Number.isInteger(v)&&v>=0&&v<=10000?v:0
+  const tiger=Math.min(count(want?.tiger),player.hideBag?.tiger??0),leopard=Math.min(count(want?.leopard),player.hideBag?.leopard??0)
+  if(!hideTrader||Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)>6)return reply(player,'정글 잡화상 앞에서만 팔 수 있어요.')
+  if(!player.uid||!phoneStore?.sellHides)return reply(player,'가죽을 팔려면 계정으로 입장해 주세요.')
+  if(!tiger&&!leopard)return reply(player,'팔 가죽을 골라 주세요.')
   if(spending.has(player.uid))return
   spending.add(player.uid)
-  Promise.resolve().then(()=>phoneStore.sellHides(player.uid)).then(result=>{
+  Promise.resolve().then(()=>phoneStore.sellHides(player.uid,{tiger,leopard})).then(result=>{
    if(!result)return
-   player.hides=0;setGold(player.uid,result.gold);reply(player,`가죽 ${result.sold}장 판매 · +${result.sold*hidePrice}G`)
+   player.hideBag={tiger:result.tiger,leopard:result.leopard};setGold(player.uid,result.gold)
+   const sold=[result.tiger_sold?`호랑이 가죽 ${result.tiger_sold}장`:'',result.leopard_sold?`표범 가죽 ${result.leopard_sold}장`:''].filter(Boolean).join(', ')
+   reply(player,`${sold} 판매 · +${result.tiger_sold*hidePrices.tiger+result.leopard_sold*hidePrices.leopard}G`)
   },()=>reply(player,'가죽을 팔지 못했어요. 잠시 뒤 다시 시도해 주세요.')).finally(()=>spending.delete(player.uid))
  }
  // Gold for a player (a monster's drop, a hunting job's reward), then a line saying so.
@@ -915,6 +923,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(!player.respawnAt&&player.sitting>=0&&use&&!board&&player.interactReady<=time)interact(player,time,command.useYaw,false)
   if(typeof command.buy==='string'&&!player.respawnAt)buy(player,command.buy,time)
   if(typeof command.buyCar==='string'&&!player.respawnAt)buyCar(player,command.buyCar,time)
+  if(command.sellHides&&typeof command.sellHides==='object'&&!player.respawnAt)sellWildlife(player,command.sellHides)
   // 감정표현: anyone standing (not driving, not knocked out) can play one, at most every 600 ms.
   if(typeof command.emote==='string'&&emoteIds.has(command.emote)&&!player.respawnAt&&player.car<0&&!(player.emoteReady>time)){
    player.emote=command.emote;player.emoteAt=time;player.emotes=(player.emotes??0)+1;player.emoteReady=time+600
@@ -1107,7 +1116,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function personalEntry(entry,p,viewer,time){
   if(!personalTo(p,viewer))return entry
   const out={...entry}
-  if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=p.hides}
+  if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=(p.hideBag?.tiger??0)+(p.hideBag?.leopard??0);out.hideBag=p.hideBag}
   if(p.wildlife)out.lootable=!!p.respawnAt&&p.lootable&&p.lootOwner===(viewer.uid??viewer.id)
   if(p.npc==='aiduck'&&ducks)out.aiduck=ducks.viewOf(p,viewer)
   if(p.npc==='assistant')out.assistant={desk:p.desk,owner:helpers?.ownerOf(p)?.name??(p.ownerUid?'(자리 비움)':null),mine:!!helpers?.isMine(p,viewer),left:helpers?.isMine(p,viewer)?helpers.leftOf(p):null,order:p.order,guard:!!p.guard,wheel:p.wheel!==false,price:helpers?.price??0}
@@ -2110,7 +2119,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
   const {kind,id}=target
   if(kind==='wildlifeLoot'){collectWildlife(player,[...players.values()].find(p=>p.number===id));player.interactReady=time+600;return}
-  if(kind==='hideTrader'){sellWildlife(player);player.interactReady=time+650;return}
+  if(kind==='hideTrader'){player.interactReady=time+650;return}
   if(kind==='talk'){
    // A 시민봇 stops, turns to you and says something (only you see the reply).
    const bot=[...players.values()].find(p=>p.npc==='citizen'&&p.number===id)

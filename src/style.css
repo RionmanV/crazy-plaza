@@ -966,3 +966,11 @@ body.photo-mode #friend-chat{display:none}
 .taxi-yes{background:#f5c518;color:#2b2b28}
 .taxi-no{background:#e8e2d4;color:#2b2b28}
 @media(prefers-reduced-motion:reduce){.taxi-meter{animation:none!important}}
+/* 정글 잡화상: one row per kind of hide (name · held · − count + 전부). */
+#hide-shop .hide-rows{display:grid;gap:8px;margin:10px 0}
+#hide-shop .hide-row{display:grid;grid-template-columns:1fr auto auto 2.4em auto auto;align-items:center;gap:6px}
+#hide-shop .hide-have{opacity:.75;font-size:.9em;margin-right:4px}
+#hide-shop .hide-count{text-align:center;font-weight:700}
+#hide-shop .hide-row button{min-width:2.2em;padding:4px 8px}
+#hide-shop .hide-total{font-weight:700}
+#hide-shop{width:min(400px,calc(100vw - 24px))}

@@ -58,6 +58,8 @@ import {FireworkFx} from './skills/FireworkFx'
 import {SpellFx,IceBlocks} from './skills/SpellFx'
 import {StealthFx} from './skills/StealthFx'
 import {AskBox,CocoaAsk} from './ui/CocoaAsk'
+import {HideShop} from './ui/HideShop'
+import {hideTrader} from '../server/shared/jungle.mjs'
 import {HalliGalliWindow} from './ui/HalliGalli'
 import {YachtWindow} from './ui/Yacht'
 import {cafeTables,gameNames} from '../server/shared/boardgames.mjs'
@@ -537,6 +539,7 @@ const homeMark=(home:string,label:string)=>{const at=homeSpot(home),kind=homeKin
 const shop=new ShopWindow(good=>network.buy(good),tryOn,id=>network.parkCar(id,parkingSpot),home=>{const mark=homeMark(home,homeShortName(home));if(mark)map.showHome(mark.x,mark.z,mark.color,mark.label)})
 const capsuleShop=shops.findIndex(shop=>shop.kind==='gacha')
 const cocoaAsk=new CocoaAsk(()=>network.takeCocoa())
+const hideShop=new HideShop(want=>network.sellHides(want))
 // 구세군 asks for 100G (the yes goes to the server); E at the 자선냄비 shows the totals.
 const donateAsk=new AskBox({id:'donate-ask',title:'🔔 구세군',line:'불우이웃을 위해 '+donation+'G를 기부해 주시겠어요? 모인 마음은 어려운 이웃에게 전해져요.',yes:donation+'G 기부하기',no:'다음에'},()=>network.donate())
 const kettleView=new AskBox({id:'kettle-view',title:'🔔 자선냄비',line:'',no:'닫기'})
@@ -561,6 +564,13 @@ const dealerView=(()=>{
  const label=document.createElement('span');label.textContent=dealerBot.name;label.className='npc-label';label.hidden=true;labels.append(label)
  return {bot,label}
 })()
+// 정글 잡화상: a duck in a straw hat behind the stall's counter, drawn on each screen only.
+const traderView=hideTrader?(()=>{
+ const duck=new Player({animal:'duck',color:2});duck.setClothing({hat:'straw'})
+ duck.root.position.set(hideTrader.x-1.05,0,hideTrader.z);duck.root.rotation.y=Math.PI/2;scene.add(duck.root)
+ const label=document.createElement('span');label.textContent=hideTrader.name;label.className='npc-label';label.hidden=true;labels.append(label)
+ return {duck,label}
+})():null
 const goldLabel=document.querySelector<HTMLElement>('#hud-gold')!
 // 잠수 카펫: how much of today's nap gold is earned, shown while lying on the carpet ("30 / 300 G").
 const napMeter=Object.assign(document.createElement('div'),{id:'nap-meter',hidden:true})
@@ -1037,7 +1047,7 @@ renderer.setAnimationLoop((now:number)=>{
  noteFrame(oldX,oldZ,lastFrameAt)
  const actions=input.actions()
  const self=network.players.find(p=>p.id===network.id)
- inventory.setHides(self?.hides??0)
+ inventory.setHides(self?.hideBag??{tiger:0,leopard:0});if(hideShop.open)hideShop.setBag(self?.hideBag??{tiger:0,leopard:0})
  const inBus=(self?.bus??-1)>=0&&(self?.car??-1)<0
  // The big map wants the mouse too (dragging, zooming, pins), like the 가방.
  const mouseWindow=pointerWindowOpen()||!map.map.hidden
@@ -1316,6 +1326,7 @@ renderer.setAnimationLoop((now:number)=>{
    else if(target?.kind==='bell'){kettleView.close();donateAsk.show();interacting=false}
    else if(target?.kind==='clerk'){centerDesk.show(clerks[target.id].id);clerkBots[target.id].bot.emote('wave');interacting=false}
    else if(target?.kind==='dealer'){shop.showDealer(network.gold,network.trade,arsenal.gear);dealerView.bot.emote('wave');interacting=false}
+   else if(target?.kind==='hideTrader'){hideShop.show(self?.hideBag??{tiger:0,leopard:0});traderView?.duck.emote('wave');interacting=false}
    else if(target?.kind==='mansionGarage'&&!snackHeld){mansionControls.showGarage();interacting=false}
    else if(target?.kind==='aiduck'){
     const duck=network.players.find(p=>p.npc==='aiduck'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)
@@ -1657,6 +1668,13 @@ renderer.setAnimationLoop((now:number)=>{
   if(jarvisOn||!inCenter)label.hidden=true;else placeLabel(label,bot.root.position)
  }
  dealerView.bot.animate(dt,false)
+ if(traderView){
+  traderView.duck.animate(dt,false)
+  const near=Math.hypot(pos.x-traderView.duck.root.position.x,pos.z-traderView.duck.root.position.z)<26
+  traderView.duck.root.visible=near||Math.hypot(pos.x-traderView.duck.root.position.x,pos.z-traderView.duck.root.position.z)<120
+  if(jarvisOn||!near)traderView.label.hidden=true;else placeLabel(traderView.label,traderView.duck.root.position)
+  if(hideShop.open&&!near)hideShop.close()
+ }
  if(jarvisOn||!inDealerShop(pos.x,pos.z)||pos.y>2)dealerView.label.hidden=true;else placeLabel(dealerView.label,dealerView.bot.root.position)
  selfCarLabel.hidden=(self?.car??-1)<0||isHidden(self)
  if(!selfCarLabel.hidden&&self){selfCarLabel.textContent=self.name;placeLabel(selfCarLabel,pos,self)}
@@ -1871,7 +1889,7 @@ renderer.setAnimationLoop((now:number)=>{
   else if(target?.kind==='talk')promptText.textContent='시민봇과 대화'
   else if(target?.kind==='npc')promptText.textContent=(network.players.find(p=>p.npc==='custom'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)?.name??'NPC')+'와 대화'
   else if(target?.kind==='wildlifeLoot')promptText.textContent='가죽 챙기기'
-  else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 판매 (장당 8G)'
+  else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 팔기'
   else if(target?.kind==='grandma')promptText.textContent='코코아 할머니와 이야기'
   else if(target?.kind==='food'){const stall=foodStalls[target.id];promptText.textContent=stall?`${stall.name}에게 ${foodNames[stall.food as keyof typeof foodNames]} 받기 (무료)`:''}
   else if(target?.kind==='bell')promptText.textContent='구세군과 이야기'

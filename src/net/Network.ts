@@ -45,6 +45,8 @@ export interface PlayerCommand {
  chatTo?:string
  // Buy one shop item (by goods id) at the counter you stand at.
  buy?:string
+ // 정글 잡화상: how many of each hide to sell.
+ sellHides?:{tiger:number;leopard:number}
  // 감정표현 (one-shot): which one to play.
  emote?:string
  // 내 차 to call out (gear id), a spot to drive to (null: stop) and an order for a 비서봇.
@@ -85,7 +87,7 @@ export interface PlayerSnapshot {
  phonePose?:PhonePose
  ridePush?:number
  clothing?:Apparel
- rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;wildlife?:'tiger'|'leopard';lootable?:boolean
+ rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;hideBag?:{tiger:number;leopard:number};wildlife?:'tiger'|'leopard';lootable?:boolean
  swept?:boolean
  fireFlash?:number;beaming?:boolean;repulsorLeft?:number;repulsorTotal?:number;rifleLeft?:number;akRounds?:number;akReload?:number;bowDraw?:number;bowShots?:number
  baseballDraw?:number;baseballLeft?:number
@@ -156,6 +158,7 @@ export class PlazaNetwork {
  // A skill cast waiting to be delivered (survives rate limits like the presses do).
  private pendingCast?:Cast
  private pendingBuy?:string
+ private pendingHides?:{tiger:number;leopard:number}
  private pendingEmote?:string
  // Who the 욘두 화살 was sent after ('' = called home), kept with its right-click.
  private pendingArrow?:string
@@ -283,6 +286,7 @@ export class PlazaNetwork {
   return true
  }
  buy(good:string){if(this.active)this.pendingBuy=good}
+ sellHides(want:{tiger:number;leopard:number}){if(this.active)this.pendingHides=want}
  emote(id:string){if(this.active)this.pendingEmote=id}
  takeCocoa(){if(this.active)this.pendingCocoa=true}
  donate(){if(this.active)this.pendingDonate=true}
@@ -443,6 +447,7 @@ export class PlazaNetwork {
   this.pendingInteraction=undefined;this.pendingSeat=undefined
   this.pendingCast=undefined
   if(this.pendingBuy){command.buy=this.pendingBuy;this.pendingBuy=undefined}
+  if(this.pendingHides){command.sellHides=this.pendingHides;this.pendingHides=undefined}
   if(this.pendingCocoa){command.cocoa=true;this.pendingCocoa=false}
   if(this.pendingDonate){command.donate=true;this.pendingDonate=false}
   if(this.pendingFlip){command.boardFlip=true;this.pendingFlip=false}

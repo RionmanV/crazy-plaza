@@ -27,10 +27,10 @@ function savedTool():ToolName|''{
 // right-click or the 장착 button equips it. 강화 merges two copies into one more star.
 // Only weapons the account owns are shown. More than 8 in a tab: ◀ ▶ under the grid turn the page.
 export class Inventory {
- private hides=0
- setHides(count:number){
-  if(count===this.hides)return
-  this.hides=count
+ private hides={tiger:0,leopard:0}
+ setHides(bag:{tiger:number;leopard:number}){
+  if(bag.tiger===this.hides.tiger&&bag.leopard===this.hides.leopard)return
+  this.hides={...bag}
   if(this.open&&this.category==='misc')this.renderMisc()
  }
  private readonly panel=document.querySelector<HTMLElement>('#inventory')!
@@ -200,8 +200,8 @@ export class Inventory {
   const stock=Array.from(this.arsenal.gear).filter(id=>!Object.hasOwn(tools,id)&&!Object.hasOwn(apparel,id)&&!Object.hasOwn(ownedCars,id))
   const list=document.createElement('ul')
   list.className='inventory-misc'
-  if(this.hides){
-   const row=document.createElement('li');row.textContent=`야생동물 가죽 x ${this.hides}`;list.append(row)
+  for(const [count,name] of [[this.hides.tiger,'호랑이 가죽'],[this.hides.leopard,'표범 가죽']] as const)if(count){
+   const row=document.createElement('li');row.textContent=`${name} x ${count}`;list.append(row)
   }
   for(const id of stock){
    const row=document.createElement('li')

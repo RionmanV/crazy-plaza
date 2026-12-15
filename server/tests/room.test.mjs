@@ -47,9 +47,12 @@ test('대나무 헬리콥터는 20초에 꺼지고 10초 대기하면 1초 충�
 })
 
 test('정글 사냥에서 가죽을 한 번만 줍고 잡화상에게 판다',async()=>{
- const {hideTrader,hidePrice}=await import('../shared/jungle.mjs')
+ const {hideTrader,hidePrices}=await import('../shared/jungle.mjs')
+ const bag={tiger:0,leopard:0}
  let hides=0
- const store={friends:async()=>[],collectHides:async(_,n)=>(hides+=n),sellHides:async()=>{const sold=hides;hides=0;return {sold,gold:String(100+sold*hidePrice)}}}
+ const store={friends:async()=>[],
+  collectHides:async(_,n,kind)=>{bag[kind]+=n;hides+=n;return {...bag}},
+  sellHides:async(_,want)=>{const t=Math.min(bag.tiger,want.tiger),l=Math.min(bag.leopard,want.leopard);bag.tiger-=t;bag.leopard-=l;hides-=t+l;return {tiger_sold:t,leopard_sold:l,...bag,gold:String(100+t*hidePrices.tiger+l*hidePrices.leopard)}}}
  const {room,advance,connect}=scenario({wildlifeNpcs:true,phoneStore:store})
  const a=connect('사냥꾼',{uid:'hunter',gold:'100'}),b=connect('다른 손님',{uid:'other'})
  const animals=a.send().players
@@ -64,12 +67,22 @@ test('정글 사냥에서 가죽을 한 번만 줍고 잡화상에게 판다',as
  assert.equal(a.send({interact:true,interactId:1}).players.find(p=>p.id===animal.id).lootable,false)
  await new Promise(setImmediate)
  assert.ok(hides>=2&&hides<=4)
+ assert.equal(bag.tiger,hides,'호랑이 가죽으로 들어간다')
  const earned=hides
  advance(650);a.send({interact:true,interactId:2})
  await new Promise(setImmediate)
  assert.equal(hides,earned)
+ // Away from the stall nothing sells; at it, only the number picked (one), then the rest.
+ advance(650);a.send({sellHides:{tiger:1,leopard:0}})
+ await new Promise(setImmediate)
+ assert.equal(hides,earned)
  room._place(a.token,hideTrader.x,hideTrader.z)
- advance(650);a.send({interact:true,interactId:3})
+ advance(650);a.send({sellHides:{tiger:1,leopard:0}})
+ await new Promise(setImmediate)
+ advance(50)
+ assert.deepEqual(player(a.send(),a.id).hideBag,{tiger:earned-1,leopard:0})
+ assert.equal(hides,earned-1)
+ advance(650);a.send({sellHides:{tiger:99,leopard:5}})
  await new Promise(setImmediate)
  advance(50)
  assert.equal(player(a.send(),a.id).hides,0)
