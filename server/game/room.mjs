@@ -624,7 +624,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const tiger=kind==='tiger',name=tiger?'정글 호랑이':'정글 표범'
    const [sx,sz]=[[x,z],[x+2,z],[x,z+3],[x-3,z],[x,z-3]].find(([px,pz])=>clearAt(px,pz,open,0))??[x,z]
    const bot=addNpc('custom',name,sx,sz,0)
-   Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle})
+   Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle(sx,sz)?inJungle:undefined})
    applyNpc(bot,{name,x:sx,z:sz,yaw:0,look:'cat-0',attitude:'hostile',attackable:true,move:'wander',
     wander:14,pace:tiger?.78:1,chase:tiger?1.9:2.25,hp:tiger?180:130,weapon:'fist',damage:tiger?24:17,sight:tiger?16:19,lines:[]})
    bot.swing={reach:tiger?2.25:2,windup:tiger?420:320,every:tiger?1500:1220}

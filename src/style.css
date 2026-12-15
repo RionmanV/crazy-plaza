@@ -98,7 +98,6 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .map-card header{margin-bottom:8px}
 .map-card .map-keys{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 10px;margin:0;font-size:12px;font-weight:bold}
 .map-npc{color:#3a72b8}
-.map-wildlife{color:#a14321}.map-trader{color:#226950}.map-clue{color:#6e4d86}
 /* Phones and tablets: the map takes nearly the whole screen height. */
 @media(pointer:coarse){#map-panel{place-items:center;padding:4px}#map-panel .map-card{padding:6px 8px;border-radius:14px}.map-card header{margin-bottom:4px}.map-card h2{font-size:15px}#map-panel #full-map{width:min(94vw,calc(100dvh - 64px))}}
 .map-self{color:#6b5128}

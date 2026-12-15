@@ -18,7 +18,7 @@ export type FixedNpcId='bell'|'grandma'
 export const fixedNpcIds:readonly FixedNpcId[]
 export function fixedNpcAt(id:FixedNpcId,layout?:Layout):Point
 export function objectRemoved(layout:Layout,source:string,id:string):boolean
-export type Layout={version:1;removed?:string[];homeInfo?:Record<string,{name?:string;realty?:string}>;realtyNames?:Record<string,string>;npcs?:Partial<Record<FixedNpcId,Point>>;houses:Record<string,HousePosition>;vehicles:Record<string,VehiclePosition>;additions:Placement[];shops:Partial<Record<ShopType,Point&{yaw?:number}>>;roads:RoadPlacement[];homes:Partial<Record<HomeId,Point>>;baseRoads:Record<string,BaseRoadEdit>;landmarks:Partial<Record<LandmarkId,Point>>;scenery:Record<string,Point&{yaw?:number}>;river?:{width?:number;points?:[number,number][]}}
+export type Layout={version:1;removed?:string[];homeInfo?:Record<string,{name?:string;realty?:string}>;realtyNames?:Record<string,string>;npcs?:Partial<Record<FixedNpcId,Point>>;houses:Record<string,HousePosition>;vehicles:Record<string,VehiclePosition>;additions:Placement[];shops:Partial<Record<ShopType,Point&{yaw?:number}>>;roads:RoadPlacement[];homes:Partial<Record<HomeId,Point>>;baseRoads:Record<string,BaseRoadEdit>;landmarks:Partial<Record<LandmarkId,Point>>;scenery:Record<string,Point&{yaw?:number}>;jungle?:Record<string,Point>;river?:{width?:number;points?:[number,number][]}}
 export type BaseRoadKind='paved'|'asphalt'
 export type BaseRoadEdit={removed?:true;points?:[number,number][];width?:number;lanes?:number;kind?:BaseRoadKind;layer?:RoadLayer}
 export type Spawn=VehiclePosition&{kind:VehicleKind;display?:boolean}

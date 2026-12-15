@@ -236,7 +236,7 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  })
  if(nearFountain(player))candidates.push({kind:'fountain',id:0,...fountainSite})
  if(Math.abs(player.y??0)<.8){
-  if(Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)<2.4)candidates.push({kind:'hideTrader',id:0,...hideTrader})
+  if(hideTrader&&Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)<2.4)candidates.push({kind:'hideTrader',id:0,...hideTrader})
   jungleClues.forEach((clue,id)=>{
    if(Math.hypot(player.x-clue.x,player.z-clue.z)<1.7)candidates.push({kind:'jungleClue',id,x:clue.x,z:clue.z})
   })

@@ -32,6 +32,7 @@ export class Jungle{
     }
    }
   }
+  if(!hideTrader)return
   const {x,z}=hideTrader
   const trade=new T.Group();trade.position.set(x,0,z);trade.rotation.y=Math.PI/2;root.add(trade)
   for(const xx of [-1.1,1.1]){

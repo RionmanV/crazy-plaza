@@ -2,8 +2,23 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {applyVehicles,applyShops,asphaltWidthForLanes,fixedNpcAt,insideMap,objectRemoved,readLayout,roadPath,roadKey,applyVillas,maxVillas,mapHalfSize,landmarkAt} from '../shared/map-layout.mjs'
 import {editableRoads,editRoadSpec,layPlazaRoads,plazaRoadsFor,nearestOnLines,defaultPlazaRing,riverHandles,watersFor} from '../shared/terrain.mjs'
+import {placedJungleFor} from '../shared/jungle.mjs'
 
 const empty={version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
+
+test('정글 요소는 배치 파일의 좌표와 삭제 설정을 인게임에도 적용한다',()=>{
+ const jungle={'animal-1':{x:-688,z:154,kind:'leopard'},'clue-1':{x:-697,z:153},trader:{x:-500,z:141}}
+ const layout=readLayout({...empty,jungle,removed:['jungle:animal-2','jungle:clue-2']},mapHalfSize)
+ const placed=placedJungleFor(layout)
+ assert.deepEqual(layout.jungle['animal-1'],{x:-688,z:154})
+ assert.equal(placed.jungleAnimals.find(a=>a.id==='animal-1').kind,'tiger')
+ assert.equal(placed.jungleAnimals.find(a=>a.id==='animal-1').x,-688)
+ assert.equal(placed.jungleAnimals.some(a=>a.id==='animal-2'),false)
+ assert.equal(placed.jungleClues.some(c=>c.id==='clue-2'),false)
+ assert.equal(placed.jungleClues.find(c=>c.id==='clue-1').x,-697)
+ assert.equal(placed.hideTrader.x,-500)
+ assert.throws(()=>readLayout({...empty,jungle:{unknown:{x:0,z:0}}},mapHalfSize))
+})
 
 test('맵 배치: 기존 및 추가 아스팔트의 방향별 차선 수와 폭을 저장한다',()=>{
  const road={id:'plaza-east',kind:'asphalt',width:asphaltWidthForLanes(3),lanes:3,points:[[105,0],[230,0]]}

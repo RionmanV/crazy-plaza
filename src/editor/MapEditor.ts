@@ -16,9 +16,12 @@ import {mansionHome} from '../../server/shared/mansion.mjs'
 import {clampMapPoint,insideMap,objectRemoved,fixedNpcIds,fixedNpcAt,type FixedNpcId,apartmentTypes,maxApartments,baseRoadKinds,editableVehicle,homeTypes,houseKey,decorKinds,maxMansions,landmarkAt,landmarkIds,landmarkTypes,landVehicles,maxVillas,namedRoad,readLayout,roadPath,roadTypes,shopTypes,storedMapLayout,vehicleKey,
  asphaltWidthForLanes,maxAsphaltWidth,maxRoadLanes,riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
 
-type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind
-type Source='npcs'|'houses'|'vehicles'|'shops'|'homes'|'additions'|'landmarks'|'scenery'
-type MapObject={id:string;kind:Kind;x:number;z:number;yaw:number;style?:number;source:Source;locked?:boolean;number?:number;radius?:number;sprite?:string}
+import {baseJungleObjects,jungleArea} from '../../server/shared/jungle.mjs'
+
+type JungleKind=(typeof baseJungleObjects)[number]['kind']
+type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind|JungleKind
+type Source='npcs'|'houses'|'vehicles'|'shops'|'homes'|'additions'|'landmarks'|'scenery'|'jungle'
+type MapObject={id:string;kind:Kind;x:number;z:number;yaw:number;style?:number;source:Source;locked?:boolean;number?:number;radius?:number;sprite?:string;label?:string}
 type Tool=Placement['kind']|RoadType|'loop'
 type Selection={type:'object';key:string}|{type:'road';id:string}|{type:'base';key:string}|{type:'river'}
 type BaseRoad={key:string;name?:string;width:number;color:string;points:[number,number][];kind:RoadType;drive?:boolean;closed?:boolean}
@@ -68,15 +71,18 @@ const saleId=(object:MapObject)=>object.kind==='home'?'village'+object.number:ob
  object.kind==='mansion'?(object.number?'mansion'+object.number:'mansion'):undefined
 const propertyId=(object:MapObject)=>object.kind==='realty'?object.id:saleId(object)
 const propertyName=(object:MapObject,from:Layout)=>object.kind==='realty'?from.realtyNames?.[object.id]:from.homeInfo?.[saleId(object)??'']?.name
-const fullName=(object:MapObject)=>propertyName(object,layout)??(nameFor(object.kind,object.style)+(object.number?` ${object.number}호`:''))
+const fullName=(object:MapObject)=>object.label??propertyName(object,layout)??(nameFor(object.kind,object.style)+(object.number?` ${object.number}호`:''))
 // The game builds these facing one way only (their rooms, doors and furniture are laid out that way).
+const jungleIcons:Partial<Record<Kind,{symbol:string;color:string}>>={
+ tiger:{symbol:'호',color:'#a14321'},leopard:{symbol:'표',color:'#a14321'},hideTrader:{symbol:'G',color:'#226950'},jungleClue:{symbol:'?',color:'#6e4d86'}
+}
 const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A'}
-const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
+const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!jungleIcons[kind]&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
 const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',villa:homeKinds.villa.color,mansion:homeKinds.mansion.color,house:'#d6a577',car:'#f19c85',retona:'#a6b979',bike:'#d8aee4',cybertruck:'#b5bfcc',bicycle:'#dbab72',scooter:'#6cc4aa',bus:'#efd070',camper:'#91bedb',mart:'#70c5b8',gacha:'#d88dac',realty:'#b69367',apparel:'#d88da7',skills:'#9c91d0'}
 const colorOf=(kind:Kind)=>colors[kind]??'#9fc5a0'
 const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
  botShop:9,boardCafe:18,dealerShop:15,napCarpet:11,christmasTree:9,fountain:7,charity:2.5}
-const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,
+const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,tiger:1.5,leopard:1.5,jungleClue:1.2,hideTrader:2,
  carousel:carousel.r,flowerClock:flowerClock.r,playground:playground.r,
  trampolinePark:trampolinePark.r,arena:arena.r,pond:pond.r+1,fountain:5.6,market:8.5,camp:15,
  starlightLake:lakes[0].r+lakeBank,reedsLake:lakes[1].r+lakeBank,eastSpring:springs[0].r+.8,forestSpring:springs[1].r+.8,
@@ -182,6 +188,7 @@ const baseObjects:MapObject[]=[
  ...baseVillaSpots.map((spot,i)=>({id:'villa'+(i+1),kind:'villa' as const,x:spot.x,z:spot.z,yaw:0,source:'homes' as const,number:i+1})),
  {id:'mansion',kind:'mansion',x:mansionHome.x,z:mansionHome.z,yaw:0,source:'homes'},
  ...fixedNpcIds.map(id=>({id,kind:id,...fixedNpcAt(id),yaw:0,source:'npcs' as const})),
+ ...baseJungleObjects.map(object=>({...object,yaw:0,source:'jungle' as const})),
  ...landmarkIds.map(id=>({id,kind:id,x:landmarkTypes[id].x,z:landmarkTypes[id].z,yaw:0,source:'landmarks' as const})),
 ]
 let applied:Layout=structuredClone(storedMapLayout),appliedText=JSON.stringify(applied)
@@ -197,7 +204,7 @@ const objectKey=(object:{source:Source;id:string})=>object.source+':'+object.id
 function objectsOf(from:Layout){
  const editOf=(base:MapObject):{x?:number;z?:number;yaw?:number;style?:number}=>base.source==='npcs'?fixedNpcAt(base.id as FixedNpcId,from):base.source==='houses'?from.houses[base.id]??{}:
   base.source==='shops'?from.shops[base.kind as ShopType]??{}:base.source==='homes'?from.homes[base.id as HomeId]??{}:
-  base.source==='landmarks'?from.landmarks[base.id as LandmarkId]??{}:from.vehicles[base.id]??{}
+  base.source==='landmarks'?from.landmarks[base.id as LandmarkId]??{}:base.source==='jungle'?from.jungle?.[base.id]??{}:from.vehicles[base.id]??{}
  return [...baseObjects.filter(base=>!objectRemoved(from,base.source,base.id)).map(base=>{
   const edit=base.locked?{}:editOf(base)
   return {...base,x:edit.x??base.x,z:edit.z??base.z,yaw:edit.yaw??base.yaw,style:edit.style??base.style}
@@ -549,6 +556,14 @@ function paintBush(x:number,y:number,r:number){
 }
 const spanOf=(kind:Kind)=>assetSpan[kind]??(landmark(kind)?landmarkTypes[kind].half:4)
 function drawLook(object:MapObject,x:number,z:number){
+ const icon=jungleIcons[object.kind]
+ if(icon){
+  const r=Math.max(7,(roundSize[object.kind]??1)*scale)
+  ctx.save()
+  disc(x,z,r+1,'#fff8db');disc(x,z,r,icon.color)
+  ctx.fillStyle='#fff8db';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`bold ${Math.max(11,r*1.15)}px system-ui`
+  ctx.fillText(icon.symbol,x,z+.4);ctx.restore();return
+ }
  if(object.source==='npcs'){
   const radius=Math.max(5,.72*scale)
   ctx.save();ctx.translate(x,z);ctx.scale(radius,radius)
@@ -676,7 +691,8 @@ function paint(){
    }
    ctx.restore()
   }
-  if(showNames.checked&&(object.source==='npcs'||shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='mansion'||landmark(object.kind))&&scale>=1.5)
+  if(showNames.checked&&(object.source==='jungle'?scale>=.6:
+   scale>=1.5&&(object.source==='npcs'||shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='mansion'||landmark(object.kind))))
    labels[active?'unshift':'push']({text:fullName(object),x,y:z+Math.min(b,spanOf(object.kind)*scale)+12})
  }
  paintScenery(min,max,chosen,hovered)
@@ -794,7 +810,7 @@ function showSelection(){
  get('property-name-row').hidden=!propertyId(object)
  get('listing-realty-row').hidden=!saleId(object)
  nameInput.value=propertyName(object,layout)??''
- nameInput.placeholder=object.kind==='home'?'노을 마을 '+object.number+'번지':nameFor(object.kind)
+ nameInput.placeholder=object.kind==='home'?'노을 마을 '+object.number+'번지':fullName(object)
  const seller=get<HTMLSelectElement>('listing-realty')
  seller.replaceChildren(...objects.filter(o=>o.kind==='realty').map(o=>new Option(fullName(o),o.id)))
  seller.value=layout.homeInfo?.[saleId(object)??'']?.realty??'realty'
@@ -811,12 +827,13 @@ function showSelection(){
   object.kind==='villa'?'옮기면 현관 길과 주차장 길이 따라와요. 방향은 바꿀 수 없어요.':
   object.kind==='apartmentA'?'5층, 층마다 두 세대 · 아래쪽 가운데 현관 하나로 들어가 복도 끝에 엘리베이터와 계단(옥상까지). 엘리베이터가 한 방향으로만 움직여서 돌릴 수 없어요.':
   object.source==='npcs'?'실외 고정 NPC · 끌거나 X와 Z를 입력해 위치를 바꾸세요.':
+  object.source==='jungle'?'정글 요소 · 끌거나 X와 Z를 입력해 위치를 바꾸세요. 동물 표식은 출현 지점이에요.':
   object.source==='scenery'?(canDelete(object)?'좌표를 바꾸거나 삭제할 수 있어요.':'원래 자리로 되돌리거나 좌표를 직접 바꿀 수 있어요.'):
   fixedFacing[object.kind]?`${fixedFacing[object.kind]}은 게임 안 방·문·가구가 한 방향으로만 지어져 있어 돌릴 수 없어요.`:''
  xField.disabled=zField.disabled=yawField.disabled=!!object.locked
  reset.disabled=!!object.locked
  reset.textContent=canDelete(object)?'삭제':'원래 자리로'
- restoreSceneryPosition.hidden=object.source!=='scenery'||!canDelete(object)||!layout.scenery[object.id]
+ restoreSceneryPosition.hidden=object.source==='jungle'?!layout.jungle?.[object.id]:object.source!=='scenery'||!canDelete(object)||!layout.scenery[object.id]
  duplicate.hidden=object.source!=='additions'
 }
 
@@ -831,6 +848,7 @@ function move(object:MapObject,point:Point,yaw=object.yaw,batch=false){
  else if(object.source==='shops')layout.shops[object.kind as ShopType]={x,z,...(object.yaw?{yaw:object.yaw}:{})}
  else if(object.source==='homes')layout.homes[object.id as HomeId]={x,z}
  else if(object.source==='npcs')(layout.npcs??={})[object.id as FixedNpcId]={x,z}
+ else if(object.source==='jungle')(layout.jungle??={})[object.id]={x,z}
  else if(object.source==='landmarks'){
   layout.landmarks[object.id as LandmarkId]={x,z}
   if(object.id==='charity'&&!layout.npcs?.bell)Object.assign(objects.find(o=>o.kind==='bell')!,fixedNpcAt('bell',layout))
@@ -897,7 +915,7 @@ function duplicateSelected(){
  layout.additions.push(copy)
  rebuild();selection={type:'object',key:'additions:'+id};commit(withObjectParticle(fullName(object))+' 복제했어요.')
 }
-const canDelete=(object:MapObject)=>['additions','houses','vehicles','shops','homes'].includes(object.source)||
+const canDelete=(object:MapObject)=>['additions','houses','vehicles','shops','homes','jungle'].includes(object.source)||
  object.source==='scenery'&&['tree','boulder','bush'].includes(object.kind)
 function removeSelected(){
  const object=selectedObject(),road=selectedRoad(),base=selectedBase()
@@ -1381,8 +1399,9 @@ get<HTMLSelectElement>('listing-realty').onchange=e=>{
 reset.onclick=removeSelected
 restoreSceneryPosition.onclick=()=>{
  const object=selectedObject()
- if(object?.source!=='scenery')return
- delete layout.scenery[object.id]
+ if(object?.source==='scenery')delete layout.scenery[object.id]
+ else if(object?.source==='jungle')delete layout.jungle?.[object.id]
+ else return
  rebuild();commit(withObjectParticle(fullName(object))+' 원래 자리로 돌렸어요.')
 }
 duplicate.onclick=duplicateSelected
@@ -1445,6 +1464,11 @@ roadLayer.onchange=()=>{
 
 // ---- View and files ----
 get('home').onclick=()=>{center={x:0,z:0};scale=3;keepView();draw()}
+get('jungle-view').onclick=()=>{
+ center={x:jungleArea.x,z:jungleArea.z}
+ scale=Math.min(width,height)/(jungleArea.r*2+30)
+ keepView();draw()
+}
 const npcPicker=get('npc-picker')
 for(const id of fixedNpcIds){
  const option=document.createElement('button')
