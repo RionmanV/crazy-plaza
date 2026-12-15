@@ -308,12 +308,30 @@ for(const r of roads)for(let i=1;i<r.points.length;i++){
  const a=r.points[i-1],b=r.points[i],half=r.width/2
  for(let gx=Math.floor((Math.min(a[0],b[0])-half)/pathCell);gx<=Math.floor((Math.max(a[0],b[0])+half)/pathCell);gx++)
   for(let gz=Math.floor((Math.min(a[1],b[1])-half)/pathCell);gz<=Math.floor((Math.max(a[1],b[1])+half)/pathCell);gz++){
-   const key=gx*4096+gz;let list=pathGrid.get(key);if(!list)pathGrid.set(key,list=[]);list.push([a,b,half])
+   const key=gx*4096+gz;let list=pathGrid.get(key);if(!list)pathGrid.set(key,list=[]);list.push([a,b,half,r.kind==='asphalt'])
   }
 }
 export function onPath(x,z){
  const list=pathGrid.get(Math.floor(x/pathCell)*4096+Math.floor(z/pathCell))
  return !!list&&list.some(([a,b,half])=>distanceToSegment(x,z,a,b)<half)
+}
+export function rightLaneAt(x,z,forwardX,forwardZ,halfCar){
+ const list=pathGrid.get(Math.floor(x/pathCell)*4096+Math.floor(z/pathCell))
+ let best=null,closest=Infinity
+ for(const [a,b,half,asphaltRoad] of list??[]){
+  if(!asphaltRoad||half<halfCar*2+.45)continue
+  const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz)
+  if(length<.01)continue
+  const ux=dx/length,uz=dz/length,alignment=ux*forwardX+uz*forwardZ
+  if(Math.abs(alignment)<.87)continue
+  const along=(x-a[0])*ux+(z-a[1])*uz
+  if(along<-.1||along>length+.1)continue
+  const cx=a[0]+ux*along,cz=a[1]+uz*along,distance=Math.hypot(x-cx,z-cz)
+  if(distance>half||distance>=closest)continue
+  const offset=Math.min(half*.5,half-halfCar-.35)*Math.sign(alignment)
+  best=[cx-uz*offset,cz+ux*offset];closest=distance
+ }
+ return best
 }
 export const pathBoost=1.25
 

@@ -14,14 +14,14 @@ export const taxiRules={
  lane:3,           // m right of the ring road's middle
  cruise:11,        // speed going round
  board:9,          // a called taxi waits this close (m)
- wait:60000,       // ms a called taxi waits before driving on
+ wait:12000,       // ms a called taxi waits before driving on
  warnAt:6,         // m the passenger may walk off before "너 뭐야!"
  chaseAt:14,
  rams:3,           // tries at running the runaway over before the AK-47
  giveUp:175,       // m: gone this far, the driver lets them go
  chaseFor:120000,  // ms before giving up
  shootRange:8.5,
- hailReach:22,hailWait:6000,minGold:100,pickupMisses:3,
+ hailReach:22,hailWait:6000,minGold:100,pickupMisses:2,
  sorryReach:16,pardonFor:180000,fleeAt:40,fleeFor:25000,remountAt:30,
 }
 export const taxiFare=meters=>taxiRules.base+Math.floor(Math.max(0,meters)*taxiRules.perMeter)

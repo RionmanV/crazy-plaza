@@ -11,6 +11,37 @@ test('택시 기본 20G에 30m마다 1G가 붙는다',()=>{
  assert.deepEqual([0,29.9,30,60].map(taxiFare),[20,20,21,22])
 })
 
+for(const choice of [0,.75])test(`미탑승 호출 ${choice<.5?'추격':'불평 후 떠나기'}`,()=>{
+ const players=new Map(),cars=[]
+ const fleet=createTaxis({players,cars,open:[],random:()=>choice,
+  placeCar(kind,x,z,yaw){const car={id:cars.length,kind,x,z,yaw,speed:0};cars.push(car);return car},
+  addNpc(npc,name,x,z,yaw){const driver={npc,id:name,name,x,z,yaw,warped:0};players.set(name,driver);return driver},
+  driveTo:()=>true,autoOf:()=>null,follow:()=>{},stopAuto:()=>{},say:()=>{},reply:()=>{},seatTaken:()=>false})
+ const [taxi]=cars
+ const caller={id:'caller',token:'caller',x:taxi.x,z:taxi.z,car:-1,bus:-1,gold:'150'}
+ players.set(caller.id,caller)
+ fleet.call(caller,1000);fleet.tick(1050,.05)
+ assert.equal(taxi.taxi.mode,'wait')
+ fleet.tick(13060,.05)
+ assert.equal(taxi.taxi.mode,choice<.5?'chase':'return')
+ assert.equal(taxi.taxi.fare,0)
+})
+
+test('쓰러진 택시 기사는 10초 후 이동된 자기 택시 운전석에서 부활한다',()=>{
+ let time=1000
+ const room=createPlaza(()=>time,{taxis:true}),a=room.join('손님',null)
+ const frame=room.input(a.token,{x:0,z:0,yaw:0,sequence:0})
+ const car=frame.cars.find(c=>c.kind==='taxi'),driver=frame.players.find(p=>p.npc==='taxi'&&p.car===car.id)
+ room._hurt(driver.id,999,a.token)
+ const live=room._find(driver.id)
+ Object.assign(live,{x:car.x+45,z:car.z+40,car:-1,seat:-1})
+ for(;time<11000;time+=50){room.tick();if(time%1000===0)room.input(a.token,{x:0,z:0,yaw:0,sequence:time})}
+ room.tick()
+ assert.equal(live.car,car.id)
+ assert.equal(live.seat,0)
+ assert.ok(live.hp>0)
+})
+
 test('택시 뒷좌석 두 자리에는 각각 F로 탈 수 있다',()=>{
  let now=1000,sequence=0
  const room=createPlaza(()=>now,{taxis:true})
@@ -205,10 +236,10 @@ test('기사는 옆 차와 택시 차체를 피해 운전석 쪽으로 돌아간
  assert.ok(driver.x>taxi.x)
 })
 
-for(const [obstacleName,pedestrian] of [['보행자',true],['정차 차량',false]])test(`순찰 택시는 ${obstacleName} 옆으로 지나 순찰을 이어 간다`,()=>{
+for(const [obstacleName,pedestrian,speed] of [['보행자',true,0],['정차 차량',false,0],['느린 차량',false,2]])test(`순찰 택시는 ${obstacleName} 옆으로 지나 순찰을 이어 간다`,()=>{
  const taxi={kind:'taxi',x:100,z:60,yaw:0,speed:0}
  const auto={route:[[100,60],[100,70],[100,80],[100,90],[100,100]],i:0,loop:true,goal:[100,100],top:12}
- const obstacle={id:1,kind:'car',x:100,z:72,yaw:Math.PI/2,speed:0}
+ const obstacle={id:1,kind:'car',x:100,z:72,yaw:Math.PI/2,speed}
  const bodies=pedestrian?[obstacle]:[],cars=pedestrian?[]:[obstacle]
  let done=false
  for(let i=0;i<600&&!done;i++){

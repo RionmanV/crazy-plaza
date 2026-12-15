@@ -41,7 +41,12 @@ export function postgresStore(pool) {
   async fixedPositions(){return (await pool.query('SELECT plaza.fixed_npc_positions() AS position')).rows.map(r=>r.position)},
   async npcs() {return (await pool.query('SELECT id,def FROM plaza.list_npcs()')).rows.map(r=>({id:Number(r.id),def:r.def}))},
   async saveNpc(id,def) {const row=(await pool.query('SELECT plaza.save_npc($1,$2) AS id',[id??null,JSON.stringify(def)])).rows[0];return row.id==null?null:Number(row.id)},
+  async saveClerkQuests(host,def){return (await pool.query('SELECT plaza.save_clerk_quests($1,$2) AS id',[host,JSON.stringify(def)])).rows[0].id},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
+  async outdoor(uid){return (await pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid])).rows[0]??{tips_friend:false,hides:0}},
+  async setTipsFriend(uid,enabled){await pool.query('SELECT plaza.set_tips_friend($1,$2)',[uid,enabled])},
+  async collectHides(uid,amount){return (await pool.query('SELECT plaza.collect_hides($1,$2) AS hides',[uid,amount])).rows[0].hides},
+  async sellHides(uid){return (await pool.query('SELECT sold,gold::text FROM plaza.sell_hides($1)',[uid])).rows[0]??null},
   async questStates(uid) {return Object.fromEntries((await pool.query('SELECT * FROM plaza.quest_chain_states($1)',[uid])).rows.map(r=>[questId(r.npc_id,r.slot),r.done]))},
   async startQuest(uid,id) {const {npc,slot}=questRef(id);await pool.query('SELECT plaza.start_quest_step($1,$2,$3)',[uid,npc,slot])},
   // 퀘스트 포기 (DB 043): only a quest still in progress goes.
@@ -210,6 +215,8 @@ export function memoryStoreForTests({clock=Date.now}={}) {
  let chiefGift={...defaultChiefGift}
  const chiefClaims=new Map()
  const sessions=new Map(),owned=new Map(),learned=new Map(),gear=new Map(),attended=new Map(),npcList=new Map(),quests=new Map(),donations=new Map(),hired=new Map(),aiDucks=new Map(),gameSettings={assistant_price:1000}
+ const outdoors=new Map()
+ const outdoorOf=uid=>{if(!outdoors.has(uid))outdoors.set(uid,{tips_friend:false,hides:0});return outdoors.get(uid)}
  let npcSerial=0,whitelistOn=false
  const whitelisted=new Set()
  const members=new Map(),firstLoginRewards=new Set()
@@ -253,11 +260,24 @@ export function memoryStoreForTests({clock=Date.now}={}) {
   async fixedPositions(){return [...new Map(log.filter(e=>e.action==='npc-position').reverse().map(e=>[e.detail.kind,e.detail])).values()]},
   async npcs(){return [...npcList.entries()].map(([id,def])=>({id,def:structuredClone(def)}))},
   async saveNpc(id,def){
-   if(id==null){if(npcList.size>=40)throw Object.assign(new Error('Too many NPCs'),{code:'22023'});id=++npcSerial}
+   if(id==null){if([...npcList.values()].filter(d=>!d.host).length>=40)throw Object.assign(new Error('Too many NPCs'),{code:'22023'});id=++npcSerial}
    else if(!npcList.has(id))return null
    npcList.set(id,structuredClone(def));return id
   },
+  async saveClerkQuests(host,def){
+   const current=[...npcList].find(([,entry])=>entry.host===host)
+   const id=current?.[0]??++npcSerial;npcList.set(id,structuredClone(def));return id
+  },
   async deleteNpc(id){for(const q of quests.values())for(const key of q.keys())if(questRef(key).npc===id)q.delete(key);return npcList.delete(id)},
+  async outdoor(uid){return {...outdoorOf(uid)}},
+  async setTipsFriend(uid,enabled){outdoorOf(uid).tips_friend=enabled},
+  async collectHides(uid,amount){const data=outdoorOf(uid);if(data.hides+amount>10000)return null;return data.hides+=amount},
+  async sellHides(uid){
+   const data=outdoorOf(uid),sold=data.hides
+   if(!sold)return null
+   data.hides=0
+   try{return {sold,gold:await this.giveGold(uid,sold*8)}}catch(error){data.hides+=sold;throw error}
+  },
   async questStates(uid){return Object.fromEntries(quests.get(uid)??[])},
   async dropQuest(uid,id){if(quests.get(uid)?.get(id)===false)quests.get(uid).delete(id)},
   async startQuest(uid,id){if(!npcList.has(questRef(id).npc))return;if(!quests.has(uid))quests.set(uid,new Map());if(!quests.get(uid).has(id))quests.get(uid).set(id,false)},

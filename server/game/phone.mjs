@@ -2,6 +2,9 @@
 // Friends and gold are kept by the store (DB 043); parties live only while the server runs.
 // The client sends one action at a time ({do:'friend', name} …) and sees the result in its frame
 // (view): its friends (who is online), its party, invitations, and a short notice.
+import {squareTips} from '../shared/tips.mjs'
+const tipsBot='square-tips'
+const tipsFriend={uid:tipsBot,name:'꿀팁봇',state:'friend',online:true,id:null,bot:true}
 export const carCallPrice=100
 export const partyMax=6
 // 전화: a call rings this long before it counts as missed.
@@ -74,6 +77,12 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
    if(!member(player))return notify(player,'친구는 구글 계정으로 입장해야 쓸 수 있어요.',false)
    const wanted=String(name??'').trim()
    if(!/^[가-힣A-Za-z0-9_]{2,12}$/.test(wanted))return notify(player,'닉네임을 정확히 적어 주세요. (2~12자)',false)
+   if(wanted===tipsFriend.name&&store.setTipsFriend){
+    Promise.resolve().then(()=>store.setTipsFriend(player.uid,true)).then(()=>{
+     player.tipsFriend=true;notify(player,'꿀팁봇과 친구가 됐어요!')
+    },()=>notify(player,'친구 등록을 저장하지 못했어요.',false))
+    return
+   }
    Promise.resolve().then(()=>store.requestFriend(player.uid,wanted)).then(r=>{
     const text={sent:r.name+' 님에게 친구 요청을 보냈어요.',accepted:r.name+' 님과 친구가 됐어요!',already:'이미 친구이거나 요청을 보냈어요.',
      self:'나 자신은 친구로 추가할 수 없어요.',none:'그런 닉네임의 회원이 없어요.',guest:'친구는 구글 계정으로 입장해야 쓸 수 있어요.',full:'친구는 100명까지예요.'}[r.status]
@@ -94,6 +103,12 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
   },
   unfriend(player,{uid}){
    if(!member(player)||typeof uid!=='string')return
+   if(uid===tipsBot&&store.setTipsFriend){
+    Promise.resolve().then(()=>store.setTipsFriend(player.uid,false)).then(()=>{
+     player.tipsFriend=false;notify(player,'꿀팁봇을 친구 목록에서 지웠어요.')
+    },()=>notify(player,'처리하지 못했어요.',false))
+    return
+   }
    Promise.resolve().then(()=>store.removeFriend(player.uid,uid)).then(()=>{notify(player,'친구 목록에서 지웠어요.');load(player.uid);load(uid)},()=>notify(player,'처리하지 못했어요.',false))
   },
   carSeats(player,{car,driver,passenger}){
@@ -109,10 +124,14 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
   // 전화: ring an online friend (their screen shows the call and plays a ringtone).
   call(player,{uid}){
    if(!member(player)||typeof uid!=='string')return
+   if(player.call)return notify(player,'이미 통화 중이에요.',false)
+   if(uid===tipsBot&&player.tipsFriend){
+    player.call={id:++callSerial,role:'out',uid,name:tipsFriend.name,until:now()+950}
+    return
+   }
    const other=byUid(uid)
    if(!friendLists.get(player.uid)?.some(f=>f.uid===uid&&f.state==='friend'))return notify(player,'친구에게만 전화할 수 있어요.',false)
    if(!other)return notify(player,'지금 접속하지 않은 친구예요.',false)
-   if(player.call)return notify(player,'이미 통화 중이에요.',false)
    if(other.call)return notify(player,other.name+' 님은 지금 통화 중이에요.',false)
    const id=++callSerial,until=now()+callRing
    player.call={id,role:'out',peer:other.id,uid,name:other.name,until}
@@ -214,7 +233,14 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
    // A call nobody answered: missed (the one called is told who it was).
    if(player.call){
     const other=peerOf(player)
-    if(!other)player.call=null
+    if(player.call.uid===tipsBot){
+     if(now()>=player.call.until){
+      player.call=null
+      const index=(player.lastTip??Math.floor(Math.random()*squareTips.length))+1
+      player.lastTip=index%squareTips.length
+      tell(player,'꿀팁봇 · '+squareTips[player.lastTip],true)
+     }
+    }else if(!other)player.call=null
     else if(now()>player.call.until){
      const [caller,callee]=player.call.role==='out'?[player,other]:[other,player]
      endCall(caller,'📵 '+callee.name+' 님이 전화를 받지 않았어요.','📞 '+caller.name+' 님의 부재중 전화가 있어요.',false)
@@ -237,6 +263,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
     if(!friendLists.has(player.uid))load(player.uid)
     if(player.phoneOpen||!friendLists.has(player.uid)){
      view.friends=(friendLists.get(player.uid)??[]).map(f=>{const p=f.state==='friend'?byUid(f.uid):null;return {...f,online:!!p,id:p?.id??null}})
+     if(player.tipsFriend)view.friends.push(tipsFriend)
     }else view.friends=(friendLists.get(player.uid)??[]).filter(f=>f.state==='incoming').map(f=>({...f,online:false,id:null}))
    }
    return view

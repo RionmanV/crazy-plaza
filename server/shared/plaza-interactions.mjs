@@ -10,6 +10,7 @@ import {cafeTables,chairSpots} from './boardgames.mjs'
 import {buildings} from './city.mjs'
 import {buildingParts,buildingLocalParts,toWorld,insideBuilding} from './buildings.mjs'
 import {center,clerks,clerkReach} from './center.mjs'
+import {hideTrader,jungleClues} from './jungle.mjs'
 import {estates,mansionSeats,mansionFurniture,mansionInteractionPoints} from './mansion.mjs'
 import {villaSeats,villaFurniture,villaInteractionPoints} from './villas.mjs'
 import {observatoryInteractionPoints} from './observatory.mjs'
@@ -234,6 +235,14 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
   if(!lift&&(bottom===undefined?player.y<1.3:Math.abs(player.y-bottom)<.65)&&Math.hypot(x-player.x,z-player.z)<2.1)candidates.push({kind:'door',id,x,z})
  })
  if(nearFountain(player))candidates.push({kind:'fountain',id:0,...fountainSite})
+ if(Math.abs(player.y??0)<.8){
+  if(Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)<2.4)candidates.push({kind:'hideTrader',id:0,...hideTrader})
+  jungleClues.forEach((clue,id)=>{
+   if(Math.hypot(player.x-clue.x,player.z-clue.z)<1.7)candidates.push({kind:'jungleClue',id,x:clue.x,z:clue.z})
+  })
+  for(const p of players)if(p.wildlife&&p.hp<=0&&p.lootable&&Math.hypot(player.x-p.x,player.z-p.z)<2.4&&clearAt((player.x+p.x)/2,(player.z+p.z)/2,open,0))
+   candidates.push({kind:'wildlifeLoot',id:p.number??Number(p.id),x:p.x,z:p.z})
+ }
  // A 시민봇 close by (not while it is angry): press E to talk.
  for(const p of active)if(p.npc==='citizen'&&!p.angry&&!p.mind?.chase&&Math.abs((p.y??0)-(player.y??0))<1.5&&Math.hypot(p.x-player.x,p.z-player.z)<2.6)
   candidates.push({kind:'talk',id:p.number??0,x:p.x,z:p.z})
@@ -244,7 +253,7 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  for(const p of active)if(p.npc==='aiduck'&&!p.respawnAt&&!(p.hp<=0)&&!((p.car??-1)>=0)&&!((p.bus??-1)>=0)&&Math.abs((p.y??0)-(player.y??0))<1.5&&Math.hypot(p.x-player.x,p.z-player.z)<2.8)
   candidates.push({kind:'aiduck',id:p.home??p.aiduck?.no??0,x:p.x,z:p.z})
  // An NPC made in the admin program (not while it is after someone): E to talk.
- for(const p of active)if(p.npc==='custom'&&!p.monster&&!p.angry&&!p.mind?.chase&&!p.respawnAt&&!(p.hp<=0)&&Math.abs((p.y??0)-(player.y??0))<1.5&&Math.hypot(p.x-player.x,p.z-player.z)<2.6)
+ for(const p of active)if(p.npc==='custom'&&!p.monster&&!p.wildlife&&!p.angry&&!p.mind?.chase&&!p.respawnAt&&!(p.hp<=0)&&Math.abs((p.y??0)-(player.y??0))<1.5&&Math.hypot(p.x-player.x,p.z-player.z)<2.6)
   candidates.push({kind:'npc',id:p.number??0,x:p.x,z:p.z})
  // 코코아 할머니 close by: press E and she asks if you would like a cup of cocoa.
  for(const p of active)if(p.npc==='grandma'&&!(p.frozen>0)&&Math.abs((p.y??0)-(player.y??0))<1.5&&Math.hypot(p.x-player.x,p.z-player.z)<grandma.reach)

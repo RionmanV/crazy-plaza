@@ -63,7 +63,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
   phoneStore:store.friends?store:null,onDonate:(uid,amount)=>store.donate(uid,amount),onCharity:uid=>store.charity(uid),
   onQuest:{start:(uid,id)=>store.startQuest(uid,id),drop:(uid,id)=>store.dropQuest?.(uid,id),finish:(uid,id,reward,repeat,gear)=>store.finishQuest(uid,id,reward,repeat,gear)},
   // 몬스터 빌딩: monsters' gold and 관리인's job rewards.
-  dungeonNpcs:true,onLoot:(uid,amount)=>store.giveGold(uid,amount),
+  dungeonNpcs:true,wildlifeNpcs:true,onLoot:(uid,amount)=>store.giveGold(uid,amount),
   onEquip:(uid,weapon)=>{
   void store.equip(uid,dbWeapon(weapon)).catch(()=>console.error('Weapon save failed'))
  },onCoin:uid=>store.tossFountainCoin(uid),onBuy:(uid,good)=>store.buyGood(uid,good),onBuyCar:store.buyCar?(uid,item)=>store.buyCar(uid,item):undefined,onNap:store.napPay?uid=>store.napPay(uid):undefined,onNapToday:store.napToday?uid=>store.napToday(uid):undefined,
@@ -169,9 +169,9 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
      if(!user&&join?.autoGuest===true)user=await ensureGuest().catch(()=>null)
      else if(user?.guest&&join?.autoGuest===true&&jar[guestName])await store.touchGuest(hash(jar[guestName])).catch(()=>{})
      const appearance=join?.appearance
-     const quests=user&&store.questStates?await store.questStates(user.id).catch(()=>({})):{}
+     const [quests,outdoor]=user?await Promise.all([store.questStates?.(user.id),store.outdoor?.(user.id)]):[]
      const entry=plaza.join(user?(user.nickname||(user.guest?user.name:undefined)):undefined,
-      user?{uid:user.id,quests,gold:user.gold,weapon:allowedWeapon(user,user.weapon)?gameWeapon(user.weapon):'fist',stars:gameStars(user),owned:Object.keys(gameStars(user)),repulsorOwner:isRepulsorOwner(user),gear:user.gear,skills:ownedSkills(user.skills),admin:isAdmin(user),guest:!!user.guest,places:user.places??null}:undefined,appearance,join?.clothing)
+      user?{uid:user.id,quests,outdoor,gold:user.gold,weapon:allowedWeapon(user,user.weapon)?gameWeapon(user.weapon):'fist',stars:gameStars(user),owned:Object.keys(gameStars(user)),repulsorOwner:isRepulsorOwner(user),gear:user.gear,skills:ownedSkills(user.skills),admin:isAdmin(user),guest:!!user.guest,places:user.places??null}:undefined,appearance,join?.clothing)
      if(entry)return json(201,entry)
      return plaza.canJoin(user?.id,isAdmin(user))?json(503,{error:'Plaza is full'}):json(423,{error:'Plaza is locked'})
     }

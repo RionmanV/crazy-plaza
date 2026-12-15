@@ -233,8 +233,17 @@ export class Player {
   this.bamboo.visible=false;this.bamboo.position.y=1.9
   cylinder(this.bamboo,0x94bd54,0,0,0,.055,.075,.46,10)
   this.blades.position.y=.23;this.bamboo.add(this.blades)
-  oval(this.blades,0xcddd72,0,0,0,.63,.055,.105)
-  oval(this.blades,0x9ebf55,0,0,0,.10,.045,.52)
+  oval(this.blades,0xcddd72,0,0,0,.63,.035,.105)
+  const rotorDisc=new T.Mesh(new T.RingGeometry(.15,.72,36),new T.MeshBasicMaterial({
+   color:0xbadf77,side:T.DoubleSide,transparent:true,opacity:.23,depthWrite:false
+  }))
+  rotorDisc.rotation.x=-Math.PI/2;this.blades.add(rotorDisc)
+  for(let i=0;i<3;i++){
+   const sweep=new T.Mesh(new T.RingGeometry(.44,.73,12,1,i*Math.PI*2/3,.87),new T.MeshBasicMaterial({
+    color:0xf0ffd0,side:T.DoubleSide,transparent:true,opacity:.38,depthWrite:false
+   }))
+   sweep.rotation.x=-Math.PI/2;sweep.position.y=.008;this.blades.add(sweep)
+  }
   this.paintRoller.visible=false
   const bar=(from:T.Vector3,to:T.Vector3,radius:number,color:number)=>{
    const span=new T.Vector3().subVectors(to,from),mid=from.clone().lerp(to,.5)

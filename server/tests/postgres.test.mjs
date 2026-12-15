@@ -24,11 +24,35 @@ test('PostgreSQL: NPC 퀘스트 칸별로 진행과 골드·장비 보상을 한
   assert.ok((await store.inventory(id)).gear.includes('straw'))
   await store.dropQuest(id,npc)
   assert.deepEqual(await store.questStates(id),{[extra]:true})
+  const clerk=await store.saveClerkQuests('chief',{host:'chief',quests:[{slot:32}]})
+  assert.equal(await store.saveClerkQuests('chief',{host:'chief',quests:[{slot:32},{slot:33}]}),clerk)
+  assert.equal(await store.saveNpc(clerk,{name:'촌장봇'}),null)
+  await store.startQuest(id,questId(clerk,32))
+  assert.equal((await store.questStates(id))[questId(clerk,32)],false)
+  await store.deleteNpc(clerk)
  }finally{
   if(npc)await store.deleteNpc(npc)
   await store.revoke(hash)
   await store.close()
  }
+})
+
+test('PostgreSQL: 꿀팁봇 등록과 가죽 수량을 저장하고 판매를 중복 처리하지 않는다',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href)
+ const hash=randomBytes(32).toString('hex')
+ try{
+  await store.createGuest(hash)
+  const {id,gold}=await store.session(hash)
+  await store.setTipsFriend(id,true)
+  assert.equal(await store.collectHides(id,3),3)
+  assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:3})
+  const paid=(await Promise.all([store.sellHides(id),store.sellHides(id)])).filter(Boolean)
+  assert.deepEqual(paid,[{sold:3,gold:String(BigInt(gold)+24n)}])
+  assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:0})
+ }finally{await store.revoke(hash);await store.close()}
 })
 
 test('PostgreSQL: 차량별 앞좌석 설정이 집 저장과 재접속 뒤에도 유지된다',

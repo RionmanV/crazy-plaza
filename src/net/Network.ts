@@ -43,7 +43,7 @@ export interface PlayerCommand {
  // 감정표현 (one-shot): which one to play.
  emote?:string
  // 내 차 to call out (gear id), a spot to drive to (null: stop) and an order for a 비서봇.
- phone?:PhoneAction;phoneOpen?:boolean;phonePose?:PhonePose;questDrop?:number;callCar?:string;parkCar?:{car:string;spot:number};homeGuests?:string[];sellHome?:boolean;autoDrive?:[number,number]|null;assistant?:AssistantOrder;aiduck?:DuckOrder;mansion?:MansionAction
+ phone?:PhoneAction;phoneOpen?:boolean;phonePose?:PhonePose;questDrop?:number;clerkQuest?:string;callCar?:string;parkCar?:{car:string;spot:number};homeGuests?:string[];sellHome?:boolean;autoDrive?:[number,number]|null;assistant?:AssistantOrder;aiduck?:DuckOrder;mansion?:MansionAction
 }
 // AI 오리 창 (src/ui/DuckMenu.ts): take a free one, tell yours to follow or wait, send it home.
 export type DuckOrder={no:number;order:'take'|'follow'|'stay'|'release'}
@@ -80,7 +80,7 @@ export interface PlayerSnapshot {
  phonePose?:PhonePose
  ridePush?:number
  clothing?:Apparel
- rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number
+ rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;wildlife?:'tiger'|'leopard';lootable?:boolean
  swept?:boolean
  fireFlash?:number;beaming?:boolean;repulsorLeft?:number;repulsorTotal?:number;rifleLeft?:number;akRounds?:number;akReload?:number;bowDraw?:number;bowShots?:number
  baseballDraw?:number;baseballLeft?:number
@@ -125,7 +125,7 @@ export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept
  |{do:'carSeats';car:string;driver:string[]|null;passenger:string[]|null}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
-export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null}
+export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null;bot?:boolean}
 export type PhoneView={notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
  carSeats?:Record<string,{driver:string[]|null;passenger:string[]|null}>;
  party:{leader:string;members:{id:string;name:string;x:number;z:number;hp:number;max:number;duck?:boolean}[]}|null;friends:PhoneFriend[]|null;duck?:PhoneDuck|null
@@ -244,7 +244,7 @@ export class PlazaNetwork {
  close() {
   this.pendingJumps=[]
   this.playerCount=null
-  this.pendingMansion=undefined;this.mansion={water:[],bays:[],lift:null}
+  this.pendingMansion=undefined;this.pendingClerkQuest=undefined;this.mansion={water:[],bays:[],lift:null}
   if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
   this.sentAppearance=undefined;this.sentClothing=undefined;this.active=false;this.generation++;this.token='';this.id='';this.dialog=null;this.quests=[];this.board=null;this.pendingAct=[];this.players=[];this.cars=[];this.coins=[];this.repulsors={bolts:[],beams:[],impacts:[]};this.gold=null;this.bladeHits=[];this.paint=[];this.drops=[];this.hooks=[];this.toys={portals:[],bananas:[],magnets:[],events:[]};this.busy=false
   this.locked=false;this.fires=[];this.lastCommand=idle();this.pendingCast=undefined;this.pendingBuy=undefined;this.pendingArrow=undefined;this.pendingCall=undefined;this.phoneQueue=[];this.phone=null;this.pendingAuto=undefined;this.pendingOrder=undefined;this.pendingDuck=undefined;this.steer=undefined;this.steerHeld=false;this.pendingInteraction=undefined;this.pendingSeat=undefined;this.chatQueue=[];this.chatSeen=0;this.onChatReset?.()
@@ -275,7 +275,9 @@ export class PlazaNetwork {
  sellHome(){if(this.active)this.pendingSell=true}
  // 퀘스트 창의 포기 (sent once with the next input).
  private pendingDrop?:number
+ private pendingClerkQuest?:string
  dropQuest(id:number){if(this.active)this.pendingDrop=id}
+ clerkQuest(id:string){if(this.active)this.pendingClerkQuest=id}
  phoneAction(action:PhoneAction){if(this.active&&this.phoneQueue.length<8)this.phoneQueue.push(action)}
  autoDrive(goal:[number,number]|null){if(this.active)this.pendingAuto=goal&&[+goal[0].toFixed(1),+goal[1].toFixed(1)]}
  orderAssistant(order:AssistantOrder){if(this.active)this.pendingOrder=order}
@@ -384,6 +386,7 @@ export class PlazaNetwork {
    if(this.pendingGuests){command.homeGuests=this.pendingGuests;this.pendingGuests=undefined}
    if(this.pendingSell){command.sellHome=true;this.pendingSell=false}
    if(this.pendingDrop!==undefined){command.questDrop=this.pendingDrop;this.pendingDrop=undefined}
+   if(this.pendingClerkQuest!==undefined){command.clerkQuest=this.pendingClerkQuest;this.pendingClerkQuest=undefined}
    if(this.phoneOpen)command.phoneOpen=true
    if(this.phoneQueue.length&&performance.now()-this.phoneSent>300){command.phone=this.phoneQueue.shift();this.phoneSent=performance.now()}
    if(this.pendingAuto!==undefined){command.autoDrive=this.pendingAuto;this.pendingAuto=undefined}

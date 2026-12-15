@@ -36,12 +36,12 @@ export const npcMoves = {stand: '제자리', wander: '주변 산책'}
 // Weapons an NPC can swing (the ranged ones need aiming the bots do not do).
 export const npcWeapons = ['fist', 'baton', 'hammer', 'toy_hammer', 'katana']
 export const npcLimit = 40
-export const questGoals = {visit: '장소 가기', talk: 'NPC에게 말 걸기', bring: '물건 가져다주기'}
-export const maxQuestSlot=5
+export const questGoals = {visit: '장소 가기', talk: 'NPC에게 말 걸기', bring: '물건 가져다주기',tipsFriend:'꿀팁봇과 친구 되기'}
+export const maxQuestSlot=60
 const questStride=2**32
 export const questId=(npc,slot=0)=>slot*questStride+npc
 export const questRef=id=>({npc:id%questStride,slot:Math.floor(id/questStride)})
-export const npcQuestEntries=def=>[...(def.quest?[{...def.quest,slot:0}]:[]),...(def.quests??[])].sort((a,b)=>a.slot-b.slot)
+export const npcQuestEntries=def=>[...(def.quest?[{...def.quest,slot:0}]:[]),...(def.quests??[])].filter(q=>!q.archived).sort((a,b)=>a.slot-b.slot)
 export const questRewardItems=Object.fromEntries(Object.entries(gearNames).map(([id,[name]])=>[id,name]))
 export const npcPoses = {stand: '서 있기', crouchCry: '웅크려 울기'}
 // What a bring quest can ask for, and whether a player is holding it.
@@ -125,6 +125,8 @@ export function normalizeNpc(raw) {
    ending: ending.map((line, i) => text(line, 120, `마무리 대화 ${i + 1}`)).filter(l => endingLine(l).text)
   }
   if(q.rewardItem)quest.rewardItem=pick(q.rewardItem,Object.keys(questRewardItems),'보상 장비')
+  if(q.archived!==undefined&&flag(q.archived,'퀘스트 중지'))quest.archived=true
+  if(goal==='tipsFriend'&&quest.repeat)fail('꿀팁봇 친구 목표는 반복 퀘스트로 쓸 수 없어요')
   if(requires.length)quest.requires=[...new Set(requires.map(id=>number(id,1,questId(1e9,maxQuestSlot),'선행 퀘스트 번호',true)))]
   if(q.progress)quest.progress=text(q.progress,200,'진행 중 대사',true)
   if(q.locked)quest.locked=text(q.locked,120,'선행 조건 미충족 대사',true)

@@ -3,6 +3,13 @@ import {clearAt,fall,groundAt,grounded,houseAt,obstacles,playerRadius} from './w
 import {insideMap} from './map-layout.mjs'
 
 export const flightLimit=7.5
+export const bambooCapacity=20
+export function bambooCharge(state,mode,dt){
+ const flying=state.flying&&mode==='bamboo'
+ const charge=state.bambooCharge??bambooCapacity
+ state.bambooCharge=Math.max(0,Math.min(bambooCapacity,charge+(flying?-dt:dt*.1)))
+ if(flying&&state.bambooCharge===0){state.flying=false;state.thrust=0;state.tap=-Infinity}
+}
 const tallest=Math.max(14,...obstacles.map(o=>o.top??0))
 export const flightProfiles={
  bamboo:{limit:flightLimit,speed:10.5,boostSpeed:10.5,vertical:4},
@@ -46,7 +53,7 @@ export function flightGrounded(state,open){
  return grounded(state,open)||state.vy<=0&&state.y===roofHeight&&houseAt(state.x,state.z)>=0
 }
 export function canToggleFlight(state,mode,open){
- return !!mode&&(state.flying||state.y<=flightProfiles[mode].limit&&!flightGrounded(state,open)&&(state.vy>0||state.y>.15))
+ return !!mode&&(state.flying||(mode!=='bamboo'||(state.bambooCharge??bambooCapacity)>=.25)&&state.y<=flightProfiles[mode].limit&&!flightGrounded(state,open)&&(state.vy>0||state.y>.15))
 }
 
 export function flightStep(state,x,z,up,down,time,dt,open,mode='bamboo',run=false){

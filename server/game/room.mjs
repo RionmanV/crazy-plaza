@@ -9,6 +9,7 @@ import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,
 import {emoteIds} from '../shared/emotes.mjs'
 import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
 import {clerks} from '../shared/center.mjs'
+import {hidePrice,jungleAnimals,jungleClues,inJungle} from '../shared/jungle.mjs'
 import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
 import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
@@ -18,7 +19,7 @@ import {observatory,observatoryLevels,canSelectObservatoryFloor} from '../shared
 import {nearCabinPanel,atCabinDoor,moveInCabin} from '../shared/lift-cabin.mjs'
 import {createElevator} from './elevator.mjs'
 import {createPlayground,stepPlayground,pushSeesaw,pushSwing,swingLaunch,spinnerLaunch,spinFlingFrom,swingAirDrag} from '../shared/playground-motion.mjs'
-import {flightStep,flightTap,fallFromFlight,flightGrounded,canToggleFlight,flightMode,flightProfiles} from '../shared/flight.mjs'
+import {flightStep,flightTap,fallFromFlight,flightGrounded,canToggleFlight,flightMode,flightProfiles,bambooCharge,bambooCapacity} from '../shared/flight.mjs'
 import {paintLife,paintLimit,rollStep,paintStep,tools,gadgets} from '../shared/equipment.mjs'
 import {createGadgets} from './gadgets.mjs'
 import {createAssistants,assistantMind} from './assistant.mjs'
@@ -63,7 +64,7 @@ import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/n
 // the new balance, or null when the gold is not enough. clock: wall time for the day/night cycle.
 // citizens: how many 시민봇 walk the plaza (the live server has one; tests ask for them).
 // onQuest: {start(uid, npcId), finish(uid, npcId, reward) -> new gold or null, drop(uid, npcId)} for the admin-made NPCs' quests.
-export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false} = {}) {
+export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false} = {}) {
  const players = new Map()
  const playground=createPlayground()
  // 워터 놀이터's water cannons: where each points and whether it is firing.
@@ -94,7 +95,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // bubble: a private line (an NPC talking to one player) that everyone else still sees as a
  // speech bubble over the speaker, though not in their chat box.
  const say = (text, {from = '', by = '', to = null, system = false, bubble = false, channel = undefined, uids = undefined, names = undefined} = {}) => {
-  const npc=!!by&&[...players.values()].some(p=>p.id===by&&p.npc)
+  const npc=!!by&&(by.startsWith('clerk:')||[...players.values()].some(p=>p.id===by&&p.npc))
   chat.push({id:++chatId,from,by,text,to,system,bubble,npc,channel,uids,names,expires:now()+chatLifetime})
  }
  const expireChat=time=>{
@@ -300,9 +301,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   Object.assign(player,{snack:null,cocoa:0,treat:'cocoa',sliding:-1,roasting:false,car:-1,seat:-1,bus:-1,horn:false,hornUntil:0,waveRide:null,sitting:-1,flying:false,diving:false,surfing:false,swimming:false,swingCarry:0,swingCarryX:0,jetBall:false,jetReady:0,jetHits:new Map(),thrust:0,tap:-Infinity,flightUp:false,flightDown:false,rolling:false,roller:{yaw:0,speed:0},paintFrom:null,slipX:0,slipZ:0,x,z,y,vy:0,hp:player.maxHp,healCredit:0,knockX:0,knockZ:0,hitAt:0,frozenUntil:0,respawnAt:0,dodgeEnd:0,punchAt:0,
    attackReady:0,lastAttackAt:-Infinity,combo:0,stealthUntil:0,ridingLift:null,baseballDrawAt:null})
  }
+ const savedBamboo=new Map()
  const removeStale = time => {
   for(const player of players.values())if(!player.npc&&time-player.seen>4500)depart(player,time)
   for(const [token,until] of replaced)if(until<=time)replaced.delete(token)
+  for(const [uid,saved] of savedBamboo)if(saved.charge+(time-saved.at)/10000>=bambooCapacity)savedBamboo.delete(uid)
  }
  // One duck per account: signing in somewhere else takes over, and the screen that was there
  // is told so (replaced) for ten minutes instead of quietly joining again.
@@ -319,6 +322,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const owned=new Set((account?.owned?.length?account.owned:starterWeapons).filter(w=>Object.hasOwn(weapons,w)))
   return {token,repulsorReady:0,repulsorTotal:0,repulsorHeld:false,repulsorPressAt:null,fireFlash:0,gold:account?.gold??null,tool:'',hookReady:0,arrowReady:0,id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
+   tipsFriend:account?.outdoor?.tips_friend===true,hides:account?.outdoor?.hides??0,
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
  }
  const taxiNotices=new Map()
@@ -328,6 +332,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   else if(who.uid)taxiNotices.set(who.uid,text)
  }
  function depart(player,time=now()){
+  if(player.uid&&player.bambooCharge<bambooCapacity)savedBamboo.set(player.uid,{charge:player.bambooCharge,at:time})
   save(player);rememberSpot(player);players.delete(player.token);closeDialog(player)
   taxis?.left(player,time)
  }
@@ -338,6 +343,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    depart(other);replaced.set(old,now()+10*60*1000)
   }
   const player=newPlayer(randomBytes(24).toString('base64url'),nickname,account)
+  if(savedBamboo.has(player.uid)){
+   const saved=savedBamboo.get(player.uid)
+   player.bambooCharge=Math.min(bambooCapacity,saved.charge+(now()-saved.at)/10000)
+   savedBamboo.delete(player.uid)
+  }
   const {token}=player
   player.savedWeapon=player.weapon
   player.appearance=normalizeAppearance(appearance)
@@ -374,8 +384,18 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // NPCs made in the admin program (shared/npcs.mjs): list = [{id, def}] (all of them; the
  // switched-off ones are left out). New ones appear, changed ones take their new settings at
  // once (moved ones jump to their new spot), removed ones vanish.
+ const clerkQuests=new Map()
+ function* questGivers(){
+  yield* clerkQuests.values()
+  for(const p of players.values())if(p.npc==='custom'&&p.questsOffered?.length)yield p
+ }
  function setNpcs(list){
-  const wanted=new Map(list.filter(n=>n.def.enabled).map(n=>[n.id,n.def]))
+  clerkQuests.clear()
+  for(const {id,def} of list){
+   const clerk=clerks.find(c=>c.id===def.host)
+   if(clerk)clerkQuests.set(clerk.id,{...clerk,id:`clerk:${clerk.id}`,npcId:id,def,questsOffered:npcQuestEntries(def)})
+  }
+  const wanted=new Map(list.filter(n=>n.def.enabled&&!n.def.host).map(n=>[n.id,n.def]))
   for(const [token,p] of players)if(p.npc==='custom'&&!p.builtIn&&!wanted.has(p.npcId))players.delete(token)
   for(const [id,def] of wanted){
    let bot=[...players.values()].find(p=>p.npc==='custom'&&p.npcId===id)
@@ -398,7 +418,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   bot.mind??=customMind()
   if(def.attitude==='gentle')bot.mind.chase=null
  }
- const questGoal=q=>q.goal==='visit'?`(${Math.round(q.x)}, ${Math.round(q.z)}) 근처로 가기`:q.goal==='bring'?`${questItems[q.item]??'물건'}을(를) 들고 가서 E`:`${[...players.values()].find(p=>p.npc==='custom'&&p.npcId===q.npc)?.name??'다른 NPC'}에게 말 걸기`
+ const questDestination=id=>[...questGivers(),...players.values()].find(p=>p.npcId===id)
+ const questGoal=q=>q.goal==='visit'?`(${Math.round(q.x)}, ${Math.round(q.z)}) 근처로 가기`:q.goal==='bring'?`${questItems[q.item]??'물건'}을(를) 들고 가서 E`:
+  q.goal==='tipsFriend'?'휴대폰에서 꿀팁봇을 친구로 추가하기':`${questDestination(q.npc)?.name??'다른 NPC'}에게 말 걸기`
  // Quest steps reach the store one after another per player (taking it before finishing it).
  const questStep=(player,work)=>{player.questWork=(player.questWork??Promise.resolve()).then(work,work);return player.questWork}
  // A quest is done: its reward (once per account, or again every time for a repeat quest), and
@@ -467,11 +489,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // E beside an admin-made NPC: the end of a quest that sent you to it, its own quest (given once
  // per account), or the next of its lines.
  function talkToNpc(player,bot,time){
-  if(!greet(bot,player,time))return
+  if(!bot.def.host&&!greet(bot,player,time))return
   const speak=text=>say(text,{from:bot.name,by:bot.id,to:player.id,bubble:true})
   if(bot.keeper)return talkKeeper(player,bot,speak)
-  for(const giver of players.values()){
-   if(giver.npc!=='custom'||giver===bot)continue
+  for(const giver of questGivers()){
+   if(giver===bot)continue
    const q=giver.questsOffered?.find(q=>q.goal==='talk'&&q.npc===bot.npcId&&questActive(player,giver,q))
    if(q)return finishQuest(player,giver,bot,q)
   }
@@ -514,9 +536,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function checkVisits(player,time){
   if(player.npc||!player.quests?.size||time<(player.visitCheck??0))return
   player.visitCheck=time+250
-  for(const giver of players.values()){
-   if(giver.npc!=='custom'||!giver.questsOffered?.length)continue
-   for(const q of giver.questsOffered)if(q.goal==='visit'&&questActive(player,giver,q)&&Math.hypot(player.x-q.x,player.z-q.z)<=q.radius)finishQuest(player,giver,null,q)
+  for(const giver of questGivers()){
+   for(const q of giver.questsOffered){
+    if(!questActive(player,giver,q))continue
+    if(q.goal==='visit'&&Math.hypot(player.x-q.x,player.z-q.z)<=q.radius||q.goal==='tipsFriend'&&player.tipsFriend)finishQuest(player,giver,null,q)
+   }
   }
  }
  const alive=p=>players.get(p.token)===p&&!p.respawnAt
@@ -595,6 +619,40 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    spawn(bot);bot.yaw=spot.yaw;bot.mind=customMind()
   }
  }
+ function addWildlife(){
+  for(const {kind,x,z} of jungleAnimals){
+   const tiger=kind==='tiger',name=tiger?'정글 호랑이':'정글 표범'
+   const [sx,sz]=[[x,z],[x+2,z],[x,z+3],[x-3,z],[x,z-3]].find(([px,pz])=>clearAt(px,pz,open,0))??[x,z]
+   const bot=addNpc('custom',name,sx,sz,0)
+   Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle})
+   applyNpc(bot,{name,x:sx,z:sz,yaw:0,look:'cat-0',attitude:'hostile',attackable:true,move:'wander',
+    wander:14,pace:tiger?.78:1,chase:tiger?1.9:2.25,hp:tiger?180:130,weapon:'fist',damage:tiger?24:17,sight:tiger?16:19,lines:[]})
+   bot.swing={reach:tiger?2.25:2,windup:tiger?420:320,every:tiger?1500:1220}
+  }
+ }
+ function collectWildlife(player,animal){
+  if(!animal?.lootable||!animal.respawnAt||animal.lootOwner!==(player.uid??player.id))return reply(player,'직접 잡은 동물의 가죽을 챙길 수 있어요.')
+  if(!player.uid||!phoneStore?.collectHides)return reply(player,'가방을 쓰려면 광장에 계정으로 입장해 주세요.')
+  if(spending.has(player.uid))return
+  const amount=animal.lootAmount,death=animal.respawnAt
+  animal.lootable=false;spending.add(player.uid)
+  Promise.resolve().then(()=>phoneStore.collectHides(player.uid,amount)).then(count=>{
+   if(count==null)throw new Error('hide inventory full')
+   player.hides=count;reply(player,`야생동물 가죽 × ${amount} 획득. 정글 잡화상에게 팔 수 있어요.`)
+  }).catch(()=>{
+   if(animal.respawnAt===death)animal.lootable=true
+   reply(player,'가죽을 챙기지 못했어요. 가방을 확인해 주세요.')
+  }).finally(()=>spending.delete(player.uid))
+ }
+ function sellWildlife(player){
+  if(!player.hides||!player.uid||!phoneStore?.sellHides)return reply(player,`정글 잡화상 · 가죽 1장에 ${hidePrice}G에 사요.`)
+  if(spending.has(player.uid))return
+  spending.add(player.uid)
+  Promise.resolve().then(()=>phoneStore.sellHides(player.uid)).then(result=>{
+   if(!result)return
+   player.hides=0;setGold(player.uid,result.gold);reply(player,`가죽 ${result.sold}장 판매 · +${result.sold*hidePrice}G`)
+  },()=>reply(player,'가죽을 팔지 못했어요. 잠시 뒤 다시 시도해 주세요.')).finally(()=>spending.delete(player.uid))
+ }
  // Gold for a player (a monster's drop, a hunting job's reward), then a line saying so.
  function payGold(player,amount,label,after=''){
   if(!player.uid||!onLoot)return reply(player,label+after)
@@ -650,6 +708,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const before=player.hp
   player.hp=Math.max(0,player.hp-damageAfterDefense(damage,player.defense));player.hitAt=now()
   if(before>0&&!player.hp){player.respawnAt=player.hitAt+10000;player.punchAt=0}
+  if(player.wildlife&&before>0&&!player.hp){
+   player.respawnAt=player.hitAt+60000
+   player.lootOwner=by&&!by.npc?by.uid??by.id:null
+   player.lootAmount=2+Math.floor(Math.random()*3)
+   player.lootable=!!player.lootOwner
+  }
   if(player.monster&&before>0&&player.hp<=0)defeated(player,by)
   if(player.npc==='citizen'&&player.hp>0)provoke(player,by,now())
   if(player.npc==='custom'&&player.hp>0&&player.def.attitude!=='gentle')provoke(player,by,now())
@@ -699,6 +763,16 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    running:command.run===true,fire:command.fire===true,
    gas:Number.isFinite(command.gas)?Math.max(-1,Math.min(1,command.gas)):0,
    steer:Number.isFinite(command.steer)?Math.max(-1,Math.min(1,command.steer)):0,yaw:Math.atan2(Math.sin(command.yaw),Math.cos(command.yaw))})
+  if(typeof command.clerkQuest==='string'&&!player.respawnAt&&!player.dialog&&!player.flying&&player.frozenUntil<=time&&
+   player.car<0&&player.bus<0&&player.sitting<0&&time>=player.interactReady){
+   const clerk=clerks.find(c=>c.id===command.clerkQuest)
+   if(clerk&&nearClerk(player,clerk)){
+    const bot=clerkQuests.get(clerk.id)
+    player.interactReady=time+650
+    if(bot?.questsOffered.length||bot&&[...questGivers()].some(g=>g.questsOffered.some(q=>q.goal==='talk'&&q.npc===bot.npcId&&questActive(player,g,q))))talkToNpc(player,bot,time)
+    else reply(player,'지금 받을 수 있는 퀘스트가 없어요.')
+   }
+  }
   if(Number.isSafeInteger(command.seen)&&command.seen>player.chatSeen&&command.seen<=player.chatSent)player.chatSeen=command.seen
   if(typeof command.chat==='string'){
    const id=command.chatRequest
@@ -934,6 +1008,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  function snapshot(player,time){
   expireChat(time)
+  const phoneState=phone.view(player)
   const news=[]
   for(let i=chat.length?Math.max(0,player.chatSeen-chat[0].id+1):0;i<chat.length&&news.length<12;i++){
    const {id,from,by,to,text,system,bubble,npc,channel,uids,names,expires}=chat[i]
@@ -952,13 +1027,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const apartmentElevators=apartmentLifts.map((_,a)=>lifts[apartmentLiftSite(a)].view(time))
   const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators,apartmentTv:[...apartmentTv]}:{}),lift,liftSite:player.ridingLift}
   const quests=[]
-  if(player.quests?.size)for(const bot of occupants){
-   if(bot.npc!=='custom'||!bot.questsOffered?.length)continue
+  if(player.quests?.size)for(const bot of questGivers()){
    for(const q of bot.questsOffered){
     const id=questId(bot.npcId,q.slot)
     if(!player.quests.has(id))continue
     // Where to go, for 지도에 표시: the spot, the NPC to talk to, or (bring) the giver itself.
-    const goal=q.goal==='visit'?q:q.goal==='talk'?occupants.find(p=>p.npc==='custom'&&p.npcId===q.npc)??bot:bot
+    const goal=q.goal==='visit'?q:q.goal==='talk'?questDestination(q.npc)??bot:bot
     quests.push({id,title:q.title,goal:questGoal(q),giver:bot.name,reward:q.reward,
      ...(q.rewardItem?{rewardItem:questRewardItems[q.rewardItem]}:{}),done:player.quests.get(id),repeat:q.repeat===true,x:Math.round(goal.x),z:Math.round(goal.z)})
    }
@@ -969,7 +1043,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    quests.push({id:-1,title:job.title,goal:back?`${keeper.name}에게 돌아가 E`:`${name} ${h.kills}/${job.count}마리 잡기 (${dungeon.name})`,giver:keeper.name,reward:job.reward,done:false,repeat:true,
     x:Math.round(back?keeper.x:dungeon.x),z:Math.round(back?keeper.z:dungeon.z)})
   }
-  return {playerCount,estate,quests,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},nap:napView(player),home:homeView(player),trade:player.trade,charity:player.charity??null,phone:phone.view(player),board:boardView(player),dialog:player.dialog?{name:player.dialog.npc.name,me:player.dialog.lines[player.dialog.index].me,text:player.dialog.lines[player.dialog.index].text,index:player.dialog.index,count:player.dialog.lines.length}:null,repulsors:rays.snapshot(time),gold:player.gold,coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),toys:toys.snapshot(time,player),arrows:arrows.snapshot(time),bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),cars:activeCars().map(car=>carView(car,player)),doors:open,fires:[...fires],props:propSnapshot(knocked,time),chat:news,players:occupants.map(p=>({
+  return {playerCount,estate,quests,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},nap:napView(player),home:homeView(player),trade:player.trade,charity:player.charity??null,phone:phoneState,board:boardView(player),dialog:player.dialog?{name:player.dialog.npc.name,me:player.dialog.lines[player.dialog.index].me,text:player.dialog.lines[player.dialog.index].text,index:player.dialog.index,count:player.dialog.lines.length}:null,repulsors:rays.snapshot(time),gold:player.gold,coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),toys:toys.snapshot(time,player),arrows:arrows.snapshot(time),bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),cars:activeCars().map(car=>carView(car,player)),doors:open,fires:[...fires],props:propSnapshot(knocked,time),chat:news,players:occupants.map(p=>({
+   ...(p===player?{bambooCharge:+(p.bambooCharge??bambooCapacity).toFixed(2),hides:p.hides}:{}),
+   ...(p.wildlife?{wildlife:p.wildlife,lootable:!!p.respawnAt&&p.lootable&&p.lootOwner===(player.uid??player.id)}:{}),
    ...(seats[p.sitting]?.kind==='spinner'&&!p.respawnAt?{ridePush:time-p.seen<300?Math.sign(p.steer??0):0}:{}),
    swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,seatWarp:p.seatWarp!==undefined&&p.seatWarp===p.warped,
@@ -1907,6 +1983,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.interactReady=time+500;return
   }
   const {kind,id}=target
+  if(kind==='wildlifeLoot'){collectWildlife(player,[...players.values()].find(p=>p.number===id));player.interactReady=time+600;return}
+  if(kind==='hideTrader'){sellWildlife(player);player.interactReady=time+650;return}
+  if(kind==='jungleClue'){reply(player,jungleClues[id].text);player.interactReady=time+650;return}
   if(kind==='talk'){
    // A 시민봇 stops, turns to you and says something (only you see the reply).
    const bot=[...players.values()].find(p=>p.npc==='citizen'&&p.number===id)
@@ -2103,6 +2182,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }
   }
   for(const player of players.values()) {
+   if(player.bambooCharge!==undefined||player.tool==='bamboo')bambooCharge(player,player.respawnAt?null:flightMode(player.tool,player.clothing),dt)
    open.barred=barrierFor(player)
    keepOut(player)
    if(player.npc)player.seen=time
@@ -2119,6 +2199,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    // 무적 NPCs shrug off everything: no damage, no push, no ice.
    if(player.npc==='custom'&&!player.def.attackable)Object.assign(player,{hp:player.maxHp,knockX:0,knockZ:0,frozenUntil:0,respawnAt:0})
    if(player.respawnAt) {
+    if(player.npc==='taxi'&&time>=player.respawnAt){spawn(player);taxis?.respawned(player,time);continue}
     player.moving=false
     if(time>=player.respawnAt){spawn(player);if(player.npc==='citizen')player.mind=botMind(player.x,player.z);if(player.npc==='assistant'){player.mind=assistantMind();player.hp=player.maxHp}if(player.npc==='aiduck')ducks?.respawned(player);if(player.npc==='custom'){player.mind=customMind();player.yaw=player.def.yaw*Math.PI/180}}
     continue
@@ -2420,6 +2501,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  if(grandmaNpc)addNpc('grandma',grandma.name,grandma.x,grandma.z,grandma.yaw)
  if(bellNpc)addNpc('bell',bellRinger.name,bellRinger.x,bellRinger.z,bellRinger.yaw)
  if(dungeonNpcs)addDungeon()
+ if(wildlifeNpcs)addWildlife()
  helpers=assistants?createAssistants({players,cars,open,addNpc,alive,reply,setGold,
   speak:(bot,to,text)=>say(text,{from:bot.name,by:bot.id,to:to.id,bubble:true}),
   hire:(uid,desk,price)=>onHire?onHire(uid,desk):{gold:null,price},

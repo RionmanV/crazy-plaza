@@ -300,6 +300,16 @@ test('admin program NPC tab: make, change and delete NPCs (checked, logged, in t
   assert.ok(empty.weapons.some(w=>w.id==='baton'&&w.name==='경찰봉'))
   assert.deepEqual(Object.keys(empty.poses),['stand','crouchCry'])
   assert.ok(Object.keys(empty.goals).includes('bring')&&Object.keys(empty.items).includes('marshmallowPerfect'))
+  const clerkQuests=Array.from({length:32},(_,i)=>({slot:i+1,title:`촌장 퀘스트 ${i+1}`,text:'꿀팁봇과 친구가 되어 봐요.',goal:'tipsFriend'}))
+  const clerk=(await call('/npcs/clerk/chief/quests',{quests:clerkQuests})).body
+  assert.equal(clerk.npcs.length,0)
+  assert.equal(clerk.builtIn.find(row=>row.key==='chief').questHost.def.quests.length,32)
+  const chief=clerk.builtIn.find(row=>row.key==='chief')
+  const visitor=plaza.join('촌장 손님',{uid:'visitor',gold:'100'})
+  plaza._place(visitor.token,chief.x,chief.z+2.7)
+  const meeting=plaza.input(visitor.token,{x:0,z:0,yaw:0,sequence:0,clerkQuest:'chief'})
+  assert.equal(meeting.quests[0]?.title,'촌장 퀘스트 1')
+  assert.equal(meeting.players.some(p=>p.name==='촌장봇'),false)
   assert.equal((await call('/npcs',{name:'a',x:0,z:0,size:3})).status,400)
   assert.equal((await call('/npcs',{name:'a',x:0,z:0,quest:{title:'t',text:'x',goal:'bring',item:'sword'}})).status,400)
   // Wrong values come back as Korean messages.
@@ -308,7 +318,7 @@ test('admin program NPC tab: make, change and delete NPCs (checked, logged, in t
   assert.equal((await call('/npcs',{name:'a',x:99999,z:0})).status,400)
   // Make one with a visit quest: it is in the plaza at once.
   const made=(await call('/npcs',{name:'탐험가',look:'cat-1',x:30,z:30,lines:['안녕'],quest:{title:'분수 가기',text:'분수대에 가 볼래?',goal:'visit',x:0,z:0,radius:5,reward:150,done:'잘했어!'}})).body
-  assert.equal(made.id,1)
+  assert.notEqual(made.id,clerk.id)
   const entry=plaza.join('오리',{uid:'m1',gold:'1000'})
   plaza._place(entry.token,30,31.2)
   let seq=0
@@ -325,17 +335,17 @@ test('admin program NPC tab: make, change and delete NPCs (checked, logged, in t
   await new Promise(done=>setTimeout(done,60))
   plaza._place(entry.token,1,1)
   for(let i=0;i<4;i++){await new Promise(done=>setTimeout(done,60));plaza.tick()}
-  assert.deepEqual(finished,[1])
+  assert.deepEqual(finished,[made.id])
   assert.equal((await store.adminMember('m1')).gold,'1150')
-  assert.deepEqual(await store.questStates('m1'),{1:true})
+  assert.deepEqual(await store.questStates('m1'),{[made.id]:true})
   // Change it: renamed and moved in the plaza; delete it: gone (and the quest record with it).
-  const changed=(await call('/npcs/1',{name:'탐험냥',look:'cat-1',x:20,z:20})).body
+  const changed=(await call(`/npcs/${made.id}`,{name:'탐험냥',look:'cat-1',x:20,z:20})).body
   assert.equal(changed.npcs[0].def.name,'탐험냥')
   await new Promise(done=>setTimeout(done,60))
   frame=send()
   assert.equal(frame.players.find(p=>p.npc==='custom').name,'탐험냥')
   assert.equal((await call('/npcs/9',{name:'x',x:0,z:0})).status,404)
-  assert.deepEqual((await call('/npcs/1/delete',{})).body.npcs,[])
+  assert.deepEqual((await call(`/npcs/${made.id}/delete`,{})).body.npcs,[])
   await new Promise(done=>setTimeout(done,60))
   assert.equal(send().players.some(p=>p.npc==='custom'),false)
   assert.deepEqual(await store.questStates('m1'),{})

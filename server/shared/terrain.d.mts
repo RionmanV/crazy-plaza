@@ -55,6 +55,7 @@ export const bouncePadTop:number
 export function springAt(x:number,z:number):boolean
 export function mudAt(x:number,z:number):boolean
 export function onPath(x:number,z:number):boolean
+export function rightLaneAt(x:number,z:number,forwardX:number,forwardZ:number,halfCar:number):[number,number]|null
 export const pathBoost:number
 export type EditableRoad={key:string;name?:string;width:number;color:string;points:[number,number][];kind:'paved'|'asphalt';drive?:boolean;closed?:boolean}
 export type RoadSpec={key?:string;width:number;color:string;points:number[][];kind?:'trail';asphalt?:boolean;asphaltWidth?:number;lanes?:number;drive?:boolean;closed?:boolean;layer?:import('./map-layout.mjs').RoadLayer}

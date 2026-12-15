@@ -36,17 +36,19 @@ export function createAdminServer({store, plaza, music, port=8090}) {
   gear: Object.entries(gearNames).map(([id,[name]])=>({id,name,kind:gearKind(id)}))
  })
  const builtInWhere = {citizen: '광장 길 (돌아다님)', grandma: '크리스마스트리 옆', bell: '크리스마스트리 앞 자선냄비', dummy: '/허수아비 명령으로 세움'}
- const npcList = async () => ({
-  npcs: await store.npcs(), limit: npcLimit,
+ const npcList = async () => {
+  const rows=await store.npcs()
+  return {
+  npcs: rows.filter(row=>!row.def.host), limit: npcLimit,
   looks: npcLooks.map(({id,name})=>({id,name})), attitudes: npcAttitudes, moves: npcMoves, goals: questGoals, poses: npcPoses, items: questItems,
   questRewards:questRewardItems,maxQuestSlot,
   // The game's own NPCs: only outdoor stationary NPCs have editable coordinates.
   builtIn: [
-   ...clerks.map(c=>({name:c.name,kind:'clerk',where:'크레이지 센터 카운터',x:c.x,z:c.z})),
+   ...clerks.map(c=>({name:c.name,kind:'clerk',key:c.id,where:'크레이지 센터 카운터',x:c.x,z:c.z,questHost:rows.find(row=>row.def.host===c.id)??null})),
    ...(plaza.builtInNpcs?.()??[]).map(n=>({...n,editable:fixedNpcIds.includes(n.kind),where:fixedNpcIds.includes(n.kind)?'실외 고정 NPC':builtInWhere[n.kind]??'광장'}))
   ],
   weapons: npcWeapons.map(id=>({id,name:weapons[id].name,damage:weapons[id].damage[0]}))
- })
+ }}
  // The whitelist with each member's names (members who were removed since drop off).
  const whitelistState = async () => {
   const {enabled, ids} = await store.whitelist()
@@ -55,7 +57,11 @@ export function createAdminServer({store, plaza, music, port=8090}) {
   for (const id of ids) {const m = await store.adminMember(id); if (m) members.push({id, nickname: m.nickname, name: m.name, email: m.email, online: online.has(id)})}
   return {enabled, members}
  }
- const syncNpcs = async () => {const list = await npcList(); plaza.setNpcs?.(list.npcs); return list}
+ const syncNpcs = async () => {
+  const list=await npcList()
+  plaza.setNpcs?.([...list.npcs,...list.builtIn.flatMap(row=>row.questHost?[row.questHost]:[])])
+  return list
+ }
  // A member's whole account, as the program shows it.
  async function account(uid) {
   const member = await store.adminMember(uid)
@@ -219,9 +225,31 @@ export function createAdminServer({store, plaza, music, port=8090}) {
    await store.adminNote(null, 'npc-add', {id, name: def.name})
    return {id, ...await syncNpcs()}
   }
+  const clerkQuest=/^\/npcs\/clerk\/(chief|tips|attendance)\/quests$/.exec(path)
+  if(clerkQuest&&req.method==='POST'){
+   const c=clerks.find(clerk=>clerk.id===clerkQuest[1]),rows=await store.npcs()
+   const prior=rows.find(row=>row.def.host===c.id)
+   const def={...normalizeNpc({name:c.name,x:c.x,z:c.z,look:c.id,quest:body?.quest,quests:body?.quests}),host:c.id}
+   checkQuestChains([...rows.filter(row=>row!==prior),{id:prior?.id??0,def}])
+   const id=await store.saveClerkQuests(c.id,def)
+   await store.adminNote(null,'clerk-quests',{host:c.id})
+   return {id,...await syncNpcs()}
+  }
+  const npcQuests=/^\/npcs\/(\d{1,9})\/quests$/.exec(path)
+  if(npcQuests&&req.method==='POST'){
+   const id=Number(npcQuests[1]),rows=await store.npcs()
+   const old=rows.find(row=>row.id===id&&!row.def.host)
+   if(!old)throw fail(404,'없는 NPC예요')
+   const def=normalizeNpc({...old.def,quest:body?.quest,quests:body?.quests})
+   checkQuestChains(rows.map(row=>row===old?{id,def}:row))
+   if(await store.saveNpc(id,def)==null)throw fail(404,'없는 NPC예요')
+   await store.adminNote(null,'npc-quests',{id})
+   return {id,...await syncNpcs()}
+  }
   const npc = /^\/npcs\/(\d{1,9})(\/delete)?$/.exec(path)
   if (npc&&req.method==='POST') {
    const id = Number(npc[1])
+   if((await store.npcs()).some(row=>row.id===id&&row.def.host))throw fail(400,'센터 NPC 퀘스트는 전용 창에서 관리해 주세요.')
    if (npc[2]) {
     checkQuestChains((await store.npcs()).filter(row=>row.id!==id))
     if (!await store.deleteNpc(id)) throw fail(404, '없는 NPC예요')
@@ -351,7 +379,8 @@ export function createAdminServer({store, plaza, music, port=8090}) {
    if (req.method==='POST') {
     if (!req.headers['content-type']?.startsWith('application/json')) return json(415, {error: 'JSON required'})
     let text = ''
-    for await (const chunk of req) {text += chunk;if (Buffer.byteLength(text)>64*1024) return json(413, {error: 'Too large'})}
+    const limit=path.startsWith('/npcs/')?512*1024:64*1024
+    for await (const chunk of req) {text += chunk;if (Buffer.byteLength(text)>limit) return json(413, {error: 'Too large'})}
     try {body = JSON.parse(text||'null')} catch {return json(400, {error: 'Invalid JSON'})}
    }
    return json(200, await route(req, path, body))

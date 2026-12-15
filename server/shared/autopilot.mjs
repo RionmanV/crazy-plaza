@@ -11,7 +11,7 @@
 //              backs up and plans again around it.
 import {carBlocked,specOf,velocityOf} from './cars.mjs'
 import {waterDepth,circleBlocked} from './world.mjs'
-import {onPath} from './terrain.mjs'
+import {onPath,rightLaneAt} from './terrain.mjs'
 import {insideMap} from './map-layout.mjs'
 import {inCity,buildingAt} from './city.mjs'
 import {insideBuilding} from './buildings.mjs'
@@ -146,7 +146,20 @@ export function planRoute(fromX, fromZ, toX, toZ, budget = 80000, avoid = null, 
  if(lean.length>1&&shortcut([fromX,fromZ],lean[1],Infinity,avoid,kind))lean.shift()
  const last=lean.at(-1)
  if(Math.hypot(last[0]-toX,last[1]-toZ)>.01&&shortcut(last,[toX,toZ],Infinity,avoid,kind))lean.push([toX,toZ])
- return lean
+ if(kind!=='taxi')return lean
+ const shifted=[],width=specOf({kind}).w
+ let a=[fromX,fromZ]
+ for(const b of lean){
+  const dx=b[0]-a[0],dz=b[1]-a[1],distance=Math.hypot(dx,dz)
+  if(distance>14){
+   const lane=t=>rightLaneAt(a[0]+dx*t,a[1]+dz*t,dx/distance,dz/distance,width)
+   const first=lane(.32),last=lane(.68)
+   if(first&&last&&shortcut(a,first,Infinity,avoid,kind)&&shortcut(first,last,Infinity,avoid,kind)&&shortcut(last,b,Infinity,avoid,kind))
+    shifted.push(first,last)
+  }
+  shifted.push(b);a=b
+ }
+ return shifted
 }
 // A straight line from a to b whose cells cost no more than `worst` and that the body fits along.
 function shortcut(a, b, worst, avoid, kind) {
@@ -188,7 +201,9 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  auto.passed ??= new Map()
  for (const o of others) {
   const seen=auto.passed.get(o.id),motion=velocityOf(o)
-  if (seen&&(!taxi||Math.hypot(seen.x-o.x,seen.z-o.z)<2) || (taxi?Math.hypot(motion.x,motion.z):Math.abs(o.speed??0))>1 || Math.hypot(o.x-car.x,o.z-car.z)>30) continue
+  const aheadSpeed=Math.hypot(motion.x,motion.z)
+  const slow=aheadSpeed<=(taxi?2.8:1)
+  if (!slow||seen&&Math.hypot(seen.x-o.x,seen.z-o.z)<2 || Math.hypot(o.x-car.x,o.z-car.z)>30) continue
   if (!onRouteAhead(route, auto.i, car, o, spec.w + specOf(o).l * .6 + 1.4, 30)) continue
   auto.passed.set(o.id,{x:o.x,z:o.z}); auto.avoid ??= new Set()
   const os = specOf(o), fx = Math.sin(o.yaw ?? 0), fz = Math.cos(o.yaw ?? 0)
@@ -284,8 +299,8 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  }
  const brakeMargin=taxi?Math.min(2.5,want*.35):2.5
  const gas = want === 0 ? (speed > .3 ? -1 : 0) : speed < want ? 1 : speed > want + brakeMargin ? -1 : 0
- // Stuck against something: back up turning the other way, then plan again.
- if (gas > 0 && Math.abs(speed) < .8) auto.stuck = (auto.stuck ?? 0) + dt; else auto.stuck = 0
+ // Stuck against something or braking to a full stop behind a blocked lane.
+ if ((gas>0||want===0&&!pedestrian)&&Math.abs(speed)<.8)auto.stuck=(auto.stuck??0)+dt;else auto.stuck=0
  if (auto.stuck > 1.3) {
   auto.stuck = 0; auto.back = 1.1; auto.backSteer = -Math.sign(steer || 1)
   // Whatever stopped it is in front: that cell (and the next one on) is off the next route.

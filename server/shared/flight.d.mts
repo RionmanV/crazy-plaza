@@ -1,6 +1,9 @@
 import type {Apparel} from './apparel.mjs'
 export type FlightMode='bamboo'|'iron'
 type Body={x:number;z:number;y:number;vy:number;bounced?:boolean}
+type FlightState={flying:boolean;tap:number;thrust?:number;bambooCharge?:number}
+export const bambooCapacity:number
+export function bambooCharge(state:FlightState,mode:FlightMode|null,dt:number):void
 export const flightLimit:number
 export const flightProfiles:Record<FlightMode,{limit:number;speed:number;boostSpeed:number;vertical:number}>
 export function flightMode(tool:string,clothing?:Apparel):FlightMode|null
@@ -10,4 +13,4 @@ export function fallFromFlight(state:Body,dt:number,open?:ArrayLike<unknown>,div
 export function flightGrounded(state:Body,open?:ArrayLike<unknown>):boolean
 
 export function flightClear(x:number,z:number,y:number,open?:ArrayLike<unknown>):boolean
-export function canToggleFlight(state:{x:number;y:number;z:number;vy:number;flying:boolean},mode:FlightMode|null,open?:ArrayLike<unknown>):boolean
+export function canToggleFlight(state:Body&{flying:boolean;bambooCharge?:number},mode:FlightMode|null,open?:ArrayLike<unknown>):boolean

@@ -13,7 +13,7 @@ import {repulsor} from '../server/shared/repulsor.mjs'
 import {RifleFx} from './weapons/RifleFx'
 import {BowFx} from './weapons/BowFx'
 import {BladeImpactFx} from './weapons/BladeImpactFx'
-import {flightStep,flightTap,fallFromFlight,flightGrounded,canToggleFlight,flightMode,flightProfiles,flightClear} from '../server/shared/flight.mjs'
+import {flightStep,flightTap,fallFromFlight,flightGrounded,canToggleFlight,flightMode,flightProfiles,flightClear,bambooCapacity} from '../server/shared/flight.mjs'
 import {rollStep,paintStep} from '../server/shared/equipment.mjs'
 import {EquipmentFx} from './weapons/EquipmentFx'
 import {GadgetFx} from './weapons/GadgetFx'
@@ -39,6 +39,7 @@ import {Input} from './core/Input'
 import {Player} from './character/Player'
 import {NpcAvatar,DummyModel,BotModel} from './character/NpcModels'
 import {SlimeModel,GolemModel} from './character/MonsterModels'
+import {WildcatModel} from './character/WildcatModel'
 import {TaxiMeter} from './ui/TaxiMeter'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
@@ -241,7 +242,7 @@ const bladeImpactFx=new BladeImpactFx(scene)
 const arrowFx=new ArrowFx(scene,at=>audio.arrowWhistle(nearTo(at.x,at.z,36)))
 let localFlash=0,localBeam=false
 let ironSound=0
-const flight={flying:false,thrust:0,tap:-Infinity,x:0,y:0,z:0,vy:0,bounced:false}
+const flight={flying:false,thrust:0,tap:-Infinity,x:0,y:0,z:0,vy:0,bounced:false,bambooCharge:bambooCapacity}
 const roller={yaw:0,speed:0,active:false},slip={x:0,z:0,slipX:0,slipZ:0}
 const arsenal=new Arsenal()
 const hotbar=new Hotbar()
@@ -542,7 +543,7 @@ const droppedThings=new Drops(scene)
 const labels=document.querySelector<HTMLElement>('#plaza-names')!
 // 크레이지 센터: the bots behind the counter are drawn here only (they are not players), so
 // nothing can hit, push or freeze them. E across the counter opens the window for each.
-const centerDesk=new CenterDesk(()=>network.visitChief())
+const centerDesk=new CenterDesk(()=>network.visitChief(),clerk=>network.clerkQuest(clerk))
 const talkDialog=new TalkDialog()
 const clerkBots=clerks.map(clerk=>{
  const bot=new BotModel({color:clerk.color,kind:clerk.id});bot.root.position.set(clerk.x,0,clerk.z);bot.root.rotation.y=clerk.yaw;scene.add(bot.root)
@@ -863,7 +864,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  if(!remote){
   // Admin-made NPCs (npc custom) are a robot like the 시민봇 or the center's bots, or an animal duck.
   const robot=snapshot.npc==='custom'?snapshot.robot:null,clerkLook=clerks.find(c=>c.id===robot)
-  const avatar=snapshot.monster==='slime'?new SlimeModel():snapshot.monster==='golem'?new GolemModel():snapshot.npc==='dummy'?new DummyModel():snapshot.npc==='assistant'?new BotModel(assistantLook):snapshot.npc==='citizen'||robot?new BotModel(clerkLook?{color:clerkLook.color,kind:clerkLook.id}:undefined):new Player(snapshot.appearance)
+  const avatar=snapshot.wildlife?new WildcatModel(snapshot.wildlife):snapshot.monster==='slime'?new SlimeModel():snapshot.monster==='golem'?new GolemModel():snapshot.npc==='dummy'?new DummyModel():snapshot.npc==='assistant'?new BotModel(assistantLook):snapshot.npc==='citizen'||robot?new BotModel(clerkLook?{color:clerkLook.color,kind:clerkLook.id}:undefined):new Player(snapshot.appearance)
   if(snapshot.npc==='grandma'&&avatar instanceof Player)avatar.dressGrandma()
   if(snapshot.npc==='aiduck'&&avatar instanceof Player)avatar.dressRobotDuck()
   if(snapshot.npc==='bell'&&avatar instanceof Player){avatar.dressBellRinger();avatar.onBellRing=strength=>audio.handBell(strength*nearTo(avatar.root.position.x,avatar.root.position.z,14))}
@@ -1025,6 +1026,7 @@ renderer.setAnimationLoop((now:number)=>{
  noteFrame(oldX,oldZ,lastFrameAt)
  const actions=input.actions()
  const self=network.players.find(p=>p.id===network.id)
+ inventory.setHides(self?.hides??0)
  const inBus=(self?.bus??-1)>=0&&(self?.car??-1)<0
  // The big map wants the mouse too (dragging, zooming, pins), like the 가방.
  const mouseWindow=pointerWindowOpen()||!map.map.hidden
@@ -1182,6 +1184,8 @@ renderer.setAnimationLoop((now:number)=>{
  const space=!swept&&!seat&&canAct&&alive&&!rolling&&(self?.car??-1)<0&&actions.jump
  const rideJump=(seat?.kind==='seesaw'||seat?.kind==='swing'||seat?.kind==='spinner')&&canAct&&alive&&actions.jump
  const mode=flightMode(tool,inventory.clothing)
+ flight.bambooCharge=self?.bambooCharge??bambooCapacity
+ if(mode==='bamboo'&&flight.bambooCharge<=0)flight.flying=false
  if(!mode||!alive||(self?.car??-1)>=0||pos.y>flightProfiles[mode].limit+.01)flight.flying=false
  Object.assign(flight,{x:pos.x,z:pos.z,y:pos.y,vy})
  const onGround=flightGrounded(flight,network.doors)
@@ -1771,7 +1775,7 @@ renderer.setAnimationLoop((now:number)=>{
    const owedTaxi=network.cars.find(c=>c.taxi?.passenger===network.id&&['suspect','settle','chase','shoot'].includes(c.taxi.mode))
    taxiMeter.update(inTaxi?riding?.taxi??null:owedTaxi?.taxi??null,inTaxi,network.id,pickup?Math.round(Math.hypot(pickup.x-pos.x,pickup.z-pos.z)):undefined)
   }
-  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
+  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},visibleOthers.filter(p=>!p.wildlife),network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
   hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
@@ -1801,7 +1805,8 @@ renderer.setAnimationLoop((now:number)=>{
   const dropping=onFoot&&snackHeld&&!keepsHeld(target?.kind)
  // E: seats, things to use, bus doors. F: boarding, getting off any vehicle, a bus seat from the aisle.
  const action=!!(scope||seat||target||dropping||camperUse||busSeat>=0||camperRest||nearLiftPanel&&!mansionControls.panelOpen)
-  const info=rayPitch||flight.flying&&mode==='iron'||snackHeld||!!riding||inBus
+  const bambooStatus=mode==='bamboo'&&(flight.flying||flight.bambooCharge<bambooCapacity)
+  const info=rayPitch||flight.flying&&mode==='iron'||bambooStatus||snackHeld||!!riding||inBus
   const fKey=!!(vehicle||riding&&!camperRest||busEnter||camperEnter||busExit)
   input.showBoard(!!riding||busExit,alive&&fKey)
   prompt.hidden=!alive||!(action||fKey||terrain||info)
@@ -1851,6 +1856,9 @@ renderer.setAnimationLoop((now:number)=>{
   }
   else if(target?.kind==='talk')promptText.textContent='시민봇과 대화'
   else if(target?.kind==='npc')promptText.textContent=(network.players.find(p=>p.npc==='custom'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)?.name??'NPC')+'와 대화'
+  else if(target?.kind==='wildlifeLoot')promptText.textContent='가죽 챙기기'
+  else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 판매 (장당 8G)'
+  else if(target?.kind==='jungleClue')promptText.textContent='숲의 흔적 살펴보기'
   else if(target?.kind==='grandma')promptText.textContent='코코아 할머니와 이야기'
   else if(target?.kind==='food'){const stall=foodStalls[target.id];promptText.textContent=stall?`${stall.name}에게 ${foodNames[stall.food as keyof typeof foodNames]} 받기 (무료)`:''}
   else if(target?.kind==='bell')promptText.textContent='구세군과 이야기'
@@ -1901,6 +1909,7 @@ renderer.setAnimationLoop((now:number)=>{
    promptText.textContent='3D 시점 · '+(height>.15?'상향':height<-.15?'하향':'수평')+' · U 끄기 · 휠: 거리'
   }
   else if(flight.flying&&mode==='iron')promptText.textContent=(flight.thrust>.22?'가속 비행':'슈트 비행')+' · 고도 '+Math.round(pos.y)+'m'
+  else if(bambooStatus)promptText.textContent=`헬리콥터 ${flight.bambooCharge.toFixed(1)} / ${bambooCapacity}초`+(flight.flying?'':' · 충전 중')
   else promptText.textContent=terrain
   if(touchScreen){
    // Phones and tablets: keys named by their touch buttons (keyless), and in a vehicle (the 내리기
@@ -1984,7 +1993,7 @@ renderer.setAnimationLoop((now:number)=>{
  // Every material's shader, built now for the steady light count (SteadyLights.ts) instead of
  // freezing the game the first time each comes into view.
  loadingProgress(.86,'그림 준비 중…');await nextPaint()
- try{await prepareShaders(renderer,scene,camera.active)}catch(error){console.warn('셰이더 준비 실패',error)}
+ try{await prepareShaders(renderer,scene,camera.active);await spellFx.warmIce(renderer,camera.active)}catch(error){console.warn('셰이더 준비 실패',error)}
  const startSpot=new T.Vector3(0,0,5),since=performance.now()
  warmRush(40)
  for(;;){

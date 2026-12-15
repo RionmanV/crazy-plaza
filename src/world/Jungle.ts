@@ -1,12 +1,30 @@
 import * as T from 'three'
 import {box,cylinder,blob,material,seeGroup} from '../core/shapes'
-import {giantTrees} from '../../server/shared/jungle.mjs'
+import {giantTrees,hideTrader,jungleClues} from '../../server/shared/jungle.mjs'
 import {random} from '../../server/shared/random.mjs'
 
 const canopy=[0x3f7a45,0x4c8a4a,0x357040,0x5a9450,0x2f6638]
 export class Jungle{
  constructor(root:T.Group){
   giantTrees.forEach(([x,z,r,h],i)=>this.giant(root,x,z,r,h,i))
+  for(const [i,{x,z}] of jungleClues.entries()){
+   for(let j=0;j<4;j++){
+    const track=blob(root,0x6a7250,x+Math.sin(i+j)*.23,.026,z-.58+j*.38,.16,.036,.23)
+    track.rotation.y=i
+   }
+  }
+  const {x,z}=hideTrader
+  const trade=new T.Group();trade.position.set(x,0,z);root.add(trade)
+  for(const xx of [-1.1,1.1]){
+   box(trade,0x755236,xx,.65,-.5,.12,1.3,.14)
+   box(trade,0x755236,xx,1.15,.35,.12,2.3,.14)
+  }
+  const awning=box(trade,0x729560,0,1.84,-.1,2.55,.1,1.3)
+  awning.rotation.x=-.5
+  box(trade,0x9f714a,0,.48,-.47,2,.18,.7)
+  for(const [xx,c] of [[-.62,0xbf8a58],[.04,0xcda779],[.59,0x987152]] as const){
+   box(trade,c,xx,.64,-.51,.49,.14,.43)
+  }
  }
  private giant(root:T.Group,x:number,z:number,r:number,h:number,i:number){
   const s=seeGroup(root)

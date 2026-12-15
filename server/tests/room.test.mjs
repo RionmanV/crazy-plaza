@@ -29,6 +29,67 @@ function scenario(hooks) {
 }
 function player(snapshot,id){return snapshot.players.find(p=>p.id===id)}
 
+test('대나무 헬리콥터는 20초에 꺼지고 10초 대기하면 1초 충전된다',async()=>{
+ const {bambooCharge,canToggleFlight}=await import('../shared/flight.mjs')
+ const body={x:0,z:10,y:2,vy:0,flying:true,tap:10}
+ bambooCharge(body,'bamboo',19.9)
+ assert.ok(body.flying)
+ bambooCharge(body,'bamboo',.11)
+ assert.equal(body.flying,false)
+ assert.equal(canToggleFlight(body,'bamboo',[]),false)
+ bambooCharge(body,'bamboo',10)
+ assert.equal(body.bambooCharge,1)
+ assert.equal(canToggleFlight(body,'bamboo',[]),true)
+ body.flying=true
+ bambooCharge(body,'iron',10)
+ assert.ok(body.flying)
+ assert.equal(body.bambooCharge,2)
+})
+
+test('정글 사냥에서 가죽을 한 번만 줍고 잡화상에게 판다',async()=>{
+ const {hideTrader,hidePrice}=await import('../shared/jungle.mjs')
+ let hides=0
+ const store={friends:async()=>[],collectHides:async(_,n)=>(hides+=n),sellHides:async()=>{const sold=hides;hides=0;return {sold,gold:String(100+sold*hidePrice)}}}
+ const {room,advance,connect}=scenario({wildlifeNpcs:true,phoneStore:store})
+ const a=connect('사냥꾼',{uid:'hunter',gold:'100'}),b=connect('다른 손님',{uid:'other'})
+ const animal=a.send().players.find(p=>p.wildlife==='tiger')
+ room._hurt(animal.id,999,a.token)
+ room._place(a.token,animal.x,animal.z);room._place(b.token,animal.x,animal.z)
+ advance(50)
+ assert.equal(b.send().players.find(p=>p.id===animal.id).lootable,false)
+ assert.equal(a.send({interact:true,interactId:1}).players.find(p=>p.id===animal.id).lootable,false)
+ await new Promise(setImmediate)
+ assert.ok(hides>=2&&hides<=4)
+ const earned=hides
+ advance(650);a.send({interact:true,interactId:2})
+ await new Promise(setImmediate)
+ assert.equal(hides,earned)
+ room._place(a.token,hideTrader.x,hideTrader.z)
+ advance(650);a.send({interact:true,interactId:3})
+ await new Promise(setImmediate)
+ advance(50)
+ assert.equal(player(a.send(),a.id).hides,0)
+ assert.equal(hides,0)
+})
+
+test('닉네임으로 꿀팁봇을 추가하고 전화하면 발신자에게만 팁이 온다',async()=>{
+ const saved=[]
+ const {advance,connect}=scenario({phoneStore:{friends:async()=>[],setTipsFriend:async(...args)=>saved.push(args)}})
+ const a=connect('친구',{uid:'member'}),b=connect('구경꾼',{uid:'other'})
+ a.send({phone:{do:'friend',name:'꿀팁봇'},phoneOpen:true})
+ await new Promise(setImmediate)
+ advance(300)
+ const bot=a.send({phoneOpen:true}).phone.friends.find(f=>f.bot)
+ assert.equal(bot.name,'꿀팁봇')
+ assert.equal(bot.id,null)
+ assert.deepEqual(saved,[['member',true]])
+ advance(50)
+ assert.equal(a.send({phone:{do:'call',uid:bot.uid},phoneOpen:true}).phone.call.role,'out')
+ advance(1000)
+ assert.ok(a.send().chat.some(message=>message.text.startsWith('꿀팁봇 · ')))
+ assert.equal(b.send().chat.some(message=>message.text.startsWith('꿀팁봇 · ')),false)
+})
+
 test('시민봇은 여러 공격자를 기억하고 가까운 공격자가 쓰러지면 다른 쪽을 쫓는다',async()=>{
  const {botMind,provoke,think}=await import('../game/bots.mjs')
  const bot={x:10,z:10,y:0,yaw:0,mind:botMind(10,10)}

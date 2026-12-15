@@ -365,7 +365,7 @@ export class Phone{
   if(f.online){
    acts.append(this.dialButton(f.name+' 님에게 전화 걸기',()=>this.host.send({do:'call',uid:f.uid})))
    const talk=this.action('💬','phone-btn-icon',()=>{this.close(false);this.host.talk(f.uid,f.name)})
-   talk.title='대화하기';talk.setAttribute('aria-label',f.name+' 님과 대화하기');acts.append(talk)
+   talk.title='대화하기';talk.setAttribute('aria-label',f.name+' 님과 대화하기');if(!f.bot)acts.append(talk)
   }
   const more=el('details','phone-more');more.append(el('summary','','더보기'))
   if(f.online&&f.id&&!inParty){
@@ -384,14 +384,17 @@ export class Phone{
   const form=el('form','phone-search')
   const input=el('input');input.placeholder='친구 닉네임';input.maxLength=12;input.autocomplete='off';input.spellcheck=false
   const go=el('button','phone-btn phone-btn-main','요청');go.type='submit'
+  const candidate=this.action('꿀팁봇 · 친구 추가','phone-btn-soft',()=>form.requestSubmit())
+  candidate.hidden=true
+  input.oninput=()=>{candidate.hidden=input.value.trim()!=='꿀팁봇'}
   form.append(input,go)
   form.onsubmit=event=>{
    event.preventDefault()
    const name=input.value.trim()
    if(!/^[가-힣A-Za-z0-9_]{2,12}$/.test(name)){this.say('닉네임은 2~12자 한글·영문·숫자예요.',false);return}
-   this.host.send({do:'friend',name});input.value=''
+   this.host.send({do:'friend',name});input.value='';candidate.hidden=true
   }
-  body.append(el('p','phone-lead','닉네임을 정확히 적으면 친구 요청을 보내요. 상대가 수락하면 친구가 돼요.'),form)
+  body.append(el('p','phone-lead','닉네임을 정확히 적으면 친구 요청을 보내요. 상대가 수락하면 친구가 돼요.'),form,candidate)
   const friends=new Set(view?.friends?.map(f=>f.name)??[])
   const near=this.nearby().filter(p=>!friends.has(p.name))
   body.append(this.section('근처에 있는 사람',...(near.length?near.map(p=>{

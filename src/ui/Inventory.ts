@@ -50,6 +50,12 @@ export const toolIcons:Record<ToolName,string>={
 // right-click or the 장착 button equips it. 강화 merges two copies into one more star.
 // Only weapons the account owns are shown. More than 8 in a tab: ◀ ▶ under the grid turn the page.
 export class Inventory {
+ private hides=0
+ setHides(count:number){
+  if(count===this.hides)return
+  this.hides=count
+  if(this.open&&this.category==='misc')this.renderMisc()
+ }
  private readonly panel=document.querySelector<HTMLElement>('#inventory')!
  private readonly grid=this.panel.querySelector<HTMLElement>('.inventory-grid')!
  private readonly info=this.panel.querySelector<HTMLElement>('.inventory-info')!
@@ -217,6 +223,9 @@ export class Inventory {
   const stock=Array.from(this.arsenal.gear).filter(id=>!Object.hasOwn(tools,id)&&!Object.hasOwn(apparel,id)&&!Object.hasOwn(ownedCars,id))
   const list=document.createElement('ul')
   list.className='inventory-misc'
+  if(this.hides){
+   const row=document.createElement('li');row.textContent=`야생동물 가죽 x ${this.hides}`;list.append(row)
+  }
   for(const id of stock){
    const row=document.createElement('li')
    row.textContent=gearNames[id][0]+' x 1'

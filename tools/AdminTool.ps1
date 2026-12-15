@@ -408,6 +408,7 @@ function Connect-Server([bool]$production) {
        <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
          <TextBlock x:Name="NpcTitle" FontSize="17" FontWeight="Bold" Text="새 NPC" Margin="0,0,0,10" TextWrapping="Wrap"/>
+         <Button x:Name="NpcQuestManage" Content="퀘스트 관리" HorizontalAlignment="Left" Margin="0,0,0,10"/>
          <GroupBox Header="기본">
           <WrapPanel>
            <TextBlock Text="이름" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -473,11 +474,9 @@ function Connect-Server([bool]$production) {
            <TextBox x:Name="NpcLines" AcceptsReturn="True" Height="90" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
           </StackPanel>
          </GroupBox>
-         <GroupBox Header="퀘스트">
+         <GroupBox x:Name="NpcQuestForm" Header="퀘스트" Visibility="Collapsed">
           <StackPanel>
            <WrapPanel Margin="0,0,0,6">
-            <TextBlock Text="퀘스트 칸" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <ComboBox x:Name="NpcQuestSlot" Width="90" Margin="0,0,12,0"/>
             <TextBlock x:Name="NpcQuestCode" VerticalAlignment="Center"/>
            </WrapPanel>
            <CheckBox x:Name="NpcQuestOn" Content="퀘스트 주기" Margin="0,0,0,6"/>
@@ -492,7 +491,10 @@ function Connect-Server([bool]$production) {
             <TextBlock Text="보상 장비" Margin="0,0,0,3"/>
             <ComboBox x:Name="NpcQuestGear" Margin="0,0,0,6"/>
             <TextBlock Text="선행 퀘스트 코드 (예: 12, 8:2 · 모두 완료하면 열려요)" Margin="0,0,0,3"/>
-            <TextBox x:Name="NpcQuestRequires" MaxLength="130" Margin="0,0,0,6"/>
+            <DockPanel Margin="0,0,0,6">
+             <Button x:Name="NpcQuestPickRequires" DockPanel.Dock="Right" Content="목록에서 고르기" Margin="6,0,0,0"/>
+             <TextBox x:Name="NpcQuestRequires" MaxLength="130"/>
+            </DockPanel>
             <TextBlock Text="선행 퀘스트를 완료하지 않았을 때 대사 (선택)" Margin="0,0,0,3"/>
             <TextBox x:Name="NpcQuestLocked" MaxLength="120" Margin="0,0,0,6"/>
             <TextBlock Text="부탁하는 말 (퀘스트를 줄 때)" Margin="0,0,0,3"/>
@@ -692,7 +694,7 @@ foreach ($name in 'Target','ConnectButton','RefreshButton','Status','SearchButto
  'CatalogGrid','LogRefresh','LogGrid','MusicTab','MusicRefresh','MusicTitle','MusicUpload','MusicAdd','MusicLibrary','MusicUp','MusicDown','MusicRemove','MusicPlaylist','MusicNow',
  'NpcTab','NpcNew','NpcRefresh','NpcCount','NpcList','NpcSave','NpcDelete','NpcTitle','NpcName','NpcLook','NpcEnabled','NpcX','NpcZ','NpcYaw','NpcWho','NpcWhere',
  'NpcAttitude','NpcAttackable','NpcHp','NpcWeapon','NpcDamage','NpcSight','NpcRespawn','NpcMove','NpcWander','NpcPace','NpcLines','NpcQuestOn','NpcQuestPanel',
- 'NpcQuestSlot','NpcQuestCode','NpcQuestGear','NpcQuestRequires','NpcQuestLocked','NpcQuestProgress',
+ 'NpcQuestForm','NpcQuestManage','NpcQuestCode','NpcQuestGear','NpcQuestRequires','NpcQuestPickRequires','NpcQuestLocked','NpcQuestProgress',
 'NpcQuestTitle','NpcQuestReward','NpcQuestText','NpcQuestGoal','NpcVisitPanel','NpcQuestX','NpcQuestZ','NpcQuestRadius','NpcQuestWhere','NpcTalkPanel','NpcQuestNpc','NpcQuestDone','NpcSize','NpcPose','NpcBringPanel','NpcQuestItem','NpcQuestEnding','NpcQuestRepeat','WhiteTab','WhiteMode','WhiteAdd','WhiteRemove','WhiteRefresh','WhiteCount','WhiteList','SettingsTab','AssistantPrice','SettingsSave','SettingsRefresh','GachaTab','GachaMachine','GachaPrice','GachaSave','GachaRefresh','GachaPrize','GachaAdd','GachaRemove','GachaPrizes',
 'ChiefGiftEnabled','ChiefGiftLine','ChiefGiftItem','ChiefGiftNewCampaign','ChiefGiftCampaign','ChiefGiftSave','ChiefGiftReload','DealerGoods','DealerSave','DealerReload','ShopPick','ShopGoods','ShopSave','ShopReload','HomeGrid','HomeSave','HomeRelease','HomeReload') { $ui[$name] = $Window.FindName($name) }
 if ($CheckUi) { 'UI OK'; return }
@@ -1174,14 +1176,10 @@ function Show-Npcs($data, $select = $null) {
  Set-Options $ui.NpcQuestGoal (Get-MapOptions $data.goals)
  Set-Options $ui.NpcPose (Get-MapOptions $data.poses)
  Set-Options $ui.NpcQuestItem (Get-MapOptions $data.items)
- $script:NpcQuestFilling = $true
- Set-Options $ui.NpcQuestSlot @(0..([int]$data.maxQuestSlot) | ForEach-Object {
-  [pscustomobject]@{ Id = $_; Name = $(if ($_ -eq 0) { '기본' } else { "추가 $_" }) }
- })
- $script:NpcQuestFilling = $false
  Set-Options $ui.NpcQuestGear (@([pscustomobject]@{Id='';Name='없음'}) + @(Get-MapOptions $data.questRewards | Sort-Object Name))
  Set-Options $ui.NpcWeapon @(@($data.weapons) | ForEach-Object { [pscustomobject]@{ Id = $_.id; Name = "$($_.name) (기본 공격력 $($_.damage))" } })
- Set-Options $ui.NpcQuestNpc @(@($data.npcs) | ForEach-Object { [pscustomobject]@{ Id = [int]$_.id; Name = "#$($_.id) $($_.def.name)" } })
+ $targets = @($data.npcs; $data.builtIn | ForEach-Object { $_.questHost }) | Where-Object { $_.def }
+ Set-Options $ui.NpcQuestNpc @($targets | ForEach-Object { [pscustomobject]@{ Id = [int]$_.id; Name = "#$($_.id) $($_.def.name)" } })
  $shortAttitude = @{ gentle = '온화'; neutral = '중립'; hostile = '공격' }
  $rows = New-Object Collections.ObjectModel.ObservableCollection[object]
  foreach ($n in @($data.npcs)) {
@@ -1213,7 +1211,7 @@ function Load-Npcs($select = $null) {
 function Update-QuestPanels {
  $ui.NpcQuestPanel.IsEnabled = [bool]$ui.NpcQuestOn.IsChecked
  $goal = $ui.NpcQuestGoal.SelectedValue
- $ui.NpcVisitPanel.Visibility = $(if ($goal -eq 'talk' -or $goal -eq 'bring') { 'Collapsed' } else { 'Visible' })
+ $ui.NpcVisitPanel.Visibility = $(if ($goal -eq 'visit') { 'Visible' } else { 'Collapsed' })
  $ui.NpcTalkPanel.Visibility = $(if ($goal -eq 'talk') { 'Visible' } else { 'Collapsed' })
  $ui.NpcBringPanel.Visibility = $(if ($goal -eq 'bring') { 'Visible' } else { 'Collapsed' })
 }
@@ -1222,9 +1220,12 @@ function Fill-Npc($id, $d) {
  $ui.NpcTitle.Text = $(if ($id) { "NPC #$id · $($d.name)" } else { '새 NPC (저장하면 만들어져요)' })
  $ui.NpcDelete.IsEnabled = [bool]$id
  $ui.NpcSave.IsEnabled = $true
+ $ui.NpcQuestManage.IsEnabled = [bool]$id
  $ui.NpcSave.Content = '저장 (광장에 바로 반영)'
  $ui.NpcX.IsEnabled = $true; $ui.NpcZ.IsEnabled = $true; $ui.NpcWhere.IsEnabled = $true; $ui.NpcYaw.IsEnabled = $true
- foreach ($group in $ui.NpcTitle.Parent.Children) { if ($group -is [Windows.Controls.GroupBox]) { $group.Visibility = 'Visible' } }
+ foreach ($group in $ui.NpcTitle.Parent.Children) {
+  if ($group -is [Windows.Controls.GroupBox] -and $group -ne $ui.NpcQuestForm) { $group.Visibility = 'Visible' }
+ }
  $ui.NpcSize.Text = "$(if ($null -ne $d.size) { $d.size } else { 1 })"; $ui.NpcPose.SelectedValue = $(if ($d.pose) { $d.pose } else { 'stand' })
  $ui.NpcName.Text = $d.name; $ui.NpcLook.SelectedValue = $d.look; $ui.NpcEnabled.IsChecked = [bool]$d.enabled
  $ui.NpcX.Text = "$($d.x)"; $ui.NpcZ.Text = "$($d.z)"; $ui.NpcYaw.Text = "$($d.yaw)"
@@ -1236,15 +1237,12 @@ function Fill-Npc($id, $d) {
  $script:NpcQuestDrafts = @{0 = $d.quest}
  foreach ($extra in $d.quests) { if ($extra) { $script:NpcQuestDrafts[[int]$extra.slot] = $extra } }
  $script:NpcQuestSlot = 0
- $script:NpcQuestFilling = $true
- $ui.NpcQuestSlot.SelectedValue = 0
- $script:NpcQuestFilling = $false
  Fill-Quest $d.quest
 }
 function Fill-Quest($q) {
  $ui.NpcQuestCode.Text = $(if (-not $script:NpcId) { '저장하면 코드가 생겨요.' }
   elseif ($script:NpcQuestSlot -eq 0) { "연결 코드  $script:NpcId" } else { "연결 코드  ${script:NpcId}:$script:NpcQuestSlot" })
- $ui.NpcQuestOn.IsChecked = [bool]$q
+ $ui.NpcQuestOn.IsChecked = [bool]$q -and -not $q.archived
  if (-not $q) { $q = [pscustomobject]@{ title = ''; text = ''; goal = 'visit'; x = 0; z = 0; radius = 4; npc = 0; item = 'marshmallowPerfect'; reward = 100; done = ''; ending = @() } }
  $ui.NpcQuestItem.SelectedValue = $(if ($q.item) { $q.item } else { 'marshmallowPerfect' })
  $ui.NpcQuestRepeat.IsChecked = [bool]$q.repeat
@@ -1270,6 +1268,7 @@ function Show-BuiltInNpc($b) {
  foreach ($group in $ui.NpcTitle.Parent.Children) { if ($group -is [Windows.Controls.GroupBox] -and $group.Header -ne '위치') { $group.Visibility = 'Collapsed' } }
  $ui.NpcX.IsEnabled = $canMove; $ui.NpcZ.IsEnabled = $canMove; $ui.NpcWhere.IsEnabled = $canMove; $ui.NpcYaw.IsEnabled = $false
  $ui.NpcSave.Content = '위치 저장'; $ui.NpcSave.IsEnabled = $canMove; $ui.NpcDelete.IsEnabled = $false
+ $ui.NpcQuestManage.IsEnabled = $b.kind -eq 'clerk'
 }
 function Clear-Npc {
  $script:NpcFilling = $true; $ui.NpcList.SelectedItem = $null; $script:NpcFilling = $false
@@ -1294,9 +1293,12 @@ function Read-Npc {
   size = (Read-Number $ui.NpcSize '크기'); pose = $ui.NpcPose.SelectedValue
   lines = $lines
  }
- $script:NpcQuestDrafts[$script:NpcQuestSlot] = Read-Quest
- $def.quest = $script:NpcQuestDrafts[0]
- $def.quests = @(foreach ($slot in ($script:NpcQuestDrafts.Keys | Sort-Object)) {
+ $quests = Get-QuestDraft
+ $def.quest = $quests.quest; $def.quests = $quests.quests
+ return $def
+}
+function Get-QuestDraft {
+ return @{ quest = $script:NpcQuestDrafts[0]; quests = @(foreach ($slot in ($script:NpcQuestDrafts.Keys | Sort-Object)) {
   $draft = $script:NpcQuestDrafts[$slot]
   if ($slot -gt 0 -and $draft) {
    $copy = [ordered]@{slot = $slot}
@@ -1304,10 +1306,20 @@ function Read-Npc {
    else { foreach ($prop in $draft.PSObject.Properties) { if ($prop.Name -ne 'slot') { $copy[$prop.Name] = $prop.Value } } }
    $copy
   }
- })
- return $def
+ }) }
 }
 function Read-Quest {
+ if (-not $ui.NpcQuestOn.IsChecked) {
+  $prior=$script:NpcQuestDrafts[$script:NpcQuestSlot]
+  if (-not $prior.title) { return }
+  $paused=[ordered]@{archived=$true}
+  if ($prior -is [Collections.IDictionary]) {
+   foreach($key in $prior.Keys){if($key -ne 'archived' -and $key -ne 'slot'){$paused[$key]=$prior[$key]}}
+  } else {
+   foreach($prop in $prior.PSObject.Properties){if($prop.Name -ne 'archived' -and $prop.Name -ne 'slot'){$paused[$prop.Name]=$prop.Value}}
+  }
+  return $paused
+ }
  if ($ui.NpcQuestOn.IsChecked) {
   $goal = $ui.NpcQuestGoal.SelectedValue
   $target = 0
@@ -1317,7 +1329,7 @@ function Read-Quest {
    if ($script:NpcId -and $target -eq [int]$script:NpcId) { throw '말 걸 NPC는 이 NPC가 아닌 다른 NPC여야 해요.' }
   }
   $requires = @(foreach ($code in ($ui.NpcQuestRequires.Text -split '[,\s]+' | Where-Object { $_ })) {
-   if ($code -notmatch '^([1-9][0-9]{0,8}|1000000000)(?::([0-5]))?$') { throw "선행 퀘스트 코드 '$code' 형식을 확인해 주세요. 예: 12, 8:2" }
+   if ($code -notmatch '^([1-9][0-9]{0,8})(?::([0-9]|[1-5][0-9]|60))?$') { throw "선행 퀘스트 코드 '$code' 형식을 확인해 주세요. 예: 12, 8:2" }
    [long]$Matches[1] + $questStride * [long]$Matches[2]
   })
   return [ordered]@{ title = $ui.NpcQuestTitle.Text.Trim(); text = $ui.NpcQuestText.Text.Trim(); goal = $goal
@@ -1345,18 +1357,140 @@ $ui.NpcList.Add_SelectionChanged({
 })
 $ui.NpcQuestOn.Add_Click({ Update-QuestPanels })
 $ui.NpcQuestGoal.Add_SelectionChanged({ Update-QuestPanels })
-$ui.NpcQuestSlot.Add_SelectionChanged({
- if ($script:NpcQuestFilling -or $null -eq $ui.NpcQuestSlot.SelectedValue) { return }
- Invoke-Safe {
-  try { $script:NpcQuestDrafts[$script:NpcQuestSlot] = Read-Quest }
-  catch {
-   $script:NpcQuestFilling = $true; $ui.NpcQuestSlot.SelectedValue = $script:NpcQuestSlot; $script:NpcQuestFilling = $false
-   throw
+function Save-QuestSelection {
+ if ($script:NpcQuestSlot -ge 0) { $script:NpcQuestDrafts[$script:NpcQuestSlot] = Read-Quest }
+}
+function Select-QuestRequirements {
+ $choices = @(foreach ($row in @($script:NpcData.npcs; $script:NpcData.builtIn | ForEach-Object { $_.questHost })) {
+  if (-not $row -or $row.id -eq $script:NpcId) { continue }
+  foreach ($q in @($row.def.quest; $row.def.quests)) {
+   if (-not $q -or $q.repeat -or $q.archived) { continue }
+   $code = $(if ($q.slot) { "$($row.id):$($q.slot)" } else { "$($row.id)" })
+   [pscustomobject]@{Code=$code;Label="$($row.def.name) · $($q.title)  [$code]"}
   }
-  $script:NpcQuestSlot = [int]$ui.NpcQuestSlot.SelectedValue
-  Fill-Quest $script:NpcQuestDrafts[$script:NpcQuestSlot]
+ })
+ foreach ($slot in $script:NpcQuestDrafts.Keys) {
+  $q=$script:NpcQuestDrafts[$slot]
+  if (-not $script:NpcId -or $slot -eq $script:NpcQuestSlot -or -not $q.title -or $q.repeat -or $q.archived) { continue }
+  $code=$(if ($slot) { "${script:NpcId}:$slot" } else { "$script:NpcId" })
+  $choices += [pscustomobject]@{Code=$code;Label="이 NPC · $($q.title)  [$code]"}
  }
+ $dialog=New-Object Windows.Window
+ $dialog.Owner=$script:QuestWindow; $dialog.Title='선행 퀘스트 선택'; $dialog.Width=530; $dialog.Height=460
+ $dialog.WindowStartupLocation='CenterOwner'
+ $panel=New-Object Windows.Controls.DockPanel; $panel.Margin='12'
+ $ok=New-Object Windows.Controls.Button; $ok.Content='선택 적용'; $ok.IsDefault=$true
+ $ok.Add_Click({ [Windows.Window]::GetWindow($this).DialogResult=$true })
+ [Windows.Controls.DockPanel]::SetDock($ok,'Bottom'); [void]$panel.Children.Add($ok)
+ $list=New-Object Windows.Controls.ListBox
+ $list.SelectionMode='Multiple'; $list.DisplayMemberPath='Label'; $list.ItemsSource=@($choices | Sort-Object Label)
+ $current=$ui.NpcQuestRequires.Text -split '[,\s]+'
+ foreach($choice in $list.Items){if($current -contains $choice.Code){[void]$list.SelectedItems.Add($choice)}}
+ [void]$panel.Children.Add($list); $dialog.Content=$panel
+ if($dialog.ShowDialog()){
+  if($list.SelectedItems.Count -gt 8){throw '선행 퀘스트는 최대 8개예요.'}
+  $ui.NpcQuestRequires.Text=($list.SelectedItems | ForEach-Object {$_.Code}) -join ', '
+ }
+}
+$ui.NpcQuestPickRequires.Add_Click({
+ try { Select-QuestRequirements } catch { $script:QuestStatus.Text=$_.Exception.Message }
 })
+function Update-QuestList([int]$selected) {
+ $script:NpcQuestFilling = $true
+ Set-Options $script:QuestList @($script:NpcQuestDrafts.Keys | Where-Object { $script:NpcQuestDrafts[$_] -or $_ -eq $selected } | Sort-Object | ForEach-Object {
+  $draft = $script:NpcQuestDrafts[$_]
+  $title = $(if ($draft.title) { $draft.title } else { '새 퀘스트' })
+  if ($draft.archived) { $title += ' · 중지' }
+  [pscustomobject]@{Id=$_;Name="$_  $title"}
+ })
+ $script:QuestList.SelectedValue = $selected
+ $script:NpcQuestFilling = $false
+ $script:NpcQuestSlot = $selected
+ $ui.NpcQuestForm.Visibility = $(if ($selected -ge 0) { 'Visible' } else { 'Collapsed' })
+ if ($selected -ge 0) { Fill-Quest $script:NpcQuestDrafts[$selected] }
+}
+function Show-QuestManager {
+ $row = $ui.NpcList.SelectedItem
+ $script:QuestHost = $row.BuiltIn.key
+ $id = $script:NpcId
+ if ($script:QuestHost) {
+  $script:NpcId = $row.BuiltIn.questHost.id
+  $d = $row.BuiltIn.questHost.def
+ } else { $d = $row.Def }
+ $script:NpcQuestDrafts = @{}
+ if ($d.quest) { $script:NpcQuestDrafts[0] = $d.quest }
+ foreach ($q in $d.quests) { if ($q) { $script:NpcQuestDrafts[[int]$q.slot] = $q } }
+ $parent = $ui.NpcQuestForm.Parent
+ $index = $parent.Children.IndexOf($ui.NpcQuestForm)
+ $parent.Children.Remove($ui.NpcQuestForm)
+ $script:QuestWindow = New-Object Windows.Window
+ $script:QuestWindow.Owner = $Window
+ $script:QuestWindow.Title = "$($row.Name) · 퀘스트 관리"
+ $script:QuestWindow.Width = 960; $script:QuestWindow.Height = 690
+ $script:QuestWindow.WindowStartupLocation = 'CenterOwner'
+ $layout = New-Object Windows.Controls.DockPanel; $layout.Margin = '14'
+ $footer = New-Object Windows.Controls.StackPanel
+ [Windows.Controls.DockPanel]::SetDock($footer,'Bottom'); [void]$layout.Children.Add($footer)
+ $script:QuestStatus = New-Object Windows.Controls.TextBlock
+ $script:QuestStatus.TextWrapping = 'Wrap'; [void]$footer.Children.Add($script:QuestStatus)
+ $save = New-Object Windows.Controls.Button; $save.Content = '퀘스트 저장'; $save.HorizontalAlignment = 'Right'
+ [void]$footer.Children.Add($save)
+ $side = New-Object Windows.Controls.DockPanel; $side.Width = 240; $side.Margin = '0,0,12,0'
+ [Windows.Controls.DockPanel]::SetDock($side,'Left'); [void]$layout.Children.Add($side)
+ $add = New-Object Windows.Controls.Button; $add.Content = '+ 퀘스트 추가'
+ [Windows.Controls.DockPanel]::SetDock($add,'Top'); [void]$side.Children.Add($add)
+ $script:QuestList = New-Object Windows.Controls.ListBox; [void]$side.Children.Add($script:QuestList)
+ $scroll = New-Object Windows.Controls.ScrollViewer; $scroll.VerticalScrollBarVisibility = 'Auto'
+ $scroll.Content = $ui.NpcQuestForm; [void]$layout.Children.Add($scroll)
+ $script:QuestWindow.Content = $layout
+ $script:QuestList.Add_SelectionChanged({
+  if ($script:NpcQuestFilling -or $null -eq $script:QuestList.SelectedValue) { return }
+  $slot = [int]$script:QuestList.SelectedValue
+  $old = $script:NpcQuestSlot
+  try { Save-QuestSelection; Update-QuestList $slot }
+  catch {
+   $script:NpcQuestFilling = $true; $script:QuestList.SelectedValue = $old; $script:NpcQuestFilling = $false
+   $script:QuestStatus.Text = $_.Exception.Message
+  }
+ })
+ $add.Add_Click({
+  try {
+   Save-QuestSelection
+   $slot = 0
+   if ($script:NpcQuestDrafts.Count) { $slot = [int]($script:NpcQuestDrafts.Keys | Measure-Object -Maximum).Maximum + 1 }
+   if ($slot -gt [int]$script:NpcData.maxQuestSlot) { throw '이 NPC의 퀘스트 칸이 모두 찼어요.' }
+   $script:NpcQuestDrafts[$slot] = [ordered]@{goal='visit';x=0;z=0;radius=4;reward=0}
+   Update-QuestList $slot; [void]$ui.NpcQuestTitle.Focus()
+  } catch { $script:QuestStatus.Text = $_.Exception.Message }
+ })
+ $save.Add_Click({
+  try {
+   Save-QuestSelection
+   $path = $(if ($script:QuestHost) { "/npcs/clerk/$($script:QuestHost)/quests" } else { "/npcs/$($script:NpcId)/quests" })
+   $script:QuestSaved = Invoke-Admin POST $path (Get-QuestDraft)
+   $script:QuestWindow.Close()
+  } catch { $script:QuestStatus.Text = $_.Exception.Message }
+ })
+ $script:QuestSaved = $null
+ try {
+  $first = $script:NpcQuestDrafts.Keys | Sort-Object | Select-Object -First 1
+  Update-QuestList $(if ($null -eq $first) { -1 } else { $first })
+  [void]$script:QuestWindow.ShowDialog()
+ } finally {
+  $scroll.Content = $null
+  $ui.NpcQuestForm.Visibility = 'Collapsed'
+  $parent.Children.Insert($index,$ui.NpcQuestForm)
+ }
+ if ($script:QuestSaved) {
+  Show-Npcs $script:QuestSaved $id
+  if ($script:QuestHost) {
+   $ui.NpcList.SelectedItem = $ui.NpcList.ItemsSource | Where-Object { $_.BuiltIn.key -eq $script:QuestHost } | Select-Object -First 1
+  }
+  Show-Status '퀘스트를 저장하고 광장에 반영했어요.'
+ } elseif ($row.BuiltIn) { Show-BuiltInNpc $row.BuiltIn }
+ else { Fill-Npc $row.Id $row.Def }
+}
+$ui.NpcQuestManage.Add_Click({ Invoke-Safe { Show-QuestManager } })
 $ui.NpcSave.Add_Click({
  Invoke-Safe {
   if (-not $script:Base) { throw '먼저 서버에 연결해 주세요.' }

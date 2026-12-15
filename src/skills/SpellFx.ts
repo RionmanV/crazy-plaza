@@ -47,6 +47,15 @@ interface Ember{x:number;y:number;z:number;vx:number;vy:number;vz:number;life:nu
 interface Flash{age:number;group:T.Group;core:T.Sprite;halo:T.Sprite;sparks:T.Points<T.BufferGeometry,T.PointsMaterial>;embers:Ember[]}
 interface Streak{age:number;mesh:T.Mesh<T.PlaneGeometry,T.ShaderMaterial>}
 
+const frostMaterials=()=>[
+ new T.MeshBasicMaterial({color:0xd8f4ff,transparent:true,opacity:.9,depthWrite:false,toneMapped:false}),
+ new T.MeshBasicMaterial({color:0xaee6ff,transparent:true,opacity:.45,depthWrite:false}),
+ new T.MeshStandardMaterial({color:0xbfeeff,emissive:0x2a6f9c,emissiveIntensity:.35,roughness:.18,transparent:true,opacity:.88,flatShading:true,depthWrite:false}),
+ new T.MeshBasicMaterial({color:0xeefaff,transparent:true,opacity:1}),
+] as const
+const iceBlockMaterial=()=>new T.MeshBasicMaterial({color:0xcff2ff,transparent:true,opacity:.55,depthWrite:false,toneMapped:false})
+const iceEdgeMaterial=()=>new T.LineBasicMaterial({color:0xf2fcff,transparent:true,opacity:.9})
+
 export class SpellFx{
  private readonly frosts:Frost[]=[]
  private readonly flashes:Flash[]=[]
@@ -55,13 +64,18 @@ export class SpellFx{
  private readonly goldLight=new T.PointLight(0xffe7a0,0,10,1.6)
  private coldLeft=0
  private goldLeft=0
+ private readonly warmFrost=new T.Group()
  constructor(private readonly scene:T.Scene){scene.add(this.coldLight,this.goldLight)}
+ async warmIce(renderer:T.WebGLRenderer,camera:T.Camera){
+  const [ring,disc,spikes,shards]=frostMaterials()
+  this.warmFrost.add(new T.Mesh(ringGeometry,ring),new T.Mesh(discGeometry,disc),
+   new T.InstancedMesh(spikeGeometry,spikes,1),new T.InstancedMesh(shardGeometry,shards,1),
+   new T.Mesh(blockGeometry,iceBlockMaterial()),new T.LineSegments(blockEdges,iceEdgeMaterial()))
+  await renderer.compileAsync(this.warmFrost,camera,this.scene)
+ }
  iceAge(x:number,y:number,z:number){
   const group=new T.Group();group.position.set(x,y,z);this.scene.add(group)
-  const ringMat=new T.MeshBasicMaterial({color:0xd8f4ff,transparent:true,opacity:.9,depthWrite:false,toneMapped:false})
-  const discMat=new T.MeshBasicMaterial({color:0xaee6ff,transparent:true,opacity:.45,depthWrite:false})
-  const spikeMat=new T.MeshPhysicalMaterial({color:0xbfeeff,emissive:0x2a6f9c,emissiveIntensity:.35,roughness:.08,transmission:.35,transparent:true,opacity:.88,flatShading:true})
-  const shardMat=new T.MeshBasicMaterial({color:0xeefaff,transparent:true,opacity:1})
+  const [ringMat,discMat,spikeMat,shardMat]=frostMaterials()
   const ring=new T.Mesh(ringGeometry,ringMat);ring.position.y=.07
   const disc=new T.Mesh(discGeometry,discMat);disc.position.y=.05
   const spikeState:Spike[]=[]
@@ -72,7 +86,7 @@ export class SpellFx{
    const tilt=.25+Math.random()*.4,lean=new T.Quaternion().setFromAxisAngle(new T.Vector3(-Math.sin(a),0,Math.cos(a)),-tilt)
    spikeState.push({x:Math.cos(a)*d,z:Math.sin(a)*d,lean,height:outer?.9+Math.random()*1.1:.5+Math.random()*.7,at:d/ice.radius*.22})
   }
-  const spikes=new T.InstancedMesh(spikeGeometry,spikeMat,spikeState.length);spikes.frustumCulled=false;spikes.castShadow=true
+  const spikes=new T.InstancedMesh(spikeGeometry,spikeMat,spikeState.length);spikes.frustumCulled=false
   const shards=new T.InstancedMesh(shardGeometry,shardMat,70);shards.frustumCulled=false;shards.visible=false
   group.add(disc,ring,spikes,shards)
   this.frosts.push({age:0,group,ring,disc,spikes,shards,spikeState,shardState:[],mats:[ringMat,discMat,spikeMat,shardMat]})
@@ -198,7 +212,7 @@ export class SpellFx{
 }
 
 // Ice blocks round frozen ducks: frost-clear blue with bright edges, cracking away at the end.
-type Block={group:T.Group;mat:T.MeshPhysicalMaterial;edges:T.LineBasicMaterial;seen:boolean}
+type Block={group:T.Group;mat:T.MeshBasicMaterial;edges:T.LineBasicMaterial;seen:boolean}
 export class IceBlocks{
  private readonly blocks=new Map<string,Block>()
  constructor(private readonly scene:T.Scene){}
@@ -208,8 +222,7 @@ export class IceBlocks{
   if(left<=0){if(block){block.seen=false};return}
   if(!block){
    const group=new T.Group()
-   const mat=new T.MeshPhysicalMaterial({color:0xcff2ff,roughness:.05,transmission:.5,thickness:.4,transparent:true,opacity:.55,emissive:0x2b7fb0,emissiveIntensity:.2,depthWrite:false})
-   const edges=new T.LineBasicMaterial({color:0xf2fcff,transparent:true,opacity:.9})
+   const mat=iceBlockMaterial(),edges=iceEdgeMaterial()
    group.add(new T.Mesh(blockGeometry,mat),new T.LineSegments(blockEdges,edges))
    this.scene.add(group);block={group,mat,edges,seen:true};this.blocks.set(id,block)
   }
