@@ -146,7 +146,7 @@ export function planRoute(fromX, fromZ, toX, toZ, budget = 80000, avoid = null, 
  if(lean.length>1&&shortcut([fromX,fromZ],lean[1],Infinity,avoid,kind))lean.shift()
  const last=lean.at(-1)
  if(Math.hypot(last[0]-toX,last[1]-toZ)>.01&&shortcut(last,[toX,toZ],Infinity,avoid,kind))lean.push([toX,toZ])
- if(kind!=='taxi')return lean
+ // Every vehicle keeps to the right of the centre line on a two-way road (the taxi's way).
  const shifted=[],width=specOf({kind}).w
  let a=[fromX,fromZ]
  for(const b of lean){
@@ -182,6 +182,47 @@ function onRouteAhead(route, i, car, o, reach, ahead) {
  return false
 }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+// Where to aim while passing o on side (1 right, -1 left): beside it and a car's length beyond.
+function passPoint(car,o,spec,side,beyond){
+ const os=specOf(o),fx=Math.sin(car.yaw),fz=Math.cos(car.yaw),rx=-fz,rz=fx,lat=(spec.w+os.w+.9)*side
+ return [o.x+rx*lat+fx*beyond,o.z+rz*lat+fz*beyond]
+}
+function sideFree(car,o,spec,side,others){
+ const kind=car.kind??'car',os=specOf(o)
+ const beside=passPoint(car,o,spec,side,0),past=passPoint(car,o,spec,side,os.l+spec.l+4)
+ if(!lineClear(kind,car.x,car.z,beside[0],beside[1])||!lineClear(kind,beside[0],beside[1],past[0],past[1]))return false
+ return !others.some(c=>c!==o&&[beside,past].some(([x,z])=>Math.hypot(c.x-x,c.z-z)<spec.w+specOf(c).w+1.2))
+}
+function overtake(car,auto,spec,others,dt){
+ const fx=Math.sin(car.yaw),fz=Math.cos(car.yaw)
+ if(auto.pass){
+  const o=others.find(c=>c.id===auto.pass.id)
+  const along=o?(o.x-car.x)*fx+(o.z-car.z)*fz:-Infinity
+  if(!o||along<-(spec.l+specOf(o).l+.5)||auto.time>auto.pass.until)auto.pass=null
+  else{
+   const p=passPoint(car,o,spec,auto.pass.side,specOf(o).l+spec.l+4)
+   if(lineClear(car.kind??'car',car.x,car.z,p[0],p[1]))return p
+   auto.pass=null
+  }
+ }
+ let slowest=null
+ const top=auto.top??spec.top
+ for(const o of others){
+  const os=specOf(o),dx=o.x-car.x,dz=o.z-car.z,along=dx*fx+dz*fz,side=Math.abs(dx*fz-dz*fx)
+  if(along<=0||along>spec.l+os.l+12||side>=spec.w+os.w+.35)continue
+  const m=velocityOf(o),v=m.x*fx+m.z*fz
+  if(v<1.5||v>top-3)continue
+  if(!slowest||along<slowest.along)slowest={o,along}
+ }
+ if(!slowest){auto.behind=null;return null}
+ auto.behind=auto.behind?.id===slowest.o.id?{id:slowest.o.id,t:auto.behind.t+dt}:{id:slowest.o.id,t:0}
+ if(auto.behind.t<1.2)return null
+ auto.behind=null
+ const side=[1,-1].find(s=>sideFree(car,slowest.o,spec,s,others))
+ if(!side)return null
+ auto.pass={id:slowest.o.id,side,until:auto.time+9}
+ return passPoint(car,slowest.o,spec,side,specOf(slowest.o).l+spec.l+4)
+}
 export function replanAuto(car,auto){
  auto.replan=false
  const rejoin=auto.loop?auto.route.findIndex(([x,z],i)=>i>auto.i&&Math.hypot(x-car.x,z-car.z)>=18):-1
@@ -195,7 +236,8 @@ export function replanAuto(car,auto){
 // One tick of driving along auto.route: returns {gas, steer, done}. auto keeps its own state
 // (index, stuck timer). bodies: [{x, z}] of whoever might be in the way.
 export function autoSteer(car, auto, dt, bodies = [], others = []) {
- const spec = specOf(car), route = auto.route, speed = car.speed ?? 0, taxi=car.kind==='taxi'
+ // Every vehicle drives the same way (what used to be the taxi's rules).
+ const spec = specOf(car), route = auto.route, speed = car.speed ?? 0, taxi=true
  // A parked car (or one stopped) on the road ahead: its cells go off the route and the way is
  // planned again round it, before getting there. Cars on the move are slowed for below.
  auto.passed ??= new Map()
@@ -252,6 +294,11 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
   auto.clear = auto.loop&&!(taxi&&auto.avoid?.size)?lineClear(car.kind??'car',car.x,car.z,target[0],target[1]):shortcut([car.x,car.z],target,Infinity,auto.avoid,car.kind??'car')
  }
  if (auto.clear === false) target = route[auto.i]
+ // Overtaking: behind something slower going the same way, past it on the outside (right)
+ // when there is room there, else on the inside; stopped cars are planned round above.
+ auto.time=(auto.time??0)+dt
+ const passing=overtake(car,auto,spec,others,dt)
+ if(passing)target=passing
  const diff = wrap(Math.atan2(target[0] - car.x, target[1] - car.z) - car.yaw)
  const steer = Math.max(-1, Math.min(1, -diff * 2.4))
  let want = Math.min(auto.top ?? spec.top, Math.abs(diff) > 1.1 ? 5 : Math.abs(diff) > .5 ? 10 : 20, 3 + left * .9)
@@ -286,6 +333,7 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
  }
  for (const o of others) {
   const os = specOf(o), dx = o.x - car.x, dz = o.z - car.z, along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx)
+  if(auto.pass?.id===o.id)continue
   if(!taxi){
    if(Math.abs(o.speed??0)>1&&along>0&&along<spec.l+os.l+10&&side<spec.w+os.w+.5)want=Math.min(want,along<spec.l+os.l+2?0:5)
    continue
@@ -293,6 +341,8 @@ export function autoSteer(car, auto, dt, bodies = [], others = []) {
   const angle=o.yaw-car.yaw,cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle))
   const width=os.w*cos+os.l*sin,length=os.l*cos+os.w*sin
   if(along<=0||along>spec.l+length+10||side>=spec.w+width+.35)continue
+  // Only what is on the way (not a car parked beside the route, e.g. next to it in a car park).
+  if(!onRouteAhead(route,auto.i,car,o,spec.w+width+.35,spec.l+length+10))continue
   const motion=velocityOf(o),aheadSpeed=Math.max(0,motion.x*fx+motion.z*fz)
   const clearance=along-spec.l-length
   want=Math.min(want,clearance<.9?0:aheadSpeed+Math.min(5,(clearance-.9)*2))

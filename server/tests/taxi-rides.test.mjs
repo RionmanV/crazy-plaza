@@ -352,3 +352,43 @@ test('추격하는 택시는 사이에 집이 있으면 돌아서 따라온다',
  for(let i=0;i<500&&!me.respawnAt;i++){now+=50;room.tick();if(i%20===0)send();closest=Math.min(closest,Math.hypot(car.x-me.x,car.z-me.z))}
  assert.ok(closest<6,`가장 가까이 온 거리 ${closest.toFixed(1)}m`)
 })
+
+test('자율주행 차는 앞의 느린 차를 바깥쪽(오른쪽)으로 추월한다',()=>{
+ const car={id:0,kind:'car',x:100,z:40,yaw:0,speed:8}
+ const auto={route:[[100,40],[100,60],[100,80],[100,100],[100,120],[100,140]],i:0,goal:[100,140],top:14}
+ const slow={id:1,kind:'car',x:100,z:52,yaw:0,speed:4,vx:0,vz:4}
+ let passedOn=0,minX=Infinity
+ for(let i=0;i<500;i++){
+  slow.z+=4*.05
+  if(auto.replan)replanAuto(car,auto)
+  const step=autoSteer(car,auto,.05,[],[slow])
+  driveCar(car,step.gas,step.steer,.05,[])
+  assert.ok(!carOverlap(car.x,car.z,slow),'부딪히지 않는다')
+  minX=Math.min(minX,car.x)
+  if(!passedOn&&car.z>slow.z+6)passedOn=i
+  if(step.done)break
+ }
+ assert.ok(passedOn>0,'느린 차를 앞질렀다')
+ assert.ok(minX<98,'오른쪽(바깥쪽)으로 비켜 지나갔다: '+minX.toFixed(1))
+})
+
+test('바깥쪽이 막혀 있으면 안쪽(왼쪽)으로 추월한다',()=>{
+ const car={id:0,kind:'car',x:100,z:40,yaw:0,speed:8}
+ const auto={route:[[100,40],[100,60],[100,80],[100,100],[100,120],[100,140]],i:0,goal:[100,140],top:14}
+ const slow={id:1,kind:'car',x:100,z:52,yaw:0,speed:4,vx:0,vz:4}
+ // A row of parked cars on the right (outside).
+ const parked=[60,68,76,84,92,100].map((z,k)=>({id:2+k,kind:'car',x:96.2,z,yaw:0,speed:0}))
+ let maxX=-Infinity,passed=false
+ for(let i=0;i<500;i++){
+  slow.z+=4*.05
+  if(auto.replan)replanAuto(car,auto)
+  const step=autoSteer(car,auto,.05,[],[slow,...parked])
+  driveCar(car,step.gas,step.steer,.05,[])
+  assert.ok(!carOverlap(car.x,car.z,slow))
+  maxX=Math.max(maxX,car.x)
+  if(car.z>slow.z+6)passed=true
+  if(step.done)break
+ }
+ assert.ok(passed,'느린 차를 앞질렀다')
+ assert.ok(maxX>102,'왼쪽(안쪽)으로 지나갔다: '+maxX.toFixed(1))
+})
