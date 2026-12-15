@@ -9,7 +9,9 @@ export type HousePosition=Point&{style?:number}
 export type DecorKind='tree'|'boulder'|'bush'|'grass'|'bench'|'lamp'
 export const decorKinds:readonly DecorKind[]
 export const maxMansions:number
-export type Placement=Point&({id:string;kind:'home'|'mansion';number:number;style?:number}|{id:string;kind:DecorKind;yaw:number}|{id:string;kind:'house';style?:number}|{id:string;kind:'villa';number?:number}|{id:string;kind:'apartmentA'}|{id:string;kind:LandVehicle|ShopType;yaw:number})
+export type WildlifeKind='tiger'|'leopard'
+export const wildlifeKinds:readonly WildlifeKind[]
+export type Placement=Point&({id:string;kind:'home'|'mansion';number:number;style?:number}|{id:string;kind:DecorKind|WildlifeKind;yaw:number}|{id:string;kind:'house';style?:number}|{id:string;kind:'villa';number?:number}|{id:string;kind:'apartmentA'}|{id:string;kind:LandVehicle|ShopType;yaw:number})
 export type RoadLayer=-2|-1|0|1|2
 export type RoadPlacement={id:string;kind:RoadType;width:number;lanes?:number;layer?:RoadLayer;curve?:boolean;closed?:boolean;points:[number,number][]}
 export type LandmarkId='observatory'|'stepPiano'|'trampolinePark'|'stage'|'carousel'|'playground'|'maze'|'flowerClock'|'waterGarden'|'starlightLake'|'reedsLake'|'pond'|'camp'|'windmill'|'eastSpring'|'forestSpring'|'botShop'|'dealerShop'|'boardCafe'|'center'|'dungeon'|'napCarpet'|'christmasTree'|'charity'|'market'|'arena'|'fountain'

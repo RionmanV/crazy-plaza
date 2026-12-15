@@ -6,16 +6,18 @@ import {placedJungleFor} from '../shared/jungle.mjs'
 
 const empty={version:1,houses:{},vehicles:{},additions:[],shops:{},roads:[]}
 
-test('정글 요소는 배치 파일의 좌표와 삭제 설정을 인게임에도 적용한다',()=>{
+test('정글은 새 동물의 출현 지점을 저장하고 이전 흔적 배치를 제거한다',()=>{
  const jungle={'animal-1':{x:-688,z:154,kind:'leopard'},'clue-1':{x:-697,z:153},trader:{x:-500,z:141}}
- const layout=readLayout({...empty,jungle,removed:['jungle:animal-2','jungle:clue-2']},mapHalfSize)
+ const additions=[{id:'new-tiger',kind:'tiger',x:-713,z:72,yaw:0},{id:'new-leopard',kind:'leopard',x:-638,z:80,yaw:0}]
+ const layout=readLayout({...empty,jungle,additions,removed:['jungle:animal-2','jungle:clue-2']},mapHalfSize)
  const placed=placedJungleFor(layout)
  assert.deepEqual(layout.jungle['animal-1'],{x:-688,z:154})
  assert.equal(placed.jungleAnimals.find(a=>a.id==='animal-1').kind,'tiger')
  assert.equal(placed.jungleAnimals.find(a=>a.id==='animal-1').x,-688)
  assert.equal(placed.jungleAnimals.some(a=>a.id==='animal-2'),false)
- assert.equal(placed.jungleClues.some(c=>c.id==='clue-2'),false)
- assert.equal(placed.jungleClues.find(c=>c.id==='clue-1').x,-697)
+ assert.equal(layout.jungle['clue-1'],undefined)
+ assert.deepEqual(layout.removed,['jungle:animal-2'])
+ assert.deepEqual(placed.jungleAnimals.slice(-2),additions)
  assert.equal(placed.hideTrader.x,-500)
  assert.throws(()=>readLayout({...empty,jungle:{unknown:{x:0,z:0}}},mapHalfSize))
 })

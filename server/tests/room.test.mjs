@@ -52,7 +52,11 @@ test('정글 사냥에서 가죽을 한 번만 줍고 잡화상에게 판다',as
  const store={friends:async()=>[],collectHides:async(_,n)=>(hides+=n),sellHides:async()=>{const sold=hides;hides=0;return {sold,gold:String(100+sold*hidePrice)}}}
  const {room,advance,connect}=scenario({wildlifeNpcs:true,phoneStore:store})
  const a=connect('사냥꾼',{uid:'hunter',gold:'100'}),b=connect('다른 손님',{uid:'other'})
- const animal=a.send().players.find(p=>p.wildlife==='tiger')
+ const animals=a.send().players
+ const animal=animals.find(p=>p.wildlife==='tiger'),leopard=animals.find(p=>p.wildlife==='leopard')
+ assert.deepEqual([animal.maxHp,leopard.maxHp],[350,245])
+ assert.deepEqual([room._find(animal.id).def.damage,room._find(leopard.id).def.damage],[42,32])
+ assert.ok(room._find(leopard.id).runScale>room._find(animal.id).runScale)
  room._hurt(animal.id,999,a.token)
  room._place(a.token,animal.x,animal.z);room._place(b.token,animal.x,animal.z)
  advance(50)

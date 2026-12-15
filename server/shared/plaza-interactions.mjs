@@ -10,7 +10,7 @@ import {cafeTables,chairSpots} from './boardgames.mjs'
 import {buildings} from './city.mjs'
 import {buildingParts,buildingLocalParts,toWorld,insideBuilding} from './buildings.mjs'
 import {center,clerks,clerkReach} from './center.mjs'
-import {hideTrader,jungleClues} from './jungle.mjs'
+import {hideTrader} from './jungle.mjs'
 import {estates,mansionSeats,mansionFurniture,mansionInteractionPoints} from './mansion.mjs'
 import {villaSeats,villaFurniture,villaInteractionPoints} from './villas.mjs'
 import {observatoryInteractionPoints} from './observatory.mjs'
@@ -237,9 +237,6 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  if(nearFountain(player))candidates.push({kind:'fountain',id:0,...fountainSite})
  if(Math.abs(player.y??0)<.8){
   if(hideTrader&&Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)<2.4)candidates.push({kind:'hideTrader',id:0,...hideTrader})
-  jungleClues.forEach((clue,id)=>{
-   if(Math.hypot(player.x-clue.x,player.z-clue.z)<1.7)candidates.push({kind:'jungleClue',id,x:clue.x,z:clue.z})
-  })
   for(const p of players)if(p.wildlife&&p.hp<=0&&p.lootable&&Math.hypot(player.x-p.x,player.z-p.z)<2.4&&clearAt((player.x+p.x)/2,(player.z+p.z)/2,open,0))
    candidates.push({kind:'wildlifeLoot',id:p.number??Number(p.id),x:p.x,z:p.z})
  }

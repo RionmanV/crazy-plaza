@@ -9,7 +9,7 @@ import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,
 import {emoteIds} from '../shared/emotes.mjs'
 import {canReachOutdoorParking,seats,seatAvailable,standFrom,chooseInteraction,chooseVehicle,campfires,turnCarousel,carouselAngleAt,moveRides,swingFrame,roundabout,nearClerk,aimCannons,firstCannonSeat} from '../shared/plaza-interactions.mjs'
 import {clerks} from '../shared/center.mjs'
-import {hidePrice,jungleAnimals,jungleClues,inJungle} from '../shared/jungle.mjs'
+import {hidePrice,jungleAnimals,inJungle} from '../shared/jungle.mjs'
 import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
 import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
@@ -622,12 +622,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function addWildlife(){
   for(const {kind,x,z} of jungleAnimals){
    const tiger=kind==='tiger',name=tiger?'정글 호랑이':'정글 표범'
-   const [sx,sz]=[[x,z],[x+2,z],[x,z+3],[x-3,z],[x,z-3]].find(([px,pz])=>clearAt(px,pz,open,0))??[x,z]
+   const spot=[[x,z],[x+2,z],[x,z+3],[x-3,z],[x,z-3]].find(([px,pz])=>clearAt(px,pz,open,0)&&waterDepth(px,pz)<.2)
+   if(!spot)continue
+   const [sx,sz]=spot
    const bot=addNpc('custom',name,sx,sz,0)
-   Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle(sx,sz)?inJungle:undefined})
+   Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle(sx,sz)?inJungle:undefined,runScale:tiger?1.35:1.65})
    applyNpc(bot,{name,x:sx,z:sz,yaw:0,look:'cat-0',attitude:'hostile',attackable:true,move:'wander',
-    wander:14,pace:tiger?.78:1,chase:tiger?1.9:2.25,hp:tiger?180:130,weapon:'fist',damage:tiger?24:17,sight:tiger?16:19,lines:[]})
-   bot.swing={reach:tiger?2.25:2,windup:tiger?420:320,every:tiger?1500:1220}
+    wander:14,pace:tiger?.9:1,hp:tiger?350:245,weapon:'fist',damage:tiger?42:32,sight:tiger?19:23,lines:[]})
+   bot.swing={reach:tiger?2.55:2.2,windup:tiger?390:290,every:tiger?1320:1040}
   }
  }
  function collectWildlife(player,animal){
@@ -1985,7 +1987,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const {kind,id}=target
   if(kind==='wildlifeLoot'){collectWildlife(player,[...players.values()].find(p=>p.number===id));player.interactReady=time+600;return}
   if(kind==='hideTrader'){sellWildlife(player);player.interactReady=time+650;return}
-  if(kind==='jungleClue'){reply(player,jungleClues[id].text);player.interactReady=time+650;return}
   if(kind==='talk'){
    // A 시민봇 stops, turns to you and says something (only you see the reply).
    const bot=[...players.values()].find(p=>p.npc==='citizen'&&p.number===id)
@@ -2288,7 +2289,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }else{
     const boosted=!player.swimming&&hasJetSet(player.clothing)
     const paved=!player.swimming&&!player.jetBall&&!player.npc&&onPath(player.x,player.z)?pathBoost:1
-    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:1):walkSpeed*(boosted?jetSet.walk:1))*paved:0
+    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved:0
     const step=paintStep(player,player.y<.4?paint:[],player.id,player.moveX*speed,player.moveZ*speed,dt)
     walkTerrain(player,step.x,step.z,dt,open)
    }

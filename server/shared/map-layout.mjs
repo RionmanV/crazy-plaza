@@ -18,7 +18,9 @@ const validRoadLanes=lanes=>lanes===undefined||Number.isInteger(lanes)&&lanes>=1
 export const roadLayers = [-2,-1,0,1,2]
 const validRoadLayer=layer=>layer===undefined||roadLayers.includes(layer)
 export const sceneryKey=(kind,x,z)=>`${kind}:${+x.toFixed(3)},${+z.toFixed(3)}`
-const jungleObjectId=/^(trader|animal-[1-6]|clue-[1-6])$/
+const jungleObjectId=/^(trader|animal-[1-6])$/
+const retiredJungleClue=/^clue-[1-6]$/
+export const wildlifeKinds=['tiger','leopard']
 // 중형주택 (솔바람 저택) and 대저택: homes sold at 부동산. 중형주택 can be moved and added (up to
 // maxVillas, the ids the database allows); the one 대저택 can only be moved.
 export const homeTypes = {villa:{name:'중형주택'},mansion:{name:'대저택'}}
@@ -147,7 +149,7 @@ export function readLayout(input, limit) {
  const removed=input.removed??[]
  if(!Array.isArray(removed)||removed.length>512||removed.some(key=>typeof key!=='string'||
   !/^(houses|vehicles|shops|homes):[\w.,:-]{1,100}$/.test(key)&&!/^scenery:(tree|boulder|bush):-?[\d.]+,-?[\d.]+$/.test(key)&&
-  !(key.startsWith('jungle:')&&jungleObjectId.test(key.slice(7)))))throw new Error('삭제한 물체 목록을 확인해 주세요.')
+  !(key.startsWith('jungle:')&&(jungleObjectId.test(key.slice(7))||retiredJungleClue.test(key.slice(7))))))throw new Error('삭제한 물체 목록을 확인해 주세요.')
  const validName=name=>typeof name==='string'&&name.trim().length>0&&name.trim().length<=32
  const homeInfo=input.homeInfo??{},realtyNames=input.realtyNames??{}
  const realties=new Set(['realty',...input.additions.filter(a=>a?.kind==='realty').map(a=>a.id)])
@@ -164,7 +166,7 @@ export function readLayout(input, limit) {
  const landmarkEdits=input.landmarks??{}
  const sceneryEdits=input.scenery??{}
  const jungle=input.jungle??{}
- if(!record(jungle)||Object.entries(jungle).some(([id,position])=>!jungleObjectId.test(id)||!point(position)))throw new Error('정글 요소 위치를 확인해 주세요.')
+ if(!record(jungle)||Object.entries(jungle).some(([id,position])=>!retiredJungleClue.test(id)&&(!jungleObjectId.test(id)||!point(position))))throw new Error('정글 요소 위치를 확인해 주세요.')
  if(!record(sceneryEdits)||Object.keys(sceneryEdits).length>512)throw new Error('소품 배치를 확인해 주세요. 한 파일에 소품을 최대 512개까지 옮길 수 있어요.')
  for(const [key,position] of Object.entries(sceneryEdits)){
   if(!/^(tree|bench|lamp|boulder|bush|building|hydrant|bin|busStop|trafficLight):-?[\d.]+,-?[\d.]+$/.test(key)||!point(position)||position.yaw!==undefined&&!yaw(position.yaw))throw new Error('소품 위치나 방향을 확인해 주세요.')
@@ -211,7 +213,7 @@ export function readLayout(input, limit) {
  if(activeAdditions.filter(a=>a?.kind==='mansion').length>=maxMansions)throw new Error('대저택은 기본 건물 포함 4채까지 놓을 수 있어요.')
  for(const object of activeAdditions){
   if(!point(object)||typeof object.id!=='string'||!/^[\w-]{1,64}$/.test(object.id)||ids.has(object.id)||
-   (['house','home'].includes(object.kind)?!style(object.style):['mansion','villa','apartmentA'].includes(object.kind)?false:!(decorKinds.includes(object.kind)||landVehicles.includes(object.kind)||shopTypes.includes(object.kind))||!yaw(object.yaw)))throw new Error('추가한 물체의 종류, 좌표 또는 방향을 확인해 주세요.')
+   (['house','home'].includes(object.kind)?!style(object.style):['mansion','villa','apartmentA'].includes(object.kind)?false:!(wildlifeKinds.includes(object.kind)||decorKinds.includes(object.kind)||landVehicles.includes(object.kind)||shopTypes.includes(object.kind))||!yaw(object.yaw)))throw new Error('추가한 물체의 종류, 좌표 또는 방향을 확인해 주세요.')
   if(object.kind==='home'||object.kind==='mansion'){
    const n=object.number,home=object.kind==='home'
    if(!Number.isInteger(n)||n<(home?11:2)||n>(home?110:maxMansions)||numbers.has(n))throw new Error('주택 번호가 올바르지 않거나 중복돼요.')
@@ -254,8 +256,9 @@ export function readLayout(input, limit) {
  const landmarks=Object.fromEntries(Object.entries(landmarkEdits).filter(([id])=>id!=='skatePark'&&id!=='crossroads').map(([id,{x,z}])=>[id,{x,z}]))
  const scenery=Object.fromEntries(Object.entries(sceneryEdits).map(([key,{x,z,yaw}])=>[key,{x,z,...(yaw===undefined?{}:{yaw})}]))
  const water=river?{...(river.width===undefined?{}:{width:river.width}),...(river.points===undefined?{}:{points:river.points.map(([x,z])=>[x,z])})}:undefined
- const junglePositions=Object.fromEntries(Object.entries(jungle).map(([id,{x,z}])=>[id,{x,z}]))
- return {version:1,...(removed.length?{removed:[...new Set(removed)]}:{}),...(Object.keys(homeInfo).length?{homeInfo:Object.fromEntries(Object.entries(homeInfo).map(([id,{name,realty}])=>[id,{...(name?{name:name.trim()}:{}),...(realty?{realty}:{})}]))}:{}),...(Object.keys(realtyNames).length?{realtyNames:Object.fromEntries(Object.entries(realtyNames).map(([id,name])=>[id,name.trim()]))}:{}),...(Object.keys(npcs).length?{npcs}:{}),houses,vehicles,additions,shops,roads,homes,baseRoads,landmarks,scenery,...(Object.keys(junglePositions).length?{jungle:junglePositions}:{}),...(water&&Object.keys(water).length?{river:water}:{})}
+ const junglePositions=Object.fromEntries(Object.entries(jungle).filter(([id])=>jungleObjectId.test(id)).map(([id,{x,z}])=>[id,{x,z}]))
+ const activeRemoved=[...new Set(removed)].filter(key=>!key.startsWith('jungle:')||!retiredJungleClue.test(key.slice(7)))
+ return {version:1,...(activeRemoved.length?{removed:activeRemoved}:{}),...(Object.keys(homeInfo).length?{homeInfo:Object.fromEntries(Object.entries(homeInfo).map(([id,{name,realty}])=>[id,{...(name?{name:name.trim()}:{}),...(realty?{realty}:{})}]))}:{}),...(Object.keys(realtyNames).length?{realtyNames:Object.fromEntries(Object.entries(realtyNames).map(([id,name])=>[id,name.trim()]))}:{}),...(Object.keys(npcs).length?{npcs}:{}),houses,vehicles,additions,shops,roads,homes,baseRoads,landmarks,scenery,...(Object.keys(junglePositions).length?{jungle:junglePositions}:{}),...(water&&Object.keys(water).length?{river:water}:{})}
 }
 
 export function sceneryAt(kind,x,z,layout=storedMapLayout){return layout.scenery[sceneryKey(kind,x,z)]}

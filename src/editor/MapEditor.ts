@@ -17,6 +17,7 @@ import {clampMapPoint,insideMap,objectRemoved,fixedNpcIds,fixedNpcAt,type FixedN
  asphaltWidthForLanes,maxAsphaltWidth,maxRoadLanes,riverWidth,type BaseRoadEdit,type HomeId,type LandmarkId,type Layout,type Point,type Placement,type RoadLayer,type RoadPlacement,type RoadType,type ShopType,type SceneryKind} from '../../server/shared/map-layout.mjs'
 
 import {baseJungleObjects,jungleArea} from '../../server/shared/jungle.mjs'
+import {wildlifeKinds} from '../../server/shared/map-layout.mjs'
 
 type JungleKind=(typeof baseJungleObjects)[number]['kind']
 type Kind=FixedNpcId|Placement['kind']|'mansion'|LandmarkId|SceneryKind|JungleKind
@@ -63,7 +64,7 @@ const shopTemplates=[...baseShops,...baseHalls]
 const shopsByType=new Map(shopTemplates.map(shop=>[shop.kind,shop]))
 const shopLabels=new Map<Kind,string>([...baseShops.map(shop=>[shop.kind,shopKinds[shop.kind].name] as const),...baseHalls.map(shop=>[shop.kind,shop.label] as const)])
 const shopLabelNames=new Set(shopLabels.values())
-const nameFor=(kind:Kind,style=0)=>kind==='grandma'?'코코아 할머니':kind==='bell'?'구세군':kind==='house'?'소형주택':kind==='home'?'소형주택(집)':kind==='grass'?'풀':kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'?apartmentTypes.apartmentA.name:landmark(kind)?landmarkTypes[kind].name:
+const nameFor=(kind:Kind,style=0)=>kind==='tiger'?'호랑이 출현 지점':kind==='leopard'?'표범 출현 지점':kind==='grandma'?'코코아 할머니':kind==='bell'?'구세군':kind==='house'?'소형주택':kind==='home'?'소형주택(집)':kind==='grass'?'풀':kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'?apartmentTypes.apartmentA.name:landmark(kind)?landmarkTypes[kind].name:
  isScenery(kind)?sceneryNames[kind]:shopLabels.get(kind)??vehicleName(kind)
 // 을 or 를 after a name (a final Latin letter or digit is read as Koreans say it).
 const withObjectParticle=(name:string)=>{const c=name.charCodeAt(name.length-1);return name+(c>=0xac00&&c<=0xd7a3?(c-0xac00)%28?'을':'를':/[LMNR0136789]$/i.test(name)?'을':'를')}
@@ -74,7 +75,7 @@ const propertyName=(object:MapObject,from:Layout)=>object.kind==='realty'?from.r
 const fullName=(object:MapObject)=>object.label??propertyName(object,layout)??(nameFor(object.kind,object.style)+(object.number?` ${object.number}호`:''))
 // The game builds these facing one way only (their rooms, doors and furniture are laid out that way).
 const jungleIcons:Partial<Record<Kind,{symbol:string;color:string}>>={
- tiger:{symbol:'호',color:'#a14321'},leopard:{symbol:'표',color:'#a14321'},hideTrader:{symbol:'G',color:'#226950'},jungleClue:{symbol:'?',color:'#6e4d86'}
+ tiger:{symbol:'호',color:'#a14321'},leopard:{symbol:'표',color:'#79603a'},hideTrader:{symbol:'G',color:'#226950'}
 }
 const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A'}
 const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!jungleIcons[kind]&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
@@ -82,7 +83,7 @@ const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',villa:homeKinds.
 const colorOf=(kind:Kind)=>colors[kind]??'#9fc5a0'
 const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
  botShop:9,boardCafe:18,dealerShop:15,napCarpet:11,christmasTree:9,fountain:7,charity:2.5}
-const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,tiger:1.5,leopard:1.5,jungleClue:1.2,hideTrader:2,
+const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,tiger:1.5,leopard:1.5,hideTrader:2,
  carousel:carousel.r,flowerClock:flowerClock.r,playground:playground.r,
  trampolinePark:trampolinePark.r,arena:arena.r,pond:pond.r+1,fountain:5.6,market:8.5,camp:15,
  starlightLake:lakes[0].r+lakeBank,reedsLake:lakes[1].r+lakeBank,eastSpring:springs[0].r+.8,forestSpring:springs[1].r+.8,
@@ -691,7 +692,7 @@ function paint(){
    }
    ctx.restore()
   }
-  if(showNames.checked&&(object.source==='jungle'?scale>=.6:
+  if(showNames.checked&&(jungleIcons[object.kind]?scale>=.6:
    scale>=1.5&&(object.source==='npcs'||shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='mansion'||landmark(object.kind))))
    labels[active?'unshift':'push']({text:fullName(object),x,y:z+Math.min(b,spanOf(object.kind)*scale)+12})
  }
@@ -1029,7 +1030,7 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
   }else{
    const url=imageUrl((kind==='home'||kind==='house'?'house0':kind)+'-icon')??imageUrl(kind+'-top')
    if(url){const image=new Image();image.alt='';image.src=url;button.append(image)}
-   else{const block=document.createElement('span');block.className='block';block.style.setProperty('--asset-color',colorOf(kind as Kind));button.append(block)}
+   else{const block=document.createElement('span');block.className='block';block.style.setProperty('--asset-color',jungleIcons[kind]?.color??colorOf(kind));button.append(block)}
    text.textContent=nameFor(kind as Kind)
   }
   if(!landmark(kind)&&kind!=='river'&&!roadType(kind)&&kind!=='loop'){
@@ -1058,6 +1059,7 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
 addGroup('도로',[...Object.keys(roadTypes) as RoadType[],'loop'],true)
 addGroup('집',['house','home','villa','apartmentA','mansion'],true)
 addGroup('자연과 소품',decorKinds,true)
+addGroup('야생동물',wildlifeKinds,true)
 addGroup('상점',[...shopTypes,...singletonShops],true)
 addGroup('주요 시설',facilityKinds.filter(kind=>!singletonShops.includes(kind)),true)
 addGroup('명소',landmarkIds.filter(id=>!natureKinds.includes(id)&&!facilityKinds.includes(id)),true)
