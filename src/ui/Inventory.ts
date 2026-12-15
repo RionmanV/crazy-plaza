@@ -1,3 +1,4 @@
+import {toolIcons} from './EquipmentIcons'
 import {onSecondaryAction} from '../core/TouchHold'
 import {apparelIcons} from './ApparelIcons'
 import {apparel,apparelSlots,headSlots,apparelStats,normalizeApparel,type Apparel,type ApparelId} from '../../server/shared/apparel.mjs'
@@ -20,30 +21,6 @@ const toolIds:ToolName[]=['hook','bamboo','arrow','rewind','decoy','magnet','ban
 function savedTool():ToolName|''{
  try{const id=localStorage.getItem(toolKey);return toolIds.find(tool=>tool===id)??''}
  catch{return ''}
-}
-export const toolIcons:Record<ToolName,string>={
- hook:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 34c-1-9 7-5 9-13" fill="none" stroke="#3a3540" stroke-width="4" stroke-linecap="round"/><path d="m9 24 7-7 8 7-7 8z" fill="#815932" stroke="#382b2c" stroke-width="2"/><path d="m12 21 2-9 5-4 4 2 3-5 4 2 1 4 4-1 3 5-4 6-11 7z" fill="#eeb74e" stroke="#49302e" stroke-width="2.2" stroke-linejoin="round"/><path d="m20 12 6 6m3-9 3 6m-16 2 5 5" stroke="#a2693b" stroke-width="2" stroke-linecap="round"/><path d="m26 21 6-3" stroke="#b7f2ff" stroke-width="2.5" stroke-linecap="round"/></svg>',
- bamboo:`<svg viewBox="0 0 40 40" aria-hidden="true">
-  <path d="M5 14c0-3 6-6 12-5l5 3c4 1 7 1 9 0 2-1 4 0 4 2 0 3-6 6-12 5l-5-3c-4-1-7-1-9 0-2 1-4 0-4-2Z" fill="#87bd55" stroke="#304b2b" stroke-width="2.1" stroke-linejoin="round"/>
-  <path d="M8 13c3-2 7-2 10-1m4 4c4 2 8 1 10-1" fill="none" stroke="#d0ea86" stroke-width="1.5" stroke-linecap="round"/>
-  <path d="M18 16h4l1 15-3 4-3-4Z" fill="#b7cf62" stroke="#374d29" stroke-width="1.9" stroke-linejoin="round"/>
-  <path d="m18 23 3 1m-3 5 3 1" stroke="#608242" stroke-width="1.25" stroke-linecap="round"/>
-  <path d="M17 31c-3 .5-5 2-5 4h16c0-2-2-3.5-5-4Z" fill="#d7ad5c" stroke="#684c2b" stroke-width="1.7"/>
-  <circle cx="20" cy="14" r="3.3" fill="#fae29a" stroke="#53682f" stroke-width="1.5"/>
-  <path d="M5 8c5-4 10-5 15-5m15 17c-4 3-7 4-11 4" fill="none" stroke="#81c9c0" stroke-width="1.65" stroke-linecap="round"/>
- </svg>`,
- // 욘두 화살: a slim red arrow with a steel head and a glowing crest.
- arrow:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M7 33 30 10" stroke="#c8102e" stroke-width="3.2" stroke-linecap="round"/><path d="m27 6 8-1-1 8z" fill="#d9d4cf" stroke="#6b6660" stroke-width="1.2" stroke-linejoin="round"/><path d="M9 26c-4 0-6 2-6 2l6 1 1 6s2-2 2-6" fill="#ff2a3d" opacity=".9"/><path d="M14 22l3 3" stroke="#ff8a96" stroke-width="2" stroke-linecap="round"/></svg>',
- // 되감기 시계: a round brass clock with a backwards arrow round it.
- rewind:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 13a14 14 0 1 1-1 13" fill="none" stroke="#38c7e8" stroke-width="3" stroke-linecap="round"/><path d="m3 10 6 4 3-7" fill="none" stroke="#38c7e8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="21" r="10" fill="#fff6dc" stroke="#9a6b23" stroke-width="2.6"/><path d="M21 14v7l-5 3" fill="none" stroke="#3a3540" stroke-width="2.4" stroke-linecap="round"/><circle cx="21" cy="21" r="1.6" fill="#c8102e"/></svg>',
- // 분신 인형: a yellow duck doll with a dotted twin behind it.
- decoy:'<svg viewBox="0 0 40 40" aria-hidden="true"><g opacity=".45" stroke="#7a6a9a" stroke-width="1.6" stroke-dasharray="2.5 2" fill="none"><circle cx="27" cy="13" r="6"/><path d="M19 34c0-8 4-13 8-13s9 4 9 13z"/></g><circle cx="15" cy="15" r="7" fill="#ffd84d" stroke="#6b4f16" stroke-width="2"/><path d="M21 15l5 1.5-5 1.5" fill="#ff9a3c" stroke="#6b4f16" stroke-width="1.4" stroke-linejoin="round"/><circle cx="16.5" cy="13" r="1.4" fill="#2b2b2b"/><path d="M4 36c0-9 5-14 11-14s11 5 11 14z" fill="#ffd84d" stroke="#6b4f16" stroke-width="2"/><path d="M11 29l3 2 3-2" stroke="#e0474c" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
- // 자석 장갑: a chunky glove holding a red and silver horseshoe magnet, pull lines in front.
- magnet:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 6v13a8 8 0 0 0 16 0V6h-6v13a2 2 0 0 1-4 0V6z" fill="#e0474c" stroke="#5a1c22" stroke-width="2" stroke-linejoin="round"/><path d="M8 6h6v5H8zm10 0h6v5h-6z" fill="#d9dde2" stroke="#5a1c22" stroke-width="2"/><path d="M27 8c3 2 3 6 0 8m4-11c5 4 5 10 0 14" fill="none" stroke="#5aa9ff" stroke-width="2.2" stroke-linecap="round"/><path d="M5 25c4-1 7 1 9 4l6 1c3 1 3 5 0 6H8c-3 0-5-3-5-6z" fill="#3b3f52" stroke="#1d1f2b" stroke-width="2" stroke-linejoin="round"/></svg>',
- // 바나나 껍질: an open peel lying flat.
- banana:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 22c-6 2-12 1-16 5 6 1 12 0 16-3z" fill="#f5c842" stroke="#7a5a12" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 22c6 2 12 1 16 5-6 1-12 0-16-3z" fill="#f2bb2c" stroke="#7a5a12" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 23c-1 5-4 9-8 12 5 0 8-4 9-10zm0 0c1 5 4 9 8 12-5 0-8-4-9-10z" fill="#f7d35c" stroke="#7a5a12" stroke-width="1.8" stroke-linejoin="round"/><ellipse cx="20" cy="21" rx="4" ry="3.2" fill="#f6ecc4" stroke="#7a5a12" stroke-width="1.6"/><path d="M20 18c0-4 2-8 5-10" fill="none" stroke="#6b4a22" stroke-width="2.6" stroke-linecap="round"/></svg>',
- // 포탈건: a white and grey handheld gun with a glowing tip, and a blue and an orange ring.
- portal:'<svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="8" cy="10" rx="4" ry="6.5" fill="none" stroke="#2f8cff" stroke-width="2.6"/><ellipse cx="33" cy="9" rx="4" ry="6.5" fill="none" stroke="#ff7a1a" stroke-width="2.6"/><path d="M10 26l14-7 7 2 2 6-6 4-6-1-3 5h-6l1-6z" fill="#f2f2f0" stroke="#3a3d44" stroke-width="2" stroke-linejoin="round"/><path d="M24 19l7 2 2 6-5-1z" fill="#5e636c" stroke="#3a3d44" stroke-width="1.6" stroke-linejoin="round"/><circle cx="33" cy="25" r="2.6" fill="#9bdcff" stroke="#2f8cff" stroke-width="1.4"/><path d="M14 26l8-4" stroke="#b8bcc4" stroke-width="2" stroke-linecap="round"/></svg>'
 }
 
 // Bag panel on the right. I (or the side button) toggles it. Click selects an item; double-click,

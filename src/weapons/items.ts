@@ -1,3 +1,4 @@
+import {weaponIcons} from '../ui/EquipmentIcons'
 import type {WeaponName} from '../../server/shared/weapons.mjs'
 
 // Weapons a duck can carry, with the icon used by the hotbar and the inventory.
@@ -5,28 +6,28 @@ import type {WeaponName} from '../../server/shared/weapons.mjs'
 export interface Item {weapon:WeaponName;name:string;detail:string;icon:string;skills:(string|null)[]}
 export const items:Item[]=[
  {weapon:'rifle',name:'소총',detail:'마우스로 조준하고 클릭하면 한 발씩 발사해요. 탄약을 소모하지 않아요.',skills:['단발 피해 24 · 사거리 21m · 재사용 0.48초'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="m5 17 7-2 4 2h17v2h4v3H23l-2 7h-4l1-7h-5l-4 3H5z" fill="#657970" stroke="#28353c" stroke-width="2" stroke-linejoin="round"/><path d="M17 17h11v5H17z" fill="#c3955b"/><path d="M23 15h4m4 2v-2" stroke="#28353c" stroke-width="2"/></svg>'},
+  icon:weaponIcons.rifle},
  {weapon:'ak47',name:'AK-47',detail:'마우스로 조준하고 좌클릭을 누르고 있으면 1초에 4발씩 연사해요. 30발을 쏘면 5초 동안 재장전해요.',skills:['연사 1초 4발 · 한 발 피해 12 · 사거리 26m · 30발 후 재장전 5초'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M3 17h7l3-2h20v3h4v3H24l-1 2h-5l-2-2h-3l-6 5H3l3-5H3z" fill="#4a4f52" stroke="#1f2326" stroke-width="1.8" stroke-linejoin="round"/><path d="M3 17h7v4H5z" fill="#a5683a"/><path d="M24 18h7v3h-7z" fill="#a5683a"/><path d="M17 21q1 7 6 10l3-2q-4-3-4-8z" fill="#2c3134" stroke="#1f2326" stroke-width="1.5"/></svg>'},
+  icon:weaponIcons.ak47},
  {weapon:'bow',name:'활',detail:'좌클릭을 누른 채로 시위를 주욱 당기고, 끝까지 당긴 뒤 떼면 화살이 날아가요. 다 당기기 전에 떼면 그냥 내려놓아요.',skills:['당기기 1초 · 화살 피해 35 · 사거리 32m','당기기 0.5초 · 화살 피해 35 · 사거리 32m'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 4q16 6 14 16T12 36" fill="none" stroke="#4a2e1a" stroke-width="5" stroke-linecap="round"/><path d="M12 4q16 6 14 16T12 36" fill="none" stroke="#a56a3b" stroke-width="3" stroke-linecap="round"/><path d="M12 5 7 20l5 15" fill="none" stroke="#f3ead6" stroke-width="1.4"/><path d="M7 20h28" stroke="#d9b98a" stroke-width="2.2"/><path d="m35 20-5-3v6z" fill="#7d8a92" stroke="#3b4348" stroke-width="1"/><path d="M6 20l-3-3m3 3-3 3M9 20l-3-3m3 3-3 3" stroke="#e9e2cf" stroke-width="1.6" stroke-linecap="round"/><rect x="23" y="16.5" width="4" height="7" rx="1.5" fill="#b8362f"/></svg>'},
+  icon:weaponIcons.bow},
  {weapon:'repulsor',name:'리펄서',detail:'같은 고도의 마우스 조준점에 발사해요. Q 조준 시점에서는 화면 가운데 조준점으로 위아래까지 조준할 수 있어요.',skills:['클릭 · 단발 피해 20 · 사거리 28m · 재사용 0.8초','짧게 클릭 · 단발 빔 / 길게 누르기 · 0.2초마다 피해 5, 12m · 종료 후 재사용 2초'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M11 32 9 23l3-4-1-9 3-2 2 10V7l3-1 2 11 1-11 3 1 1 11 2-8 3 2-1 12-3 8z" fill="#ba3442" stroke="#532330" stroke-width="2"/><path d="M13 32h14v4H14z" fill="#edb54b"/><circle cx="21" cy="23" r="5" fill="#71dfff" stroke="#4b758f" stroke-width="2"/><circle cx="21" cy="23" r="2" fill="#eaffff"/></svg>'},
+  icon:weaponIcons.repulsor},
  {weapon:'roller',name:'페인트 롤러',detail:'좌클릭을 누른 채 W/S로 전진·후진, A/D로 조향합니다.',skills:['페인트 위에서 다른 플레이어가 미끄러져요'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="6" width="24" height="12" rx="4" fill="#76dcef" stroke="#293c32" stroke-width="2"/><path d="M29 12h5v11H20v12" fill="none" stroke="#293c32" stroke-width="3"/><path d="M20 28v8" stroke="#d68852" stroke-width="5"/></svg>'},
+  icon:weaponIcons.roller},
  {weapon:'fist',name:'주먹',detail:'가볍고 빠른 맨손 펀치',skills:['잽 한 방','원투 (2연타)','원투쓰리 (3연타)'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="9" y="12" width="21" height="17" rx="6" fill="#ffdf8e" stroke="#5a4428" stroke-width="2.2"/><path d="M15 12.5v7M20.5 12.5v7M26 13v6.5" stroke="#c9934f" stroke-width="1.8" stroke-linecap="round"/><path d="M9.5 22.5q6 2 9 0" fill="none" stroke="#5a4428" stroke-width="2"/></svg>'},
+  icon:weaponIcons.fist},
  {weapon:'hammer',name:'망치',detail:'나무 머리를 옆으로 크게 휘둘러 피해 25를 주고 상대를 밀어내요.',skills:['한 번 크게 휘두르기','두 번 연속 휘두르기',null],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M17 14h6l-1 20a2.5 2.5 0 0 1-5 0z" fill="#b67a4a" stroke="#513522" stroke-width="2"/><path d="M9 6h21v14H9z" fill="#a96d42" stroke="#513522" stroke-width="2"/><ellipse cx="9" cy="13" rx="5" ry="7" fill="#e7af73" stroke="#513522" stroke-width="2"/><ellipse cx="30" cy="13" rx="4.5" ry="7" fill="#c18350" stroke="#513522" stroke-width="2"/><path d="M13 8h4m-2 5h10m-12 3h9M9 10c-3 0-3 6 0 6m21-6c3 0 3 6 0 6" fill="none" stroke="#885631" stroke-width="1.2" stroke-linecap="round"/></svg>'},
+  icon:weaponIcons.hammer},
  {weapon:'toy_hammer',name:'뿅망치',detail:'피해는 1이고, 상대를 망치보다 더 멀리 날려요.',skills:['뿅! 한 번 크게 휘두르기','뿅뿅! 두 번 연속 휘두르기',null],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(28 20 18)"><path d="M17.4 9h5.2l-.5 25a2.1 2.1 0 0 1-4.2 0z" fill="#ffd851" stroke="#522932" stroke-width="2"/><path d="M5 7c4-2 8 0 12 2h6c4-2 8-4 12-2v13c-4 2-8 0-12-2h-6c-4 2-8 4-12 2z" fill="#ef3b42" stroke="#522932" stroke-width="2" stroke-linejoin="round"/><path d="M9 8v11m4-10v9m14-9v9m4-10v11" stroke="#a92330" stroke-width="1.3"/><path d="M6 9c2-2 6-.4 8 .4m11 0c3-1 5-2 8-1" fill="none" stroke="#ff9a83" stroke-width="1.5" stroke-linecap="round"/></g></svg>'},
+  icon:weaponIcons.toy_hammer},
  {weapon:'baseball_bat',name:'야구 방망이',detail:'뿅망치보다 조금 멀리 닿아요. 연타가 끝나면 다음 공격까지 1.35초 쉬어요.',
   skills:['오른쪽에서 왼쪽으로 휘두르기 · 피해 25','다시 클릭하면 왼쪽에서 오른쪽으로 · 한 타당 피해 25','좌클릭을 최대 3초 눌렀다 놓기 · 피해 25~45와 넉백'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M31 4q4-2 6 2t-1 6L15 28l-5-5z" fill="#d69b62" stroke="#513429" stroke-width="2"/><path d="m10 23 5 5-8 8-4-4z" fill="#363846" stroke="#242332" stroke-width="2"/><path d="M31 5l5 5M13 25l-7 8" stroke="#fce1ac" stroke-width="1.6" stroke-linecap="round"/></svg>'},
+  icon:weaponIcons.baseball_bat},
  {weapon:'baton',name:'경찰봉',detail:'시민봇이 드는 검은 봉이에요. 머리 위로 들었다가 앞으로 내리쳐 피해 20을 줘요.',skills:['내려치기 한 번','두 번 연속 내려치기',null],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><g transform="rotate(40 20 20)"><rect x="17.5" y="3" width="5" height="33" rx="2.5" fill="#1d2026" stroke="#08090b" stroke-width="1.6"/><rect x="16.5" y="12" width="7" height="3.4" rx="1" fill="#3a4fb0"/><path d="M22.5 20h6" stroke="#1d2026" stroke-width="3.4" stroke-linecap="round"/><path d="M18.4 5.5v4" stroke="#6c7480" stroke-width="1.4" stroke-linecap="round"/><rect x="17.5" y="32" width="5" height="2" fill="#9aa1ab"/></g></svg>'},
+  icon:weaponIcons.baton},
  {weapon:'katana',name:'칼',detail:'빠르게 대각선으로 베어요. 맞은 상대는 밀려나지 않아요.',
   skills:['대각선 베기 한 번','X자 베기 (2연속)','X자 베기 + 연속 찌르기 (막타 피해 3 + 3 + 3 + 3 + 8)'],
-  icon:'<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M34 4l-2 6-17 15-3-3L28 6z" fill="#e9eef3" stroke="#5a4428" stroke-width="1.8" stroke-linejoin="round"/><path d="M31 8 15 22" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/><rect x="8.5" y="21" width="9" height="3.6" rx="1.8" transform="rotate(45 13 22.8)" fill="#d6a646" stroke="#5a4428" stroke-width="1.6"/><path d="M12 27l-5.5 5.5" stroke="#2f2633" stroke-width="4.2" stroke-linecap="round"/><path d="M11 28.5l1.3 1.3M9 30.5l1.3 1.3" stroke="#d9c08a" stroke-width="1.2"/></svg>'}
+  icon:weaponIcons.katana}
 ]
 export const itemFor=(weapon:WeaponName)=>items.find(item=>item.weapon===weapon)??items.find(item=>item.weapon==='fist')!

@@ -1,5 +1,5 @@
 import {tools,gadgets,type ToolName} from '../../server/shared/equipment.mjs'
-import {toolIcons} from './Inventory'
+import {toolIcons} from './EquipmentIcons'
 import type {WeaponName} from '../../server/shared/weapons.mjs'
 import {itemFor} from '../weapons/items'
 import {starText} from '../weapons/arsenal'
