@@ -35,6 +35,8 @@ export const weaponNames = Object.keys(weapons)
 export const rifleMuzzle={side:.096,forward:.90,height:.77}
 // Guns: aimed with the mouse, the shot flying from the muzzle (server/game/repulsor.mjs rifle).
 export const isGun=weapon=>weapon==='rifle'||weapon==='ak47'
+// Firing a gun slows its holder: 30% slower for a moment after each shot (server and screen alike).
+export const gunSlow={factor:.7,ms:450}
 // The AK-47's magazine: 30 rounds, then 5 seconds to reload.
 export const ak47Magazine={rounds:30,reload:5000}
 // 활: ms to draw fully at 0★ / 1★; letting go earlier lowers the bow without a shot. The arrow

@@ -8,6 +8,7 @@ export const weapons:Record<WeaponName,WeaponRule>
 export const weaponNames:WeaponName[]
 export const rifleMuzzle:Readonly<{side:number;forward:number;height:number}>
 export function isGun(weapon:unknown):weapon is 'rifle'|'ak47'
+export const gunSlow:{factor:number;ms:number}
 export const ak47Magazine:Readonly<{rounds:number;reload:number}>
 export const bow:Readonly<{draw:readonly number[];speed:number;range:number;radius:number;recover:number;height:number;slack:number}>
 export function bowDraw(stars?:number):number

@@ -1,6 +1,6 @@
 import {flightClear} from '../shared/flight.mjs'
 import {repulsor} from '../shared/repulsor.mjs'
-import {weapons,startAttack,rifleMuzzle,bow,bowDraw,ak47Magazine} from '../shared/weapons.mjs'
+import {weapons,startAttack,rifleMuzzle,bow,bowDraw,ak47Magazine,gunSlow} from '../shared/weapons.mjs'
 
 export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
  const bolts=[],impacts=[],shots=[],beams=new Map(),darts=[]
@@ -58,6 +58,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
  function rifle(p,time,aim,gun='rifle'){
   if(gun==='ak47'&&(p.akReloadUntil??0)>time)return
   if(!allowed(p,time)||startAttack(p,gun,time)<0)return
+  p.gunSlowUntil=time+gunSlow.ms
   if(gun==='ak47'){
    p.akRounds=(p.akRounds??ak47Magazine.rounds)-1
    if(p.akRounds<=0){p.akRounds=ak47Magazine.rounds;p.akReloadUntil=time+ak47Magazine.reload}

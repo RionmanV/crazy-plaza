@@ -37,7 +37,7 @@ import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
 import {clearAt,groundAt,blinkSpot,spawnPoints,halfSize,walkSpeed,footTrust,runSpeed,swimSprint,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,moveAcross,walkTerrain,maxHealth,healingPerSecond,restAfter,restHealing,doors,firstMansionDoor,firstObservatoryDoor,house,playerRadius,props,houseAt,inDoorway,waterDepth} from '../shared/world.mjs'
 import {doorTop} from '../shared/buildings.mjs'
-import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,ak47Magazine} from '../shared/weapons.mjs'
+import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,ak47Magazine,gunSlow} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,onPath,pathBoost} from '../shared/terrain.mjs'
 import {fireNear,roastTime,snackHeal} from '../shared/marshmallow.mjs'
@@ -2420,7 +2420,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }else{
     const boosted=!player.swimming&&hasJetSet(player.clothing)
     const paved=!player.swimming&&!player.jetBall&&!player.npc&&onPath(player.x,player.z)?pathBoost:1
-    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved:0
+    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved*((player.gunSlowUntil??0)>time?gunSlow.factor:1):0
     const step=paintStep(player,player.y<.4?paint:[],player.id,player.moveX*speed,player.moveZ*speed,dt)
     walkTerrain(player,step.x,step.z,dt,open)
    }

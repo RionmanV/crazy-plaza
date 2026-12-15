@@ -93,7 +93,7 @@ import {hasJetSet,jetSet,apparel,headSlots} from '../server/shared/apparel.mjs'
 import {villaFixtures} from '../server/shared/villas.mjs'
 import {halls,nearHallKeeper,parkingSpots,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
 import {homeOfHouse} from '../server/shared/homes.mjs'
-import {weapons,isHammer,isGun,ak47Magazine,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
+import {weapons,isHammer,isGun,ak47Magazine,gunSlow,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
 // Built-in laptop graphics (and phones) get no MSAA smoothing: it is a big share of their work.
@@ -243,6 +243,8 @@ let bowDrawStart:number|null=null,bowAgainAt=0,baseballAttackSeen=0
 const bladeImpactFx=new BladeImpactFx(scene)
 const arrowFx=new ArrowFx(scene,at=>audio.arrowWhistle(nearTo(at.x,at.z,36)))
 let localFlash=0,localBeam=false
+// Firing a gun slows us for a moment (shared/weapons.mjs gunSlow), as the server does.
+let gunSlowUntil=0
 let ironSound=0
 const flight={flying:false,thrust:0,tap:-Infinity,x:0,y:0,z:0,vy:0,bounced:false,bambooCharge:bambooCapacity}
 const roller={yaw:0,speed:0,active:false},slip={x:0,z:0,slipX:0,slipZ:0}
@@ -1270,7 +1272,7 @@ renderer.setAnimationLoop((now:number)=>{
   const side=startAttack(attackState,weapon,now,0,arsenal.stars(weapon))
   if(side>=0){
    attacking=true;queuedAttack=0
-   if(isGun(weapon)){player.fireRifle();audio.rifle()}
+   if(isGun(weapon)){player.fireRifle();audio.rifle();gunSlowUntil=now+gunSlow.ms}
    else{
     player.strike(side)
     if(weapon==='katana')audio.slash(side);else if(weapon==='baseball_bat')audio.baseballSwing(false);else audio.swing(isHammer(weapon))
@@ -1381,7 +1383,7 @@ renderer.setAnimationLoop((now:number)=>{
    const direction=dodgeLeft>0?dodgeDirection:motion
    const boost=jet&&!swimming
    const paved=!swimming&&!jetBall&&onPath(pos.x,pos.z)?pathBoost:1
-   const speed=dodgeLeft>0&&!jetBall?dodgeSpeed:(running?runSpeed*(boost?jetSet.run:swimming?swimSprint:1):walkSpeed*(boost?jetSet.walk:1))*paved
+   const speed=dodgeLeft>0&&!jetBall?dodgeSpeed:(running?runSpeed*(boost?jetSet.run:swimming?swimSprint:1):walkSpeed*(boost?jetSet.walk:1))*paved*(now<gunSlowUntil?gunSlow.factor:1)
    const seat=self?.seat??-1,inCar=(self?.car??-1)>=0
    // 자율 주행 (the car drives itself): follow the server's car until a key takes over.
    if(inCar&&seat===0&&!riding?.display&&!(riding?.auto&&!gas&&!steer)){

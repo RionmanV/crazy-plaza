@@ -4943,3 +4943,16 @@ test('차나 버스에 탄 채 쓰러지면 그 자리에서 내리고 차는 �
  assert.ok(me.hp>0)
  assert.ok(Math.hypot(car.x-x,car.z-z)<1,'차는 제자리에 있다')
 })
+
+test('총을 쏘면 잠깐 30% 느리게 걷는다',()=>{
+ const walk=(shoot)=>{
+  const {room,connect,advance}=scenario(),a=connect('소총수',{owned:['rifle']})
+  room._place(a.token,60,60);advance(50)
+  a.send({weapon:'rifle',x:1,z:0,attack:shoot,yaw:0,rayAim:[60,.77,80]})
+  advance(300)
+  return room._find(a.id).x-60
+ }
+ const still=walk(false),firing=walk(true)
+ assert.ok(still>.3)
+ assert.ok(Math.abs(firing/still-.7)<.08,`쏠 때 ${firing.toFixed(2)}m, 안 쏠 때 ${still.toFixed(2)}m`)
+})
