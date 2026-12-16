@@ -1,6 +1,7 @@
 import {gearNames} from '../shared/gear.mjs'
 import {createRepulsors} from './repulsor.mjs'
 import {createHooks} from './hooks.mjs'
+import {createTricks} from './tricks.mjs'
 import {createPhone} from './phone.mjs'
 import {createArrows} from './arrows.mjs'
 import {createSync,encodeFrame,slimEntry} from '../shared/netsync.mjs'
@@ -135,6 +136,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   carSeats:p=>places.get(p.uid)?.seatAccess??{},setCarSeats,callCar:(p,car)=>{
   const called=ownedCar(p,car,false);if(called)reply(p,'내 '+vehicleName(ownedCars[car])+'를 불렀어요.');return called
  }})
+ const tricks=createTricks(players,open,guarded,hurt,reply,phone)
  let gacha=publicMachines(emptyGacha())
  // 자동차 가게: what 딜러봇 sells (the admin program's list).
  let dealer=structuredClone(defaultDealer)
@@ -302,7 +304,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // A spot may carry a height too (던전 monsters upstairs).
   const [x,z,y=0]=player.spawnAt??spawnPoints[index]
   Object.assign(player,{snack:null,cocoa:0,treat:'cocoa',sliding:-1,roasting:false,car:-1,seat:-1,bus:-1,horn:false,hornUntil:0,waveRide:null,sitting:-1,flying:false,diving:false,surfing:false,swimming:false,swingCarry:0,swingCarryX:0,jetBall:false,jetReady:0,jetHits:new Map(),thrust:0,tap:-Infinity,flightUp:false,flightDown:false,rolling:false,roller:{yaw:0,speed:0},paintFrom:null,slipX:0,slipZ:0,x,z,y,vy:0,hp:player.maxHp,healCredit:0,knockX:0,knockZ:0,hitAt:0,frozenUntil:0,respawnAt:0,dodgeEnd:0,punchAt:0,
-   attackReady:0,lastAttackAt:-Infinity,combo:0,stealthUntil:0,ridingLift:null,baseballDrawAt:null})
+   attackReady:0,lastAttackAt:-Infinity,combo:0,stealthUntil:0,giantUntil:0,parryUntil:0,umbrella:false,ridingLift:null,baseballDrawAt:null})
  }
  const savedBamboo=new Map()
  const removeStale = time => {
@@ -820,6 +822,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // 전화 → 택시 (game/taxi.mjs).
   if(command.phone?.do==='payTaxi'){if(taxis&&(player.phoneReady??0)<=time){player.phoneReady=time+800;taxis.payNow(player,time)}}
   else if(command.phone?.do==='callTaxi'){if(taxis&&(player.phoneReady??0)<=time){player.phoneReady=time+1500;taxis.call(player,time)}}
+  else if(command.phone?.do==='ring'||command.phone?.do==='answerBell'){
+   if(!player.respawnAt&&!(player.frozenUntil>time)&&!player.dialog)tricks.bell(player,command.phone,time,equippedTool)
+  }
   else if(command.phone)phone.act(player,command.phone,time)
   if(player.ridingLift){
    const lift=lifts[player.ridingLift]
@@ -931,6 +936,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
   else if(!player.respawnAt&&player.sitting<0&&!player.waveRide) {
    player.tool=equippedTool
+   player.umbrella=equippedTool==='umbrella'&&command.toolHeld===true&&player.car<0&&!player.jetBall&&!player.diving
    const mode=flightMode(player.tool,player.clothing)
    if(!mode||player.car>=0||player.y>flightProfiles[mode].limit+.01)player.flying=false
    const jet=hasJetSet(player.clothing),swimming=player.car<0&&!player.flying&&player.swimming===true
@@ -967,14 +973,22 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const skill=command.cast
    const secondary=toolGun(player.tool)
    if(secondary&&toolAllowed&&!rolling&&(command.toolUse===true||command.toolHeld===true))rays.rifle(player,time,aim,secondary,true)
-   const selfCast=skill==='stealth'||skill==='haste'
+   const selfCast=skill==='giant'||skill==='stealth'||skill==='haste'
    if(!player.jetBall&&!rolling&&player.car<0 && typeof skill==='string' && player.skills.has(skill) && Object.hasOwn(skills,skill) &&
      (selfCast||Number.isFinite(command.tx)&&Number.isFinite(command.tz)) && (player.skillReady[skill]??0)<=time+(selfCast?0:60)) {
     const rule=skills[skill],at=castTarget(skill,player.x,player.z,command.tx,command.tz)
     player.skillReady[skill]=time+rule.cooldown
     player.casts++;player.castSkill=skill;player.castAt=time;player.castX=at.x;player.castZ=at.z;player.castFromX=player.x;player.castFromZ=player.z
     // A wave rolls from the caster toward the aim; other skills strike the aimed spot.
-    if(skill==='blink'){blink(player,at.x,at.z,open);player.dodgeEnd=0}
+    if(skill==='swap'||skill==='spring'){
+     if(!tricks.cast(player,skill,at,time)){
+      player.skillReady[skill]=time
+      player.failedCast=skill;player.failedAt=time;player.failedSequence=player.casts
+      reply(player,skill==='swap'?'바꿀 상대가 가까이 없어요.':'샘을 놓을 수 없는 곳이에요.')
+     }
+    }
+    else if(skill==='giant')player.giantUntil=time+rule.duration
+    else if(skill==='blink'){blink(player,at.x,at.z,open);player.dodgeEnd=0}
     else if(skill==='haste')player.hasteUntil=time+rule.duration
     else if(selfCast)player.stealthUntil=time+rule.duration
     else if(rule.speed){
@@ -1003,7 +1017,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    } else if(player.weapon==='baseball_bat'&&player.stars.baseball_bat>=2){
     baseballInput(player,command,time)
    } else if(!player.jetBall&&player.weapon!=='roller'&&player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
-    beginMelee(player,time)
+    if(['boomerang','brush','rod'].includes(player.weapon))tricks.attack(player,time,aim)
+    else{
+     if(player.weapon==='pan')player.parryUntil=time+280
+     beginMelee(player,time)
+    }
    }
   }
   return quiet?accepted:snapshot(player,time)
@@ -1055,6 +1073,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function personalTop(player,time){
   expireChat(time)
   const phoneState=phone.view(player)
+  if(player.bellInvite?.end>time)phoneState.bell={id:player.bellInvite.id,name:player.bellInvite.from.name}
+  else player.bellInvite=null
+  if(player.tool==='bell'&&player.gear.has('bell'))phoneState.hasBell=true
   const news=chatNews(player,time)
   const elevator=(lifts.mansion??lifts[estates[0]?.id]??lifts.observatory).view(time),observatoryElevator=lifts.observatory.view(time)
   const lift=player.ridingLift==='mansion'?elevator:player.ridingLift==='observatory'?observatoryElevator:player.ridingLift?lifts[player.ridingLift]?.view(time)??null:null
@@ -1089,7 +1110,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const p of players.values())if(!p.npc&&time-p.seen<=linger)playerCount++
   return {playerCount,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),
    rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},
-   repulsors:rays.snapshot(time),coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),arrows:arrows.snapshot(time),
+   tricks:tricks.snapshot(time),repulsors:rays.snapshot(time),coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),arrows:arrows.snapshot(time),
    bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),doors:open,fires:[...fires],props:propSnapshot(knocked,time)}
  }
  // One duck as everyone sees it. What differs by who looks (their own gauges, a 비서봇 or AI 오리 of
@@ -1099,9 +1120,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(p.wildlife?{wildlife:p.wildlife,lootable:!!p.respawnAt&&p.lootable&&false}:{}),
    ...(seats[p.sitting]?.kind==='spinner'&&!p.respawnAt?{ridePush:time-p.seen<300?Math.sign(p.steer??0):0}:{}),
    ...(seats[p.sitting]?.kind==='cannon'&&!p.respawnAt?{sittingCannon:seats[p.sitting].cannon}:{}),
-   swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.secondaryMags?.[toolGun(p.tool)]?.until??p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
+   swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:p.tool==='bell'?Math.max(0,(p.bellReady??0)-time):Math.max(0,(p.secondaryMags?.[toolGun(p.tool)]?.until??p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,seatWarp:p.seatWarp!==undefined&&p.seatWarp===p.warped,
    swingJump:p.swingJump!==undefined&&p.swingJump===p.warped||undefined,swingCarry:p.swingCarry||undefined,swingCarryX:p.swingCarryX||undefined,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
+   ...(p.giantUntil>time&&!p.respawnAt?{giant:true}:{}),
+   ...(p.umbrella&&p.vy<0&&p.car<0&&!p.swimming&&!p.respawnAt?{umbrella:true}:{}),
+   ...(p.failedAt+500>time&&p.failedSequence===p.casts?{failedCast:p.failedCast,failedSeq:p.casts}:{}),
    ...(toolGun(p.tool)?{sidearm:toolGun(p.tool)}:{}),
    ...(isCompactGun(p.weapon)?{compactReload:Math.max(0,(p.primaryMags?.[p.weapon]?.until??0)-time)}:{}),
    ...(p.hasteUntil>time&&!p.respawnAt?{haste:p.hasteUntil-time}:{}),
@@ -2448,7 +2472,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     player.warped++;continue
    }
    const stepX=player.x,stepZ=player.z
-   moveAcross(player,player.knockX*dt,player.knockZ*dt,open)
+   const knockStep=player.giantUntil>time?dt*.5:dt
+   moveAcross(player,player.knockX*knockStep,player.knockZ*knockStep,open)
    if((player.swingCarry||player.swingCarryX)&&!player.flying){
     // Momentum from leaving a swing (forward) or the 뺑뺑이 (along its edge), until landing.
     const fromX=player.x,fromZ=player.z,drag=Math.exp(-swingAirDrag*dt)
@@ -2460,7 +2485,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.surfing=!!surf
    if(surf){Object.assign(player,{x:surf.x,z:surf.z,y:surf.y,vy:0,swimming:false})}
    pushFromCars(player,moving,open)
-   if(!player.flying&&!surf)fallFromFlight(player,dt,open,live&&player.flightDown&&player.frozenUntil<=time)
+   if(!player.flying&&!surf)fallFromFlight(player,dt,open,live&&player.flightDown&&player.frozenUntil<=time,live&&player.umbrella&&player.tool==='umbrella'&&player.frozenUntil<=time)
    if(player.vy===0||player.flying||player.swimming||surf)player.swingCarry=player.swingCarryX=0
    if(player.diving&&(player.y<=.1||player.vy===0&&onDiveDeck(player)))player.diving=false
    if(player.swimming)player.jetBall=false
@@ -2483,6 +2508,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   while(drops.length&&time-drops[0].at>=dropLife)drops.shift()
   arrows.tick(time,dt)
   toys.tick(time,dt)
+  tricks.tick(time)
   rays.tick(time,dt)
   // Skills land after their warning delay: everyone in the radius (not the caster, not mid-roll).
   for(const caster of players.values()) {
@@ -2577,7 +2603,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     attacker.landed++
     target.hitWeapon=attacker.punchWeapon
     const damage=charged?Math.round(25+(w.damage[side]-25)*chargePower):beat?.damage??w.damage[side]
-    hurt(target,damage,attacker)
+    hurt(target,attacker.giantUntil>time?Math.round(damage*1.2):damage,attacker)
     const knock=charged?22+(w.knock[side]-22)*chargePower:w.knock[side]
     if(charged&&chargePower>.55)target.vy=Math.max(target.vy,2+4*chargePower)
     const ux=dist>.01?dx/dist:Math.sin(attacker.yaw),uz=dist>.01?dz/dist:Math.cos(attacker.yaw)

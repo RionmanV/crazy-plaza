@@ -86,7 +86,8 @@ export function flightStep(state,x,z,up,down,time,dt,open,mode='bamboo',run=fals
  if(boosting&&state.flying&&Math.hypot(dx,dz)>1e-6)return Math.atan2(dx,dz)
 }
 
-export function fallFromFlight(state,dt,open,diveHeld=false){
+export function fallFromFlight(state,dt,open,diveHeld=false,umbrella=false){
+ if(umbrella&&!state.swimming&&state.vy< -2.2)state.vy=-2.2
  if(state.y>=roofHeight&&houseAt(state.x,state.z)>=0&&state.vy<=0){
   fall(state,dt,open)
   if(state.y<=roofHeight){state.y=roofHeight;state.vy=0;state.bounced=false}

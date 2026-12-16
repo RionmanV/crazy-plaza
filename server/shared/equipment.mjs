@@ -4,6 +4,9 @@ export const paintLimit=320
 export const hookRange=12
 export const hookCooldown=4500
 export const tools={
+ umbrella:{name:'우산',detail:'공중에서 우클릭을 누르고 있으면 우산을 펼쳐 천천히 내려와요.'},
+ bell:{name:'오리 소환벨',detail:'우클릭으로 친구를 골라 초대해요. 20초 안에 수락하면 내 옆으로 이동해요. 재사용 30초.'},
+
  uziTool:{name:'보조 UZI',detail:'우클릭 연사 · 피해 4 · 14m · 24발 후 3.2초 재장전. 차량에서도 주무기와 동시에 사용해요.'},
  glockTool:{name:'보조 글록',detail:'우클릭 연사 · 피해 6 · 18m · 15발 후 2.3초 재장전. 차량에서도 주무기와 동시에 사용해요.'},
  bamboo:{name:'대나무헬리콥터',detail:'공중에서 Space로 호버링 · Space 길게 상승 · Ctrl 하강 · Space 두 번으로 비행 해제. 최대 20초 비행, 비행하지 않을 때 10초마다 1초 충전.'},hook:{name:'블츠손',detail:'우클릭으로 손을 뻗어 처음 맞은 상대를 끌어옵니다. 재사용 4.5초.'},arrow:{name:'욘두 화살',detail:'곁에 떠다니다 상대를 우클릭하면 휘어지며 끝까지 추적해 관통합니다. 피해 40 · 맞히면 재사용 15초 · 빈 곳 우클릭(꾹 누르면 조종)으로 날려 보내기는 피해 없이 언제든.'},

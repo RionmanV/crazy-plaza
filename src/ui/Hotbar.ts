@@ -50,7 +50,7 @@ export class Hotbar {
   }
   slot.el.classList.toggle('active',flying)
   const gun=toolGun(id)
-  slot.set(id&&id!=='bamboo'?left:0,gun?compactGuns[gun].reload/1000:id==='arrow'?15:id==='hook'?4.5:id&&id in gadgets?gadgets[id as keyof typeof gadgets].cooldown/1000:0)
+  slot.set(id&&id!=='bamboo'?left:0,gun?compactGuns[gun].reload/1000:id==='bell'?30:id==='arrow'?15:id==='hook'?4.5:id&&id in gadgets?gadgets[id as keyof typeof gadgets].cooldown/1000:0)
  }
  private shown=''
  private readonly skillSlots=[1,2,3].map(i=>new Slot(document.querySelector<HTMLElement>('#slot-skill-'+i)!))

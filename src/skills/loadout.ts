@@ -39,5 +39,6 @@ export class SkillLoadout {
   if(this.left(skill,now)>0)return false
   this.readyAt[skill]=now+skills[skill].cooldown;return true
  }
+ refund(skill:SkillName){delete this.readyAt[skill]}
  reset(){this.readyAt={}}
 }

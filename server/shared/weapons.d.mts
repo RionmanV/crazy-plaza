@@ -1,4 +1,4 @@
-export type WeaponName=CompactGun|'fist'|'hammer'|'toy_hammer'|'baton'|'katana'|'roller'|'repulsor'|'rifle'|'ak47'|'bow'|'baseball_bat'
+export type WeaponName='boomerang'|'pan'|'brush'|'rod'|CompactGun|'fist'|'hammer'|'toy_hammer'|'baton'|'katana'|'roller'|'repulsor'|'rifle'|'ak47'|'bow'|'baseball_bat'
 export function isHammer(weapon:unknown):weapon is 'hammer'|'toy_hammer'
 export const katanaFlurry:readonly {at:number;damage:number}[]
 export interface WeaponRule {name:string;damage:number[];knock:number[];windup:number;chain:number;recover:number;window:number;range:number;arc:number;maxStars:number;windups?:number[];ranges?:number[];arcs?:number[]

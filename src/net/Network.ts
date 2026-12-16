@@ -82,7 +82,9 @@ export type MansionState={estateLifts?:MansionElevator[];water:boolean[];villaWa
 export type Toys={portals:ToyPortal[];bananas:ToyBanana[];magnets:{who:string;t:number}[];events:ToyEvent[];rewindPreview?:RewindTarget}
 // channel: 'party' (파티 채팅) or 'friend' (a talk with one friend: peer is their account id, peerName their name).
 export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;npc?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}
+export type TrickEffect={id:number;kind:'boomerang'|'brush'|'ink'|'rod'|'miss'|'spring'|'swap';x:number;y:number;z:number;tx:number;tz:number;left:number}
 export interface PlayerSnapshot {
+ giant?:boolean;umbrella?:boolean;failedCast?:'swap'|'spring';failedSeq?:number
  guest?:boolean
  phonePose?:PhonePose
  ridePush?:number
@@ -127,14 +129,14 @@ const presses=['dodge','attack','toolUse','hornTap','beamRelease','eat'] as cons
 const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:false,interact:false,weapon:'fist'})
 
 // 휴대폰: what the phone asks the server to do, and what the server says back in each frame.
-export type PhoneAction={do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
+export type PhoneAction={do:'ring';uid:string}|{do:'answerBell';id:number;accept:boolean}|{do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
  |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
  |{do:'carSeats';car:string;driver:string[]|null;passenger:string[]|null}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
 export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null;bot?:boolean}
-export type PhoneView={notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
+export type PhoneView={bell?:{id:number;name:string};hasBell?:boolean;notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
  carSeats?:Record<string,{driver:string[]|null;passenger:string[]|null}>;
  party:{leader:string;members:{id:string;name:string;x:number;z:number;hp:number;max:number;duck?:boolean}[]}|null;friends:PhoneFriend[]|null;duck?:PhoneDuck|null
  // 전화: a call ringing (in: to me, out: from me), and the friend whose call was answered (talk).
@@ -206,6 +208,7 @@ export class PlazaNetwork {
  players:PlayerSnapshot[]=[]
  coins:CoinThrow[]=[]
  repulsors:{bolts:RepulsorBolt[];beams:RepulsorBeam[];impacts:RepulsorImpact[];shots?:RifleShot[];darts?:BowDart[]}={bolts:[],beams:[],impacts:[]}
+ tricks:TrickEffect[]=[]
  bladeHits:BladeImpact[]=[]
  gold:string|null=null
  // A quest's ending talk showing on this screen (TalkDialog), or null.
@@ -276,7 +279,7 @@ export class PlazaNetwork {
   if(this.token)void this.post('leave',this.token,undefined,true).catch(()=>{})
   this.dropSocket(true)
   this.mirror=createMirror();this.far=[];this.resyncing=false
-  this.sentAppearance=undefined;this.sentClothing=undefined;this.active=false;this.generation++;this.token='';this.id='';this.dialog=null;this.quests=[];this.board=null;this.pendingAct=[];this.players=[];this.cars=[];this.coins=[];this.repulsors={bolts:[],beams:[],impacts:[]};this.gold=null;this.bladeHits=[];this.paint=[];this.drops=[];this.hooks=[];this.toys={portals:[],bananas:[],magnets:[],events:[]};this.busy=false
+  this.sentAppearance=undefined;this.sentClothing=undefined;this.active=false;this.generation++;this.token='';this.id='';this.dialog=null;this.quests=[];this.board=null;this.pendingAct=[];this.players=[];this.cars=[];this.coins=[];this.repulsors={bolts:[],beams:[],impacts:[]};this.gold=null;this.tricks=[];this.bladeHits=[];this.paint=[];this.drops=[];this.hooks=[];this.toys={portals:[],bananas:[],magnets:[],events:[]};this.busy=false
   this.locked=false;this.fires=[];this.lastCommand=idle();this.pendingCast=undefined;this.pendingBuy=undefined;this.pendingArrow=undefined;this.pendingCall=undefined;this.phoneQueue=[];this.phone=null;this.pendingAuto=undefined;this.pendingOrder=undefined;this.pendingDuck=undefined;this.steer=undefined;this.steerHeld=false;this.pendingInteraction=undefined;this.pendingSeat=undefined;this.chatQueue=[];this.chatSeen=0;this.onChatReset?.()
  }
  say(text:string,to?:string){
@@ -550,7 +553,7 @@ export class PlazaNetwork {
   this.snapshotAt=now
   this.playerCount=top.playerCount??null
   this.mansion=top.estate??{water:[],bays:[],lift:null}
-  this.locked=top.locked===true;this.bladeHits=top.bladeHits??[]
+  this.locked=top.locked===true;this.tricks=top.tricks??[];this.bladeHits=top.bladeHits??[]
   this.fires=top.fires??[]
   // Clocks only when they come (the page runs them on from there).
   const sent=frame as Snapshot
@@ -574,4 +577,4 @@ export class PlazaNetwork {
  }
 }
 // Everything a frame can carry besides the ducks and the cars (see server/game/room.mjs personalTop, sharedTop).
-type Snapshot={estate?:MansionState;playerCount?:number;winterMs?:number;parkMs?:number;locked?:boolean;day?:number;spin?:number;rides?:PlazaNetwork['rides'];trade?:ShopTrade;nap?:{gold:number;max:number};home?:HomeView;dialog?:TalkLine|null;quests?:QuestEntry[];charity?:PlazaNetwork['charity'];phone?:PhoneView|null;board?:BoardView|null;doors?:number[];fires?:boolean[];props?:PropSnapshot[];gold?:string|null;coins?:CoinThrow[];repulsors?:PlazaNetwork['repulsors'];paint?:Paint[];arrows?:Arrow[];hooks?:Hook[];toys?:Toys;bladeHits?:BladeImpact[];drops?:Drop[];chat?:(Omit<ChatMessage,'expiresAt'>&{remaining:number})[]}
+type Snapshot={tricks?:TrickEffect[];estate?:MansionState;playerCount?:number;winterMs?:number;parkMs?:number;locked?:boolean;day?:number;spin?:number;rides?:PlazaNetwork['rides'];trade?:ShopTrade;nap?:{gold:number;max:number};home?:HomeView;dialog?:TalkLine|null;quests?:QuestEntry[];charity?:PlazaNetwork['charity'];phone?:PhoneView|null;board?:BoardView|null;doors?:number[];fires?:boolean[];props?:PropSnapshot[];gold?:string|null;coins?:CoinThrow[];repulsors?:PlazaNetwork['repulsors'];paint?:Paint[];arrows?:Arrow[];hooks?:Hook[];toys?:Toys;bladeHits?:BladeImpact[];drops?:Drop[];chat?:(Omit<ChatMessage,'expiresAt'>&{remaining:number})[]}

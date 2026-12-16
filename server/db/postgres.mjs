@@ -229,7 +229,12 @@ export function memoryStoreForTests({clock=Date.now}={}) {
  const gearOf=uid=>{if(!gear.has(uid))gear.set(uid,new Set());return gear.get(uid)}
  let guests=0
  const log=[]
- const weaponTable={uzi:['UZI',0],glock:['글록',0],fists:['맨주먹',2],hammer:['망치',1],toy_hammer:['뿅망치',1],baton:['경찰봉',1],baseball_bat:['야구 방망이',2],katana:['카타나',2],rifle:['소총',0],bow:['활',1],repulsor:['리펄서',1],roller:['페인트 롤러',0]}
+ const weaponTable={
+ boomerang:['부메랑',0],
+ pan:['프라이팬',0],
+ brush:['붓펜',0],
+ rod:['낚싯대',0],
+uzi:['UZI',0],glock:['글록',0],fists:['맨주먹',2],hammer:['망치',1],toy_hammer:['뿅망치',1],baton:['경찰봉',1],baseball_bat:['야구 방망이',2],katana:['카타나',2],rifle:['소총',0],bow:['활',1],repulsor:['리펄서',1],roller:['페인트 롤러',0]}
  const arsenal=uid=>{
   if(!owned.has(uid))owned.set(uid,{fists:{stars:0,copies:1,max:2},hammer:{stars:0,copies:1,max:1}})
   return owned.get(uid)

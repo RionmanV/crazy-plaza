@@ -10,6 +10,7 @@ import {loveOptionsPose} from './LoveOptions'
 import {Combat} from '../weapons/Combat'
 import {buildMug,animateMug,buildFood} from './CocoaMug'
 import {throwRelease,throwLength} from '../../server/shared/cocoa.mjs'
+import {carriedTricks} from '../weapons/TrickFx'
 import {dodgeTime,jumpTime,duckScale} from '../../server/shared/world.mjs'
 import {isHammer,isGun,isCompactGun,type CompactGun,type WeaponName} from '../../server/shared/weapons.mjs'
 import {toyHammerModel,woodHammerModel} from '../weapons/HammerModel'
@@ -83,6 +84,11 @@ function compactModel(){
 export class Player {
  sidearm:CompactGun|null=null
  sideKick=0
+ private readonly extras=carriedTricks()
+ setTricks(giant:boolean,umbrella:boolean){
+  this.root.scale.setScalar(duckScale*(giant?2:1))
+  this.extras.umbrella.visible=umbrella
+ }
  private readonly primaryModel=compactModel()
  private readonly secondaryModel=compactModel()
  readonly root=new T.Group()
@@ -384,6 +390,9 @@ export class Player {
   this.face.add(this.tears)
   this.articulatedLegs=avatarLegs(this.body,coatMaterial(characters[next.animal].colors[next.color].fur))
   this.articulatedLegs.forEach(leg=>{leg.visible=false})
+  this.arm.add(this.extras.hand)
+  this.body.add(this.extras.umbrella)
+  this.extras.umbrella.visible=this.extras.hand.visible=false
   this.body.add(this.paintRoller,this.rifle,this.bow,this.phoneRig,this.primaryModel.group,this.secondaryModel.group)
   setWearMeshes(this.wear,this.clothing)
   this.arm.add(this.hammer)
@@ -884,6 +893,13 @@ export class Player {
   const tuck=rolling?Math.sin(r*Math.PI):0
   const pace=run?1.3:1
   const s=this.combat.update(dt)
+  const extras=this.extras
+  extras.hand.visible=!holdingPhone&&!down&&!holdingRide&&['pan','brush','rod','boomerang'].includes(this.weapon)
+  extras.pan.visible=this.weapon==='pan'
+  extras.rod.visible=this.weapon==='rod'
+  extras.brush.visible=this.weapon==='brush'
+  extras.boomerang.visible=this.weapon==='boomerang'
+  extras.hand.rotation.x=this.weapon==='pan'?-1.2:-1.95
   const hammer=isHammer(s.weapon)&&this.weapon===s.weapon
   const katana=s.weapon==='katana'&&this.weapon==='katana'
   const baseball=s.weapon==='baseball_bat'&&this.baseballBat.visible
@@ -961,7 +977,7 @@ export class Player {
   if(hammer)this.poseHammer(s.side,s.charge,s.swing,step)
   else if(isHammer(this.weapon))this.poseHammer(0,0,0,step)
   else if(this.weapon==='katana')this.poseKatana(katana?s:undefined,stab,step)
-  else if(this.weapon==='baton')this.poseBaton(s.weapon==='baton'?s:undefined,step)
+  else if(this.weapon==='baton'||this.weapon==='pan')this.poseBaton(s.weapon==='baton'?s:undefined,step)
   else if(this.baseballBat.visible)this.poseBaseball(s.weapon==='baseball_bat'?s:undefined,dt)
   else this.poseFists(s.side,s.charge,s.swing,step,tuck)
   if(this.sprintPose>.001&&s.charge+s.swing<.04&&!this.beaming&&!this.baseballBat.visible){

@@ -46,7 +46,7 @@ export class SkillBag {
   }
   // Owned skills.
   this.grid.replaceChildren()
-  for(let i=0;i<cellCount;i++){
+  for(let i=0;i<Math.max(cellCount,owned.length);i++){
    const skill=owned[i]
    const cell=document.createElement('button');cell.type='button';cell.className='inventory-slot'
    if(skill){
@@ -76,6 +76,7 @@ export class SkillBag {
   const detail=document.createElement('p');detail.className='info-detail';detail.textContent=rule.detail
   const rows=document.createElement('dl');rows.className='info-rows'
   for(const [k,v] of [['피해',String(rule.damage)],['범위',`반경 ${rule.radius}m`],['사거리',`${rule.range}m`],['쿨타임',`${rule.cooldown/1000}초`]]){
+   if(k==='피해'&&!rule.damage||k==='범위'&&!rule.radius||k==='사거리'&&!rule.range)continue
    const d=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd')
    dt.textContent=k;dd.textContent=v;d.append(dt,dd);rows.append(d)
   }

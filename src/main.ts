@@ -51,6 +51,7 @@ import {SkillBag} from './ui/SkillBag'
 import {QuestLog} from './ui/QuestLog'
 import {AssistantMenu} from './ui/AssistantMenu'
 import {DuckMenu} from './ui/DuckMenu'
+import {TrickFx} from './weapons/TrickFx'
 import {SkillLoadout} from './skills/loadout'
 import {LightningFx} from './skills/LightningFx'
 import {WaveFx} from './skills/WaveFx'
@@ -132,6 +133,7 @@ renderer.shadowMap.autoUpdate=false
 // Dev builds expose the renderer for checking draw calls (renderer.info.render.calls).
 // (Dev builds expose the renderer and friends at the end of this file, once the map is loaded.)
 const scene=new T.Scene()
+const trickFx=new TrickFx(scene)
 scene.background=new T.Color(0x84c6ef)
 // Fog in the sky's own colour (the same Color, so day and night carry it along): only the 3D view
 // uses it (see qualitySteps sight); the top view keeps it far beyond what it shows.
@@ -257,6 +259,7 @@ const hotbar=new Hotbar()
 const sideButtons={inventory:document.querySelector<HTMLButtonElement>('#open-inventory')!,skills:document.querySelector<HTMLButtonElement>('#open-skills')!,quests:document.querySelector<HTMLButtonElement>('#open-quests')!}
 const inventory=new Inventory(arsenal,equip,open=>{sideButtons.inventory.setAttribute('aria-pressed',String(open));if(open){skills.close();questLog.close(false);phone.close(false)}},clothing=>{player.setClothing(clothing);network.setClothing(clothing)})
 const loadout=new SkillLoadout()
+let lastFailedCast=-1
 // Only once the bag has arrived: syncing against the empty placeholder would wipe the 1/2/3 slots.
 arsenal.onChange(()=>{if(arsenal.loaded)loadout.sync(arsenal.skills)})
 const skills=new SkillBag(arsenal,loadout,(open:boolean)=>{sideButtons.skills.setAttribute('aria-pressed',String(open));if(open){inventory.close();questLog.close(false);phone.close(false)}})
@@ -925,6 +928,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  if(snapshot.appearance)remote.avatar.setAppearance(snapshot.appearance)
  remote.avatar.setClothing(snapshot.clothing)
  remote.avatar.setWeapon(snapshot.weapon)
+ if(remote.avatar instanceof Player&&!snapshot.npc)remote.avatar.setTricks(!!snapshot.giant,!!snapshot.umbrella)
  if(snapshot.npc==='custom')remote.avatar.setNpcLook(snapshot.size??1,snapshot.pose??'stand')
  if(remote.avatar instanceof Player)remote.avatar.sidearm=snapshot.sidearm??null
  if(remote.avatar instanceof Player&&(isGun(snapshot.weapon)||snapshot.sidearm)){
@@ -1048,6 +1052,10 @@ renderer.setAnimationLoop((now:number)=>{
  noteFrame(oldX,oldZ,lastFrameAt)
  const actions=input.actions()
  const self=network.players.find(p=>p.id===network.id)
+ player.setTricks(!!self?.giant,!!self?.umbrella)
+ if(self?.failedCast&&self.failedSeq!==undefined&&self.failedSeq!==lastFailedCast){
+  lastFailedCast=self.failedSeq;loadout.refund(self.failedCast)
+ }
  inventory.setHides(self?.hideBag??{tiger:0,leopard:0});if(hideShop.open)hideShop.setBag(self?.hideBag??{tiger:0,leopard:0})
  const inBus=(self?.bus??-1)>=0&&(self?.car??-1)<0
  // The big map wants the mouse too (dragging, zooming, pins), like the 가방.
@@ -1092,6 +1100,7 @@ renderer.setAnimationLoop((now:number)=>{
  if(self?.treat)player.setTreat(self.treat)
  player.setCocoa(cocoaHeld?self!.cocoa!:0)
  const tool=snackHeld?'':inventory.tool
+ if(tool==='bell'&&actions.tool&&canAct&&!self?.toolLeft)phone.openApp('friends')
  const roasting=snackHeld&&!cocoaHeld&&canAct&&input.toolHeld,eating=snackHeld&&canAct&&actions.attack
  const roastFire=roasting?fireNear(pos.x,pos.z,network.fires,pos.y):-1
  if(self&&(self.eats??0)!==lastEats){if(lastEats>=0)popText(network.id,snackPop(self.ate??0),1.6);lastEats=self.eats??0}
@@ -1264,7 +1273,7 @@ renderer.setAnimationLoop((now:number)=>{
  player.setBaseballDraw(baseballDraw);audio.baseballCharge(baseballDraw)
  // In the 3D view the repulsor and the rifle aim up and down too (the server tilts the shot).
  const qAiming=lockedFacing!==null&&!camera.aiming
- const bowReady=aimReady&&weapon==='bow',aimsLikeRifle=aimReady&&(isGun(weapon)||weapon==='bow')||!!aimingSecondary
+ const bowReady=aimReady&&weapon==='bow',aimsLikeRifle=aimReady&&(isGun(weapon)||weapon==='bow'||weapon==='rod'||weapon==='brush'||weapon==='boomerang')||!!aimingSecondary
  const rayPitch=(rayReady||aimsLikeRifle)&&(camera.aiming||qAiming)
  const rayPoint=rayReady&&qAiming?rayTarget.copy(qPoint):rayReady&&pointing()?camera.repulsorTarget(aimPointer(),pos,rayPitch,rayTarget):null
  // 3D view: the point the crosshair is on (ground or far off), height and all; top view: the cursor at muzzle height.
@@ -1367,7 +1376,7 @@ renderer.setAnimationLoop((now:number)=>{
  const slot=castSlot;castSlot=-1
  const skill=slot>=0?loadout.slots[slot]:null
  if(skill&&!jetBall&&!swept&&!seat&&!rolling&&canAct&&alive&&(self?.car??-1)<0&&network.state==='online'&&loadout.left(skill,now)<=0){
-  if(skill==='stealth'||skill==='haste'){
+  if(skill==='stealth'||skill==='haste'||skill==='giant'){
    if(loadout.use(skill,now))network.cast(skill,pos.x,pos.z)
   }else if(pointing()){
    ray.setFromCamera(aimPointer(),camera.active)
@@ -1382,7 +1391,7 @@ renderer.setAnimationLoop((now:number)=>{
      const spot=blinkSpot({x:pos.x,z:pos.z,y:pos.y,flying:flight.flying},at.x,at.z,network.doors)
      castBlink(pos.x,pos.z,spot.x,spot.z,pos.y)
     }
-    else fx.cast(at.x,at.z)
+    else if(skill==='lightning')fx.cast(at.x,at.z)
    }
   }
  }
@@ -1463,7 +1472,7 @@ renderer.setAnimationLoop((now:number)=>{
    surfing=!!surf
    if(surf){pos.x=surf.x;pos.z=surf.z;pos.y=surf.y;vy=0}
    const body={x:pos.x,z:pos.z,y:pos.y,vy,bounced:false}
-   if(!flight.flying&&!inCar&&!inBus&&!surf&&!onSlide)fallFromFlight(body,dt,network.doors,descendHeld)
+   if(!flight.flying&&!inCar&&!inBus&&!surf&&!onSlide)fallFromFlight(body,dt,network.doors,descendHeld,tool==='umbrella'&&canAct&&input.toolHeld&&!diving&&!jetBall)
    pos.y=body.y;vy=body.vy
    if(vy===0||surf||swimming)swingCarry=swingCarryX=0
    if(diving&&(pos.y<=.1||vy===0&&onDiveDeck(pos)))diving=false
@@ -1473,7 +1482,7 @@ renderer.setAnimationLoop((now:number)=>{
   player.setSnack(self?.snack??null,roastFire>=0,roastFire>=0?Math.hypot(campfires[roastFire].x-pos.x,campfires[roastFire].z-pos.z):0)
   network.update(now,{x:motion.x,z:motion.z,gas,steer,yaw:player.root.rotation.y,run:running,dodge:dodging||jetToggle,attack:attacking||rayPressed||baseballReady&&actions.attack,beamHeld:(rayReady||bowReady||baseballReady||aimReady&&auto)&&input.attackHeld,beamRelease:(rayReady||baseballReady)&&actions.attackReleased,
    rayAim,rayPitch,phonePose,
-   jump:space||rideJump,fire:seat?.kind==='cannon'&&canAct&&input.climbHeld||undefined,flightUp:canAct&&input.climbHeld,flightDown:descendHeld,interact:interacting,board:interacting&&boarding||undefined,useYaw,vehicleSeat:requestedSeat,horn,hornTap,highBeam:highBeams?highBeam:undefined,weapon,rolling,tool:inventory.tool==='portal'?'portal':tool,toolUse:!snackHeld&&canAct&&actions.tool&&!rolling&&!jetBall,toolHeld:!snackHeld&&canAct&&input.toolHeld&&(tool==='magnet'||!!secondary)||undefined,toolAim:!snackHeld&&canAct&&actions.tool&&tool==='portal'?portalAim():undefined,roast:roasting||undefined,eat:eating||undefined,dialogNext:talkDialog.presses})
+   jump:space||rideJump,fire:seat?.kind==='cannon'&&canAct&&input.climbHeld||undefined,flightUp:canAct&&input.climbHeld,flightDown:descendHeld,interact:interacting,board:interacting&&boarding||undefined,useYaw,vehicleSeat:requestedSeat,horn,hornTap,highBeam:highBeams?highBeam:undefined,weapon,rolling,tool:inventory.tool==='portal'?'portal':tool,toolUse:!snackHeld&&canAct&&actions.tool&&!rolling&&!jetBall,toolHeld:!snackHeld&&canAct&&input.toolHeld&&(tool==='magnet'||tool==='umbrella'||!!secondary)||undefined,toolAim:!snackHeld&&canAct&&actions.tool&&tool==='portal'?portalAim():undefined,roast:roasting||undefined,eat:eating||undefined,dialogNext:talkDialog.presses})
   if(self&&network.version!==seenVersion){
    seenVersion=network.version
    const fresh=onlineId!==self.id
@@ -1818,7 +1827,7 @@ renderer.setAnimationLoop((now:number)=>{
   map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},farMarks.length?[...visibleOthers,...farMarks]:visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
-  hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
+  hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,!!self?.umbrella||flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
   hotbar.skills(loadout.slots,s=>loadout.left(s,now))
   const rayLeft=(self?.repulsorLeft??0)/1000,rayTotal=(self?.repulsorTotal??(arsenal.stars(weapon)?repulsor.beam.cooldown:repulsor.bolt.cooldown))/1000
   const attackLeft=Math.max(0,(attackState.attackReady-now)/1000,weapon==='rifle'?(self?.rifleLeft??0)/1000:auto?(reload??0)/1000:baseballCharged?Math.max(0,(self?.baseballLeft??0)-snapshotElapsed)/1000:0)
@@ -1990,6 +1999,7 @@ renderer.setAnimationLoop((now:number)=>{
   else shooter?.fireRifle()
   audio.rifle(nearTo(shot.x,shot.z,36))
  })
+ trickFx.update(network.tricks,now)
  bladeImpactFx.update(network.bladeHits,now,network.version,hit=>audio.bladeImpact(hit.stab,nearTo(hit.x,hit.z,26)))
  repulsorFx.update(network.repulsors,dt,now,network.version,(id,out)=>{
   const avatar=id===network.id?player:remotes.get(id)?.avatar

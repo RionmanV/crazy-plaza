@@ -5032,3 +5032,104 @@ test('질주는 조준 없이 소유자만 5초간 35% 가속하고 재사용을
  advance(4800)
  assert.equal(player(a.send(cmd),a.id).haste,undefined)
 })
+
+function trickPair(extra={},hooks){
+ const s=scenario(hooks)
+ const a=s.connect('사용자',{uid:'aa',...extra}),b=s.connect('친구',{uid:'bb'})
+ s.room._place(a.token,60,60);s.room._place(b.token,60,68)
+ return {...s,a,b}
+}
+test('신규 장비 부메랑의 왕복과 붓펜 지연 피해',()=>{
+ const {a,b,advance}=trickPair({owned:['boomerang','brush']})
+ a.send({weapon:'boomerang',attack:true})
+ advance(500);assert.equal(player(b.send(),b.id).hp,maxHealth-16)
+ advance(1100);assert.equal(player(a.send({weapon:'brush',attack:true}),b.id).hp,maxHealth-32)
+ advance(800);assert.equal(player(b.send(),b.id).hp,maxHealth-32)
+ advance(110);assert.equal(player(b.send(),b.id).hp,maxHealth-64)
+})
+test('신규 장비 낚싯대는 첫 타만 피해, 두 번째 공격에 절반 이동',()=>{
+ const {a,b,advance}=trickPair({owned:['rod']})
+ const attack=()=>a.send({weapon:'rod',attack:true})
+ assert.equal(player(attack(),b.id).hp,maxHealth-12)
+ advance(700)
+ const q=player(attack(),b.id)
+ assert.equal(q.hp,maxHealth-12);assert.ok(Math.abs(q.z-64)<.05)
+})
+test('신규 장비 프라이팬 반사와 거대화 평타',()=>{
+ const {a,b,advance,room,connect}=trickPair({owned:['pan'],skills:['giant']})
+ const c=connect('리펄서',{owned:['repulsor']})
+ room._place(c.token,60,65)
+ c.send({weapon:'repulsor',attack:true,yaw:Math.PI})
+ a.send({weapon:'pan',attack:true})
+ advance(400)
+ const frame=b.send()
+ assert.equal(player(frame,c.id).hp,maxHealth-20);assert.equal(player(frame,a.id).hp,maxHealth)
+ advance(500);room._place(b.token,60,62)
+ a.send({weapon:'pan',attack:true,cast:'giant'})
+ advance(200)
+ const after=b.send()
+ assert.equal(player(after,b.id).hp,maxHealth-26);assert.ok(player(after,a.id).giant)
+})
+test('신규 장비 자리 바꾸기 및 샘 회복과 만료',()=>{
+ const {a,b,room,advance}=trickPair({skills:['swap','spring']})
+ const frame=a.send({cast:'swap',tx:60,tz:68})
+ assert.equal(player(frame,a.id).z,68);assert.equal(player(frame,b.id).z,60)
+ room._find(b.id).hp=30
+ advance(100);a.send({cast:'spring',tx:60,tz:60})
+ for(let i=0;i<7;i++){advance(1000);a.send();b.send()}
+ assert.equal(room._find(b.id).hp,78)
+})
+test('신규 장비 우산을 잡은 동안에만 하강 속도 제한',()=>{
+ const {room,a,advance}=trickPair({gear:['umbrella']})
+ const p=room._find(a.id);p.y=12;p.vy=-8
+ a.send({tool:'umbrella',toolHeld:true});advance(200)
+ assert.ok(p.vy>=-3&&p.vy<0)
+ a.send({tool:'umbrella'});advance(200);assert.ok(p.vy< -4)
+})
+test('신규 장비 오리 소환벨은 친구의 수락이 필요하고 한 번만 이동한다',async()=>{
+ const {a,b,advance,room}=trickPair({gear:['bell']},{phoneStore:{friends:async uid=>[{uid:uid==='aa'?'bb':'aa',name:'친구',state:'friend'}]}})
+ a.send({phoneOpen:true});await new Promise(resolve=>setImmediate(resolve));advance(400)
+ a.send({tool:'bell',phone:{do:'ring',uid:'bb'}})
+ const frame=b.send(),id=frame.phone.bell.id
+ assert.equal(player(frame,b.id).z,68)
+ advance(100)
+ const accept=()=>b.send({phone:{do:'answerBell',id,accept:true}})
+ const q=player(accept(),b.id);assert.ok(Math.hypot(q.x-60,q.z-60)<1.5)
+ room._place(b.token,60,68);advance(100)
+ assert.equal(player(accept(),b.id).z,68)
+})
+
+test('신규 장비 거대화가 12초 후 끝나고 45초 전에는 재사용할 수 없다',()=>{
+ const {a,b,room,advance}=trickPair({skills:['giant']})
+ const giant={cast:'giant'}
+ a.send(giant)
+ const p=room._find(a.id),q=room._find(b.id)
+ p.knockX=q.knockX=8
+ advance(200)
+ assert.ok(Math.abs((p.x-60)*2-(q.x-60))<.01)
+ assert.equal(p.giantUntil,12000)
+ assert.equal(p.skillReady.giant,45000)
+ for(let i=0;i<12;i++){advance(1000);a.send(giant)}
+ assert.equal(p.giantUntil,12000)
+})
+test('신규 장비 낚싯줄 만료 후에는 새 첫 타, 빈 곳의 자리 바꾸기는 재사용 가능',()=>{
+ const {a,b,room,advance}=trickPair({owned:['rod'],skills:['swap']})
+ const first={weapon:'rod',attack:true}
+ a.send({...first,cast:'swap',tx:52,tz:60})
+ assert.equal(room._find(a.id).skillReady.swap,0)
+ advance(3100)
+ const q=player(a.send(first),b.id)
+ assert.equal(q.hp,maxHealth-24);assert.equal(q.z,68)
+})
+test('신규 장비 소환벨은 비친구를 거부하고 거절한 친구를 이동시키지 않는다',async()=>{
+ const {a,b,connect,advance}=trickPair({gear:['bell']},{phoneStore:{friends:async()=>[{uid:'bb',state:'friend'}]}})
+ const c=connect('타인',{uid:'cc'})
+ a.send({phoneOpen:true});await new Promise(resolve=>setImmediate(resolve))
+ const ring=uid=>a.send({tool:'bell',phone:{do:'ring',uid}})
+ advance(300);ring('cc');assert.equal(c.send().phone.bell,undefined)
+ advance(300);ring('bb');const {id}=b.send().phone.bell
+ advance(100);b.send({phone:{do:'answerBell',id,accept:false}})
+ advance(100)
+ const frame=b.send({phone:{do:'answerBell',id,accept:true}})
+ assert.equal(frame.phone.bell,undefined);assert.equal(player(frame,b.id).z,68)
+})

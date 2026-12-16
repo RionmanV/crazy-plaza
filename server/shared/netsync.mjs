@@ -23,7 +23,7 @@ const checkEvery=5000
 const crowd=30,crowdNear=24,crowdMid=60
 
 // 내 화면에만 쓰는 칸 (HUD의 남은 시간, 예측 보정용 ack…): 다른 사람의 항목에서는 뺍니다.
-export const selfOnly=['ack','cooldown','hookLeft','toolLeft','arrowLeft','jetLeft','repulsorLeft','repulsorTotal','rifleLeft','compactReload','haste','akRounds','akReload','baseballLeft','grants','respawn','bowShots','bambooCharge','hides']
+export const selfOnly=['ack','cooldown','hookLeft','toolLeft','arrowLeft','jetLeft','repulsorLeft','repulsorTotal','rifleLeft','failedCast','failedSeq','compactReload','haste','akRounds','akReload','baseballLeft','grants','respawn','bowShots','bambooCharge','hides']
 // 프레임에 싣는 모양: 소수는 셋째 자리까지(1 mm, 1/1000 초), 남의 항목은 selfOnly 없이.
 // castFromX/Z는 기술을 쓴 적이 없으면 비웁니다 (페이지는 x, z로 대신 씀).
 export function slimEntry(entry,self=false){

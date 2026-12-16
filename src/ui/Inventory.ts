@@ -17,7 +17,7 @@ function savedClothing(){
  try{return normalizeApparel(JSON.parse(localStorage.getItem(clothingKey)??'null'))}
  catch{return normalizeApparel(null)}
 }
-const toolIds:ToolName[]=['hook','bamboo','arrow','rewind','decoy','magnet','banana','portal','uziTool','glockTool']
+const toolIds:ToolName[]=['hook','bamboo','arrow','rewind','decoy','magnet','banana','portal','uziTool','glockTool','umbrella','bell']
 function savedTool():ToolName|''{
  try{const id=localStorage.getItem(toolKey);return toolIds.find(tool=>tool===id)??''}
  catch{return ''}

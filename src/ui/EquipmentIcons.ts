@@ -47,6 +47,10 @@ export const weaponIcons:Record<WeaponName,string>={
  rifle:icon(path(steel,'M3 24h12l5-4h28v4h12v8H40l-2 12H27l-1-11-5 1-4 10H9l3-12-9 4Z')+
   box(14,20,34,13,3,'#7088ad')+box(24,11,17,9,3,steel)+box(37,10,7,11,2,cyan)+
   box(52,22,9,12,2,steel)+line('M19 25h11',ice,3)+line('M38 25v4m5-4v4')+line('M5 27v5',gold,3),-35),
+ boomerang:icon(path(gold,'M5 46 24 12Q32 4 40 12L59 46Q59 56 49 51L32 30 15 51Q5 56 5 46Z')+line('M14 31l10 6m17 0 10-6',red,5)),
+ pan:icon(shaft('M32 37v21',wood,7)+dot(32,23,19,steel,3)+dot(32,23,13,ink)+shine('M22 21q1-6 8-7'),36),
+ brush:icon(shaft('M32 8v32',wood,8)+box(24,31,16,8,2,gold)+path(ink,'M25 39q-6 9 8 21 12-14 6-21Z')+shine('M29 42l2 6'),35),
+ rod:icon(shaft('M9 56 31 9',wood,5)+line('M31 9q23 1 21 32v8a6 6 0 1 1-12 0l4 2')+dot(52,35,5,red,2)+dot(19,42,6,gold,2)),
  uzi:icon(box(22,28,11,25,2,steel)+box(39,22,18,8,2,steel)+box(7,14,39,20,4,cyan)+line('M13 19v8m6-8v8m6-8v8')+shine('M31 19h9'),-24),
  glock:icon(path(steel,'M14 25h16l-6 27H10Z')+box(8,15,47,14,3,gold)+line('M15 19v6m5-6v6')+shine('M28 20h21'),-24),
  ak47:icon(path(wood,'M3 23h19v9L4 39Z')+path(steel,'M20 28h16q1 11 9 14l-6 8q-10-5-12-16l-6 11-8-2Z')+
@@ -55,6 +59,8 @@ export const weaponIcons:Record<WeaponName,string>={
 }
 
 export const toolIcons:Record<ToolName,string>={
+ umbrella:icon(line('M32 6v44q-2 12-12 2',ink,5)+path(red,'M4 33a28 24 0 0 1 56 0q-7-5-14 0-14-6-28 0-7-5-14 0Z')+line('M18 32q0-16 14-23 14 7 14 23')),
+ bell:icon(dot(32,10,6,gold,3)+dot(32,49,8,wood,3)+path(gold,'M8 47q7-8 7-17a17 17 0 0 1 34 0q0 9 7 17Z')+shine('M21 31q0-9 8-12'),18),
  uziTool:weaponIcons.uzi,glockTool:weaponIcons.glock,
  hook:icon(shaft('M32 47v7Q32 61 24 58L16 53','#7586a0',5)+glove(gold,wood)+
   box(13,42,37,11,4,steel)+box(24,41,15,13,4,gold)+dot(31.5,47.5,3.5,cyan,2)+line('M18 46v3m27-3v3',ice),25,.94),

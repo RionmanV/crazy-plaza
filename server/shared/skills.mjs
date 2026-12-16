@@ -3,6 +3,10 @@
 // casts them with the number keys 1..3.
 export const skillSlots = 3
 export const skills = {
+ swap:{name:'자리 바꾸기',detail:'커서 가까이 있는 상대와 자리를 바꿔요',damage:0,knock:0,delay:0,cooldown:20000,range:13,radius:2,duration:0},
+ giant:{name:'거대화',detail:'12초간 몸집 2배 · 근접 피해 20% 증가 · 밀리는 거리 절반',damage:0,knock:0,delay:0,cooldown:45000,range:0,radius:0,duration:12000},
+ spring:{name:'회복의 샘',detail:'6초 동안 샘 안의 모든 플레이어가 초당 체력 8을 회복해요',damage:0,knock:0,delay:0,cooldown:30000,range:10,radius:4,duration:6000},
+
  // A bolt strikes the ground at the cursor after a short warning flash.
  lightning: {name:'라이트닝', detail:'마우스가 가리키는 땅에 번개를 내리쳐요', damage:50, radius:1.9,
   range:13, delay:380, cooldown:6000, knock:12, smash:2},

@@ -147,6 +147,13 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
    p.repulsorPressAt=null
   }
  }
+ // 반사한 투사체는 남은 거리만 되돌아간다.
+ function parry(item,victim,time){
+  if(!victim||victim.weapon!=='pan'||!(victim.parryUntil>time)||victim.car>=0||victim.frozenUntil>time)return false
+  item.source=victim;item.by=victim.id
+  item.ux=-item.ux;item.uz=-item.uz;item.uy=-(item.uy??0)
+  return true
+ }
  function tick(time,dt){
   while(impacts.length&&impacts[0].until<=time)impacts.shift()
   while(shots.length&&shots[0].until<=time)shots.shift()
@@ -176,6 +183,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
    const dart=darts[i],step=Math.min(bow.range-dart.travelled,bow.speed*dt)
    const {distance,victim,blocked}=trace(dart,step,dart.source,time,targets,bow.radius)
    dart.travelled+=distance;dart.x+=dart.ux*distance;dart.y+=dart.uy*distance;dart.z+=dart.uz*distance
+   if(parry(dart,victim,time))continue
    if(victim)onHit(dart.source,victim,weapons.bow.damage[0],time,'bow')
    if(victim||blocked||dart.travelled>=bow.range)darts.splice(i,1)
   }
@@ -183,6 +191,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
    const bolt=bolts[i],step=Math.min(repulsor.bolt.range-bolt.travelled,repulsor.bolt.speed*dt)
    const {distance,victim,blocked}=trace(bolt,step,bolt.source,time,targets)
    bolt.travelled+=distance;bolt.x+=bolt.ux*distance;bolt.y+=bolt.uy*distance;bolt.z+=bolt.uz*distance
+   if(parry(bolt,victim,time))continue
    if(victim)onHit(bolt.source,victim,repulsor.bolt.damage,time)
    if(victim||blocked||bolt.travelled>=repulsor.bolt.range){
     if(victim||blocked)impacts.push({id:bolt.id,x:bolt.x,y:bolt.y,z:bolt.z,until:time+230})

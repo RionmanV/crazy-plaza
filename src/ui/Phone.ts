@@ -116,7 +116,7 @@ export class Phone{
   if(now-this.checkedAt<200)return
   this.checkedAt=now
   const view=this.host.view()
-  const waiting=(view?.invites.length??0)+(view?.friends?.filter(f=>f.state==='incoming').length??0)
+  const waiting=Number(!!view?.bell)+(view?.invites.length??0)+(view?.friends?.filter(f=>f.state==='incoming').length??0)
   this.badge.hidden=waiting===0;this.badge.textContent=String(waiting)
   if(view?.notice&&view.notice.seq!==this.noticeSeq){
    this.noticeSeq=view.notice.seq
@@ -222,7 +222,7 @@ export class Phone{
  // What the open app shows; it is drawn again when this changes.
  private dataKey(view:PhoneView|null){
   const duck=view?.duck
-  return JSON.stringify([view?.friends,view?.party?.members.map(m=>[m.id,m.name]),view?.party?.leader,view?.invites,this.host.gold(),this.app==='party'?this.nearby().map(p=>p.id):0,
+  return JSON.stringify([view?.bell,view?.hasBell,view?.friends,view?.party?.members.map(m=>[m.id,m.name]),view?.party?.leader,view?.invites,this.host.gold(),this.app==='party'?this.nearby().map(p=>p.id):0,
    this.app==='duck'&&duck?[duck.name,duck.party,duck.order,duck.thinking,Math.round(duck.hp)]:0,this.app==='home'?this.host.home()?.mine??null:0])
  }
  private homeScreen(body:HTMLElement,view:PhoneView|null){
@@ -235,7 +235,7 @@ export class Phone{
   const launchers=apps.map(app=>{
    const button=this.button(app.name,'phone-app');button.dataset.launch=app.id
    button.append(this.icon(app),el('span','',app.name))
-   const count=app.id==='friends'?view?.friends?.filter(f=>f.state==='incoming').length??0:app.id==='party'?view?.invites.length??0:0
+   const count=app.id==='friends'?Number(!!view?.bell)+(view?.friends?.filter(f=>f.state==='incoming').length??0):app.id==='party'?view?.invites.length??0:0
    if(count){const dot=el('span','phone-app-badge',String(count));button.append(dot)}
    button.onclick=()=>{this.app=app.id;this.render(true)}
    return button
@@ -332,6 +332,19 @@ export class Phone{
   const friends=view!.friends!
   const incoming=friends.filter(f=>f.state==='incoming'),outgoing=friends.filter(f=>f.state==='outgoing')
   const mine=friends.filter(f=>f.state==='friend').sort((a,b)=>Number(b.online)-Number(a.online)||a.name.localeCompare(b.name,'ko'))
+  const bell=view?.bell
+  if(bell){
+   const acts=el('div','phone-acts')
+   const answer=(accept:boolean)=>{this.host.send({do:'answerBell',id:bell.id,accept});this.close(false)}
+   acts.append(this.action('이동 수락','phone-btn-main',()=>answer(true)),this.action('거절','phone-btn-soft',()=>answer(false)))
+   body.append(this.section('🔔 '+bell.name+' 님 옆으로 이동할까요?',acts))
+  }
+  if(view?.hasBell){
+   const online=mine.filter(f=>f.online&&!f.bot)
+   body.append(this.section('🔔 오리 소환벨',...(online.length?online.map(f=>this.action(f.name+' 님 초대','phone-btn-main',()=>{
+    this.host.send({do:'ring',uid:f.uid});this.close(false)
+   })):[this.empty('접속 중인 친구가 없어요.')])))
+  }
   if(incoming.length)body.append(this.section('받은 친구 요청',...incoming.map(f=>{
    const row=el('div','phone-item');const acts=el('div','phone-acts')
    acts.append(this.action('수락','phone-btn-main',()=>this.host.send({do:'answer',uid:f.uid,accept:true})),this.action('거절','phone-btn-soft',()=>this.host.send({do:'answer',uid:f.uid,accept:false})))

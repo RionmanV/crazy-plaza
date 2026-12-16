@@ -1,5 +1,5 @@
 export const paintLife:number, paintRadius:number, paintLimit:number, hookRange:number, hookCooldown:number
-export type ToolName='uziTool'|'glockTool'|'hook'|'bamboo'|'arrow'|'rewind'|'decoy'|'magnet'|'banana'|'portal'
+export type ToolName='umbrella'|'bell'|'uziTool'|'glockTool'|'hook'|'bamboo'|'arrow'|'rewind'|'decoy'|'magnet'|'banana'|'portal'
 export const tools:Record<ToolName,{name:string;detail:string}>
 export const gadgets:{
  rewind:{back:number;keep:number;every:number;cooldown:number}

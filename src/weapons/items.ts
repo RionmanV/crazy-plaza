@@ -5,6 +5,11 @@ import type {WeaponName} from '../../server/shared/weapons.mjs'
 // skills[n] is what the weapon does at n stars (see server/shared/weapons.mjs); null = not designed yet.
 export interface Item {weapon:WeaponName;name:string;detail:string;icon:string;skills:(string|null)[]}
 export const items:Item[]=[
+ {weapon:'boomerang',name:'부메랑',icon:weaponIcons.boomerang,detail:'던질 때와 돌아올 때 각각 한 번씩 맞혀요.',skills:['피해 16 · 거리 12m · 재사용 1.6초']},
+ {weapon:'pan',name:'프라이팬',icon:weaponIcons.pan,detail:'평타로 후려치고 휘두른 직후 0.28초간 화살과 리펄서 구체를 반사해요.',skills:['피해 22 · 거리 2.8m · 재사용 0.82초']},
+ {weapon:'brush',name:'붓펜',icon:weaponIcons.brush,detail:'앞에 잉크 선을 그려요. 0.9초 뒤 선 전체가 터져요.',skills:['피해 32 · 거리 9m · 재사용 1.9초']},
+ {weapon:'rod',name:'낚싯대',icon:weaponIcons.rod,detail:'처음 맞은 상대에게 바늘을 걸어요. 3초 안에 다시 공격하면 거리의 절반만큼 낚아 와요.',skills:['피해 12 · 거리 13m · 재사용 0.65초']},
+
  {weapon:'uzi',name:'UZI',icon:weaponIcons.uzi,detail:'차량에서도 좌클릭을 누르면 연사해요. 보조 도구와 동시에 사용 가능해요.',skills:['초당 8발 · 피해 4 · 14m · 24발 후 재장전 3.2초']},
  {weapon:'glock',name:'글록',icon:weaponIcons.glock,detail:'차량에서도 좌클릭을 누르면 연사해요. 보조 도구와 동시에 사용 가능해요.',skills:['초당 5발 · 피해 6 · 18m · 15발 후 재장전 2.3초']},
  {weapon:'rifle',name:'소총',detail:'마우스로 조준하고 클릭하면 한 발씩 발사해요. 탄약을 소모하지 않아요.',skills:['단발 피해 24 · 사거리 21m · 재사용 0.48초'],

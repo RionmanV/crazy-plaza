@@ -24,7 +24,7 @@ export class Combat {
  private hit=0
  strike(weapon:WeaponName,hit:number){
   if(weapon==='roller'||weapon==='repulsor'||isGun(weapon)||weapon==='bow')return
-  this.elapsed=0;this.weapon=weapon;this.hit=hit
+  this.elapsed=0;this.weapon=weapon==='pan'?'baton':weapon==='boomerang'||weapon==='brush'||weapon==='rod'?'fist':weapon;this.hit=hit
  }
  update(dt:number):Swing {
   this.elapsed+=dt
