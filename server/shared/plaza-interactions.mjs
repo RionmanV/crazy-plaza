@@ -1,5 +1,5 @@
 import {canReachCar,freeSeat,isTube} from './cars.mjs'
-import {camp,carousel,swingFrame,seesaw,roundabout} from './terrain.mjs'
+import {camps,tents,treeHouses,carousel,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {createPlayground} from './playground-motion.mjs'
 
 import {clearAt,groundAt,houseAt,houses,props,doors,marshmallowBoxes,fountainSite} from './world.mjs'
@@ -124,6 +124,9 @@ for(const b of buildings){
 export function aimCannons(yaws) {
  yaws.forEach((yaw, i) => Object.assign(seats[firstCannonSeat + i], cannonSeat(waterCannons[i], yaw), {yaw}))
 }
+// 기존 좌석 번호를 유지하기 위해 야영지 좌석은 끝에 추가한다.
+for(const [x,z] of tents)seats.push({kind:'bed',tent:true,x,z,y:.24,yaw:0,reach:3.85})
+for(const {x,y,z} of treeHouses)seats.push({kind:'bed',treeBed:true,x:x-2.28,z:z+.15,y:y+.57,yaw:0,level:y,minY:y-.2,reach:2})
 // Seat indices can differ between map layouts. The cannon number is independent of other furniture.
 export function seatIndexForSnapshot(player) {
  const id=player?.sitting??-1
@@ -169,6 +172,11 @@ function reachableSeats(player,open,taken){
   const range=Math.hypot(seat.x-player.x,seat.z-player.z)
   if(range>seat.reach||taken.has(id)||!seatAvailable(seat,open))continue
   if(seat.minY!==undefined&&player.y<seat.minY)continue
+  if(seat.tent){
+   if(player.z>seat.z+1.8&&Math.abs(player.x-seat.x)<1.55&&player.y<.5)
+    result.push({kind:'seat',id,x:seat.x,z:seat.z+1.8,range:range-1.8})
+   continue
+  }
   if(seat.building&&!insideBuilding(seat.building,player.x,player.z))continue
   if(player.y>seat.y+.35||seat.kind==='swing'&&seat.y-player.y>1.3||houseAt(player.x,player.z)!==houseAt(seat.x,seat.z))continue
   if(seat.kind==='wardrobe'){
@@ -187,6 +195,10 @@ export function nearbySeat(player,open,taken){
  return reachableSeats(player,open,taken).sort((a,b)=>a.range-b.range)[0]?.id??-1
 }
 export function standFrom(seat,open){
+ if(seat.tent){
+  for(const dx of [0,1,-1])if(clearAt(seat.x+dx,seat.z+2.65,open,0))return {x:seat.x+dx,z:seat.z+2.65,y:0}
+  return null
+ }
  const bed=seat.kind==='bed',horse=seat.kind==='horse'||seat.ride!==undefined
  const side=(seat.exitSide??1)*Math.PI/2
  // Sofas and stools in city buildings stand among tables and armrests: fan out from straight ahead
@@ -207,7 +219,7 @@ export function standFrom(seat,open){
  return null
 }
 export const nearFountain=({x,y,z})=>y<.65&&Math.hypot(x-fountainSite.x,z-fountainSite.z)<3.75
-export const campfires=[camp]
+export const campfires=camps
 export const nearClerk=(player,clerk)=>Math.abs(player.y??0)<.75&&insideBuilding(center,player.x,player.z)&&
  Math.hypot(clerk.x-player.x,clerk.z-player.z)<clerkReach
 

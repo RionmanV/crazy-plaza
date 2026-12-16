@@ -17,12 +17,12 @@ export class WildcatModel extends NpcAvatar {
  private down=0
  private angry=false
  private eyes:T.MeshStandardMaterial
- constructor(kind:'tiger'|'leopard'){
+ constructor(kind:'tiger'|'leopard'|'bear'){
   super()
-  const tiger=kind==='tiger'
-  const gold=tiger?0xf58222:0xe8ae4b,amber=tiger?0xba4918:0xab6627,ink=0x291c20,ivory=0xffebc6
+  const tiger=kind==='tiger',bear=kind==='bear'
+  const gold=bear?0x79482e:tiger?0xf58222:0xe8ae4b,amber=bear?0x4b2c21:tiger?0xba4918:0xab6627,ink=0x291c20,ivory=bear?0xd9ab73:0xffebc6
   const coat=this.paint(0xffffff,{flatShading:false,vertexColors:true})
-  this.eyes=this.paint(tiger?0xffb025:0x95eb71,{flatShading:false})
+  this.eyes=this.paint(bear?0xf9b65e:tiger?0xffb025:0x95eb71,{flatShading:false})
   // Bake colours and local transforms once per joint, including the coat markings.
   const parts=new Map<T.Group,T.BufferGeometry[]>()
   const sphere=new T.SphereGeometry(1,14,10),small=new T.SphereGeometry(1,8,6),tip=new T.ConeGeometry(1,2,8)
@@ -37,11 +37,20 @@ export class WildcatModel extends NpcAvatar {
   }
   const b=this.body,h=this.head,j=this.jaw
   this.root.add(b)
-  b.scale.set(tiger?1.55:1.28,tiger?1.42:1.27,tiger?1.36:1.42)
+  if(bear)b.scale.set(1.82,1.68,1.56)
+  else b.scale.set(tiger?1.55:1.28,tiger?1.42:1.27,tiger?1.36:1.42)
   b.add(h,this.tail);h.add(j)
   h.position.set(0,1,.82);j.position.set(0,-.165,.13)
   this.tail.position.set(0,.77,-.74)
-  const width=tiger?.425:.355
+  if(bear){
+   shape(b,gold,0,.88,-.03,.52,.51,.94)
+   shape(b,0x613822,0,1.12,.37,.5,.39,.46)
+   shape(h,gold,0,.06,-.04,.45,.41,.4)
+   shape(h,ivory,0,-.09,.36,.24,.17,.22)
+   shape(h,ink,0,-.035,.545,.13,.082,.07)
+   shape(this.tail,gold,0,.02,-.18,.125,.12,.14)
+  }
+  const width=bear?.49:tiger?.425:.355
   shape(b,gold,0,.79,0,width,.35,.91)
   shape(b,ivory,0,.59,.09,width*.83,.195,.69)
   shape(b,gold,0,.87,.5,width+.04,.41,.405)
@@ -54,10 +63,13 @@ export class WildcatModel extends NpcAvatar {
   shape(j,ivory,0,-.044,.13,.199,.068,.181)
   for(const s of [-1,1]){
    // Round ears, pale cheek tufts, high cheekbones and low brows.
-   shape(h,ink,s*.289,.283,-.091,.131,.145,.086,-s*.36)
-   shape(h,amber,s*.288,.287,-.032,.086,.095,.047,-s*.36)
-   shape(h,ivory,s*.285,.292,-.16,.057,.055,.024)
-   for(let i=0;i<3;i++){
+   if(bear){
+    shape(h,amber,s*.32,.39,-.063,.156,.16,.099,-s*.22)
+    shape(h,0xb87651,s*.32,.4,.015,.098,.106,.052)
+   }else shape(h,ink,s*.289,.283,-.091,.131,.145,.086,-s*.36)
+   if(!bear)shape(h,amber,s*.288,.287,-.032,.086,.095,.047,-s*.36)
+   if(!bear)shape(h,ivory,s*.285,.292,-.16,.057,.055,.024)
+   if(!bear)for(let i=0;i<3;i++){
     shape(h,i===0?gold:ivory,s*(.33-i*.016),.046-i*.082,.045,tiger?.104:.079,tiger?.179:.137,.139,s*.87)
     shape(h,ink,s*.348,.106-i*.088,.166,.09,.023,.063,s*.43,0,s*.55)
    }
@@ -70,25 +82,26 @@ export class WildcatModel extends NpcAvatar {
    shape(h,ink,s*.167,.119,.307,.133,.025,.032,s*.35)
    shape(h,ivory,s*.108,-.126,.309,.141,.098,.112)
    for(let k=0;k<3;k++)shape(h,amber,s*(.116+k*.035),-.108-(k%2)*.036,.415-k*.008,.011,.011,.012)
-   shape(h,0xfff8df,s*.145,-.225,.337,.036,.102,.036,Math.PI,0,0,true)
-   for(let k=0;k<3;k++)shape(h,ink,s*(.046+k*.042),.214+k*.056,.288-k*.063,.025,.054,.048,s*.92,-.38)
+   if(!bear)shape(h,0xfff8df,s*.145,-.225,.337,.036,.102,.036,Math.PI,0,0,true)
+   if(!bear)for(let k=0;k<3;k++)shape(h,ink,s*(.046+k*.042),.214+k*.056,.288-k*.063,.025,.054,.048,s*.92,-.38)
    for(const front of [false,true]){
     const leg=new T.Group()
     leg.position.set(s*(width-.104),.74,front?.49:-.54)
     b.add(leg);this.legs.push(leg)
-    const r=front?.178:.204
+    const r=bear?.236:front?.178:.204
+    if(bear){shape(leg,amber,0,-.33,0,.17,.29,.18);shape(leg,amber,0,-.613,.105,.207,.134,.254)}
     shape(leg,gold,0,-.029,0,r,.354,.226,0,front?.22:-.28)
     shape(leg,amber,0,-.346,front?-.034:.01,.115,.25,.122,0,-.23)
     shape(leg,gold,0,-.49,.037,.121,.173,.128)
     shape(leg,ivory,0,-.623,.101,.157,.117,.197)
     for(let k=-1;k<=1;k++){
-     shape(leg,ivory,k*.088,-.65,.218,.067,.086,.089)
-     shape(leg,ink,k*.088,-.666,.299,.021,.049,.021,0,1.63,0,true)
+     shape(leg,bear?0x573323:ivory,k*.088,-.65,.218,.067,.086,.089)
+     shape(leg,bear?0xd3b28d:ink,k*.088,-.666,bear?.351:.299,.021,.049,.021,0,1.63,0,true)
     }
-    for(let k=0;k<3;k++)shape(leg,ink,s*(r-.02-k*.012),.073-k*.122,0,.029,.034,tiger?.15:.055,0,s*.23)
+    if(!bear)for(let k=0;k<3;k++)shape(leg,ink,s*(r-.02-k*.012),.073-k*.122,0,.029,.034,tiger?.15:.055,0,s*.23)
    }
    // Follow the curvature of the back down to the flanks.
-   for(let i=0;i<8;i++){
+   if(!bear)for(let i=0;i<8;i++){
     const z=-.72+i*.18,r=Math.sqrt(1-(z/.91)**2)
     for(let k=0;k<(tiger?8-i%3:4);k++){
      const a=tiger?k*.25:.17+k*.48
@@ -103,7 +116,7 @@ export class WildcatModel extends NpcAvatar {
     }
    }
   }
-  for(let i=0;i<13;i++){
+  if(!bear)for(let i=0;i<13;i++){
    const t=i/12,r=.088-.029*t
    shape(this.tail,i>10||i%3===2?ink:gold,.21*t*t,.5*t*t-.25*t,-t*(tiger?1:1.25),r,r,.117,0,.75*t-.18)
   }

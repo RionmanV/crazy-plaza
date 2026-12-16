@@ -430,7 +430,14 @@ export const gateway = {x:108,z:-61,r:13}
 export const camp = {...at('camp'),r:15}
 const millOffset=landmarkAt('windmill')
 export const windField = {x:-5+millOffset.dx,z:-104+millOffset.dz,r:7.5,dx:1.9,dz:.72}
-export const tents = [[-8,-6,0xb77964],[3,-10,0x729483],[-6,6,0xd6a76d]].map(([x,z,color])=>[camp.x+x,camp.z+z,color])
+export const jungleCamp={x:-639,z:121,r:14}
+export const camps=[camp,jungleCamp]
+export const treeHouses=[{x:-761,z:98,y:6},{x:-667,z:200,y:6}]
+export const tents=camps.flatMap(({x,z},i)=>[
+ [x-8,z-6,i?0x528178:0xb77964],
+ [x+3,z-10,i?0xc48a4b:0x729483],
+ [x-6,z+6,i?0x798754:0xd6a76d]
+])
 export const windmill = {...at('windmill'),r:1.48}
 // New plazas in the bands north and south of the old map.
 export const trampolinePark = {...at('trampolinePark'),r:19}

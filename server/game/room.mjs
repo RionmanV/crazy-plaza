@@ -42,7 +42,7 @@ import {clearAt,groundAt,blinkSpot,spawnPoints,halfSize,walkSpeed,footTrust,runS
 import {doorTop} from '../shared/buildings.mjs'
 import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,holdMelee,magazine,gunSlow,isCompactGun,toolGun} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
-import {springAt,onPath,pathBoost} from '../shared/terrain.mjs'
+import {treeHouses,springAt,onPath,pathBoost} from '../shared/terrain.mjs'
 import {fireNear,roastTime,snackHeal} from '../shared/marshmallow.mjs'
 import {clampMapPoint,insideMap,fixedNpcAt,fixedNpcIds,validNpcPosition} from '../shared/map-layout.mjs'
 import {bellRinger,donation,thanks} from '../shared/charity.mjs'
@@ -83,7 +83,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const open = doors.map(()=>0)
  const fires=campfires.map(()=>false)
  // 무적 구역 (shared/havens.mjs) and house walls: such a hit lands on nothing.
- const guarded=(target,attacker)=>!!seats[target.sitting]?.nap||shielded(target,attacker,houseAt)
+ const guarded=(target,attacker)=>!!seats[target.sitting]?.nap||!!seats[target.sitting]?.tent||shielded(target,attacker,houseAt)
  const rays=createRepulsors(players,open,(attacker,target,damage,time,weapon='repulsor')=>{
   if(guarded(target,attacker))return
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
@@ -293,6 +293,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  const allLifts=Object.values(lifts)
  function spawn(player) {
+  player.climb=null
   placeDuck(player)
   if(player.npc||wakeAtBed(player))return
   const home=myHome(player)
@@ -329,7 +330,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const owned=new Set((account?.owned?.length?account.owned:starterWeapons).filter(w=>Object.hasOwn(weapons,w)))
   return {token,repulsorReady:0,repulsorTotal:0,repulsorHeld:false,repulsorPressAt:null,fireFlash:0,gold:account?.gold??null,tool:'',hookReady:0,arrowReady:0,id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
-   tipsFriend:account?.outdoor?.tips_friend===true,hideBag:{tiger:account?.outdoor?.tiger??0,leopard:account?.outdoor?.leopard??0},
+   tipsFriend:account?.outdoor?.tips_friend===true,hideBag:{tiger:account?.outdoor?.tiger??0,leopard:account?.outdoor?.leopard??0,bear:account?.outdoor?.bear??0},
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
  }
  const taxiNotices=new Map()
@@ -635,15 +636,15 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  function addWildlife(){
   for(const {kind,x,z} of jungleAnimals){
-   const tiger=kind==='tiger',name=tiger?'정글 호랑이':'정글 표범'
+   const bear=kind==='bear',tiger=kind==='tiger',name=bear?'정글 곰':tiger?'정글 호랑이':'정글 표범'
    const spot=[[x,z],[x+2,z],[x,z+3],[x-3,z],[x,z-3]].find(([px,pz])=>clearAt(px,pz,open,0)&&waterDepth(px,pz)<.2)
    if(!spot)continue
    const [sx,sz]=spot
    const bot=addNpc('custom',name,sx,sz,0)
    Object.assign(bot,{builtIn:true,wildlife:kind,within:inJungle(sx,sz)?inJungle:undefined,runScale:tiger?1.75:2})
    applyNpc(bot,{name,x:sx,z:sz,yaw:0,look:'cat-0',attitude:'hostile',attackable:true,move:'wander',
-    wander:14,pace:tiger?.9:1,hp:tiger?350:245,weapon:'fist',damage:tiger?42:32,sight:tiger?19:23,lines:[]})
-   bot.swing={reach:tiger?2.25:2.05,windup:480,every:tiger?1320:1040}
+    wander:14,pace:tiger?.9:1,hp:bear?480:tiger?350:245,weapon:'fist',damage:bear?52:tiger?42:32,sight:bear?21:tiger?19:23,lines:[]})
+   bot.swing={reach:tiger?2.25:2.05,windup:480,every:bear?1200:tiger?1320:1040}
   }
  }
  function collectWildlife(player,animal){
@@ -652,29 +653,30 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(spending.has(player.uid))return
   const amount=animal.lootAmount,death=animal.respawnAt
   animal.lootable=false;spending.add(player.uid)
-  const kind=animal.wildlife==='tiger'?'tiger':'leopard'
+  const kind=animal.wildlife
   Promise.resolve().then(()=>phoneStore.collectHides(player.uid,amount,kind)).then(bag=>{
    if(!bag)throw new Error('hide inventory full')
-   player.hideBag={tiger:bag.tiger,leopard:bag.leopard};reply(player,`${hideNames[kind]} × ${amount} 획득. 정글 잡화상에게 팔 수 있어요.`)
+   player.hideBag={tiger:bag.tiger,leopard:bag.leopard,bear:bag.bear??0};reply(player,`${hideNames[kind]} × ${amount} 획득. 정글 잡화상에게 팔 수 있어요.`)
   }).catch(()=>{
    if(animal.respawnAt===death)animal.lootable=true
    reply(player,'가죽을 챙기지 못했어요. 가방을 확인해 주세요.')
   }).finally(()=>spending.delete(player.uid))
  }
- // 정글 잡화상: sells the hides picked in its window ({tiger, leopard} counts), near the stall only.
+ // 정글 잡화상: sells the hides picked in its window ({tiger, leopard, bear} counts), near the stall only.
  function sellWildlife(player,want){
   const count=v=>Number.isInteger(v)&&v>=0&&v<=10000?v:0
   const tiger=Math.min(count(want?.tiger),player.hideBag?.tiger??0),leopard=Math.min(count(want?.leopard),player.hideBag?.leopard??0)
+  const bear=Math.min(count(want?.bear),player.hideBag?.bear??0)
   if(!hideTrader||Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)>6)return reply(player,'정글 잡화상 앞에서만 팔 수 있어요.')
   if(!player.uid||!phoneStore?.sellHides)return reply(player,'가죽을 팔려면 계정으로 입장해 주세요.')
-  if(!tiger&&!leopard)return reply(player,'팔 가죽을 골라 주세요.')
+  if(!tiger&&!leopard&&!bear)return reply(player,'팔 가죽을 골라 주세요.')
   if(spending.has(player.uid))return
   spending.add(player.uid)
-  Promise.resolve().then(()=>phoneStore.sellHides(player.uid,{tiger,leopard})).then(result=>{
+  Promise.resolve().then(()=>phoneStore.sellHides(player.uid,{tiger,leopard,bear})).then(result=>{
    if(!result)return
-   player.hideBag={tiger:result.tiger,leopard:result.leopard};setGold(player.uid,result.gold)
-   const sold=[result.tiger_sold?`호랑이 가죽 ${result.tiger_sold}장`:'',result.leopard_sold?`표범 가죽 ${result.leopard_sold}장`:''].filter(Boolean).join(', ')
-   reply(player,`${sold} 판매 · +${result.tiger_sold*hidePrices.tiger+result.leopard_sold*hidePrices.leopard}G`)
+   player.hideBag={tiger:result.tiger,leopard:result.leopard,bear:result.bear??0};setGold(player.uid,result.gold)
+   const sold=[result.bear_sold?'곰 가죽 '+result.bear_sold+'장':'',result.tiger_sold?`호랑이 가죽 ${result.tiger_sold}장`:'',result.leopard_sold?`표범 가죽 ${result.leopard_sold}장`:''].filter(Boolean).join(', ')
+   reply(player,`${sold} 판매 · +${result.tiger_sold*hidePrices.tiger+result.leopard_sold*hidePrices.leopard+(result.bear_sold??0)*hidePrices.bear}G`)
   },()=>reply(player,'가죽을 팔지 못했어요. 잠시 뒤 다시 시도해 주세요.')).finally(()=>spending.delete(player.uid))
  }
  // Gold for a player (a monster's drop, a hunting job's reward), then a line saying so.
@@ -841,6 +843,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(!player.respawnAt&&!(player.frozenUntil>time)&&!player.dialog)tricks.bell(player,command.phone,time,equippedTool)
   }
   else if(command.phone)phone.act(player,command.phone,time)
+  if(player.climb)return quiet?accepted:snapshot(player,time)
   if(player.ridingLift){
    const lift=lifts[player.ridingLift]
    const canSelect=lift.site==='observatory'?canSelectObservatoryFloor(player):nearCabinPanel(player,lift.position)
@@ -983,7 +986,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     else if(flightGrounded(player,open)){player.jumps++;player.vy=jumpSpeed*(player.jetBall?jetSet.jump:1)}
    }
    if(!player.diving&&!player.flying&&use&&player.interactReady<=time){player.interactReady=time+250;interact(player,time,command.useYaw,board)}
-   if(player.ridingLift)return quiet?accepted:snapshot(player,time)
+   if(player.ridingLift||player.climb)return quiet?accepted:snapshot(player,time)
    // Skill cast: only owned skills, off cooldown, aimed within range (clamped).
    const skill=command.cast
    const secondary=toolGun(player.tool)
@@ -1157,7 +1160,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(toolGun(p.tool)?{sidearm:toolGun(p.tool)}:{}),
    ...(isCompactGun(p.weapon)?{compactReload:Math.max(0,(p.primaryMags?.[p.weapon]?.until??0)-time)}:{}),
    ...(p.hasteUntil>time&&!p.respawnAt?{haste:p.hasteUntil-time}:{}),
-   weapon:p.weapon,wideRoller:p.weapon==='roller'&&p.stars?.roller>=1||undefined,fireFlash:p.fireFlash,beaming:rays.active(p),repulsorLeft:Math.max(0,p.repulsorReady-time),repulsorTotal:p.repulsorTotal,rifleLeft:p.weapon==='rifle'?Math.max(0,p.attackReady-time):0,akRounds:p.weapon==='ak47'?p.akRounds??magazine('ak47',p.stars.ak47).rounds:undefined,akReload:p.weapon==='ak47'?Math.max(0,(p.akReloadUntil??0)-time):undefined,bowDraw:p.weapon==='bow'&&p.bowDrawAt!=null?+Math.min(1,(time-p.bowDrawAt)/bowDraw(p.stars.bow)).toFixed(3):0,bowShots:p.bowShots??0,
+   weapon:p.weapon,climbing:!!p.climb||undefined,wideRoller:p.weapon==='roller'&&p.stars?.roller>=1||undefined,fireFlash:p.fireFlash,beaming:rays.active(p),repulsorLeft:Math.max(0,p.repulsorReady-time),repulsorTotal:p.repulsorTotal,rifleLeft:p.weapon==='rifle'?Math.max(0,p.attackReady-time):0,akRounds:p.weapon==='ak47'?p.akRounds??magazine('ak47',p.stars.ak47).rounds:undefined,akReload:p.weapon==='ak47'?Math.max(0,(p.akReloadUntil??0)-time):undefined,bowDraw:p.weapon==='bow'&&p.bowDrawAt!=null?+Math.min(1,(time-p.bowDrawAt)/bowDraw(p.stars.bow)).toFixed(3):0,bowShots:p.bowShots??0,
    ...(holdMelee(p.weapon,p.stars?.[p.weapon])?{baseballDraw:p.baseballDrawAt==null||p.hp<=0?0:Math.min(1,(time-p.baseballDrawAt)/baseballCharge.max),baseballLeft:Math.max(0,p.attackReady-time)}:{}),
    combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
    phonePose:p.hp>0&&p.car<0&&p.bus<0&&!p.ridingLift&&!p.flying&&!p.diving?p.phonePose:undefined,
@@ -1174,7 +1177,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function personalEntry(entry,p,viewer,time){
   if(!personalTo(p,viewer))return entry
   const out={...entry}
-  if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=(p.hideBag?.tiger??0)+(p.hideBag?.leopard??0);out.hideBag=p.hideBag}
+  if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=(p.hideBag?.tiger??0)+(p.hideBag?.leopard??0)+(p.hideBag?.bear??0);out.hideBag=p.hideBag}
   if(p.wildlife)out.lootable=!!p.respawnAt&&p.lootable&&p.lootOwner===(viewer.uid??viewer.id)
   if(p.npc==='aiduck'&&ducks)out.aiduck=ducks.viewOf(p,viewer)
   if(p.npc==='assistant')out.assistant={desk:p.desk,owner:helpers?.ownerOf(p)?.name??(p.ownerUid?'(자리 비움)':null),mine:!!helpers?.isMine(p,viewer),left:helpers?.isMine(p,viewer)?helpers.leftOf(p):null,order:p.order,guard:!!p.guard,wheel:p.wheel!==false,price:helpers?.price??0}
@@ -2230,7 +2233,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   Object.assign(player,{x,y,z,yaw,sitting:id,vy:0,knockX:0,knockZ:0,swingCarry:0,swingCarryX:0,rolling:false,dodgeEnd:0,punchAt:0,moving:false})
   player.interactReady=time+400;player.seatWarp=++player.warped
   // A bed in your own home becomes where you get up.
-  if(seats[id].kind==='bed'&&!seats[id].nap&&player.uid){
+  if(seats[id].kind==='bed'&&!seats[id].nap&&!seats[id].tent&&!seats[id].treeBed&&player.uid){
    const home=homeAt(x,z,y)
    if(home&&homeStates.get(home)?.owner===player.uid){const s=seats[id];setBed(player,{kind:'home',seat:id,home,x:+s.x.toFixed(2),y:+s.y.toFixed(2),z:+s.z.toFixed(2)})}
   }
@@ -2407,6 +2410,17 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(time>=player.respawnAt){spawn(player);if(player.npc==='citizen')player.mind=botMind(player.x,player.z);if(player.npc==='assistant'){player.mind=assistantMind();player.hp=player.maxHp}if(player.npc==='aiduck')ducks?.respawned(player);if(player.npc==='custom'){player.mind=customMind();player.yaw=player.def.yaw*Math.PI/180}}
     continue
    }
+   if(player.climb){
+    const {house:{x,y,z},up,start}=player.climb
+    const t=Math.min(1,(time-start)/1800),k=up?t:1-t
+    player.x=x;player.y=y*Math.min(1,k/.86);player.z=z+3.95-1.4*Math.max(0,(k-.86)/.14)
+    player.moving=true;player.vy=player.knockX=player.knockZ=0
+    if(t>=1){
+     player.climb=null;player.moving=false;player.warped++;player.interactReady=time+300
+     player.yaw=up?Math.PI:0
+    }
+    continue
+   }
    checkVisits(player,time)
    // 자연 회복: 20 seconds after the last hit, 1 health a second (players and bots alike).
    if(player.hp>0&&player.hp<player.maxHp&&time-(player.hitAt||0)>=restAfter){
@@ -2464,6 +2478,18 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    else if(player.npc==='citizen')think(player,alive,time,dt,open)
    else if(player.npc==='custom')thinkCustom(player,players.values(),alive,time,dt,open)
    else if(player.npc==='grandma'||player.npc==='bell')tendGrandma(player,dt)
+   // 사다리 앞쪽으로 걸어 들어올 때만 붙는다. 위에서는 바깥을 향해 걸으면 내려간다.
+   if(live&&!player.npc&&!player.jetBall&&!player.flying&&!player.diving&&!player.rolling&&!player.swimming&&
+    player.dodgeEnd<=time&&player.vy===0&&player.moveZ!==0&&Math.hypot(player.knockX,player.knockZ)<.1){
+    const up=player.moveZ<0
+    const house=treeHouses.find(h=>Math.abs(player.y-(up?0:h.y))<.18&&Math.abs(player.x-h.x)<.72&&
+     (up?player.z-h.z>=3.45&&player.z-h.z<=4.25:player.z-h.z>=2.9&&player.z-h.z<=3.58))
+    if(house){
+     Object.assign(player,{climb:{house,up,start:time},yaw:Math.PI,vy:0,punchAt:0,swingCarry:0,swingCarryX:0,
+      moving:false,baseballDrawAt:null,bowDrawAt:null,repulsorHeld:false})
+     continue
+    }
+   }
    const oldX=player.x,oldY=player.y,oldZ=player.z
    if(!live||player.y>=.4||player.weapon!=='roller')player.rolling=false
    if(!player.rolling)player.paintFrom=null

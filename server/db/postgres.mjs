@@ -45,13 +45,13 @@ export function postgresStore(pool) {
   async saveClerkQuests(host,def){return (await pool.query('SELECT plaza.save_clerk_quests($1,$2) AS id',[host,JSON.stringify(def)])).rows[0].id},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
   async outdoor(uid){
-   const [status,hides]=await Promise.all([pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid]),pool.query('SELECT * FROM plaza.wildlife_hides($1)',[uid])])
-   return {tips_friend:false,hides:0,...status.rows[0],tiger:hides.rows[0]?.tiger??0,leopard:hides.rows[0]?.leopard??0}
+   const [status,hides]=await Promise.all([pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid]),pool.query('SELECT * FROM plaza.jungle_hides($1)',[uid])])
+   return {tips_friend:false,hides:0,...status.rows[0],tiger:hides.rows[0]?.tiger??0,leopard:hides.rows[0]?.leopard??0,bear:hides.rows[0]?.bear??0}
   },
   async setTipsFriend(uid,enabled){await pool.query('SELECT plaza.set_tips_friend($1,$2)',[uid,enabled])},
-  // 호랑이 / 표범 가죽 (DB 060): {tiger, leopard} after it, null when the bag is full.
-  async collectHides(uid,amount,kind){return (await pool.query('SELECT tiger,leopard FROM plaza.collect_wildlife_hides($1,$2,$3)',[uid,kind,amount])).rows[0]??null},
-  async sellHides(uid,{tiger=0,leopard=0}={}){return (await pool.query('SELECT tiger_sold,leopard_sold,tiger,leopard,gold::text FROM plaza.sell_wildlife_hides($1,$2,$3)',[uid,tiger,leopard])).rows[0]??null},
+  // 호랑이 / 표범 / 곰 가죽 (DB 064): {tiger, leopard, bear} after it, null when the bag is full.
+  async collectHides(uid,amount,kind){return (await pool.query('SELECT tiger,leopard,bear FROM plaza.collect_jungle_hides($1,$2,$3)',[uid,kind,amount])).rows[0]??null},
+  async sellHides(uid,{tiger=0,leopard=0,bear=0}={}){return (await pool.query('SELECT tiger_sold,leopard_sold,bear_sold,tiger,leopard,bear,gold::text FROM plaza.sell_jungle_hides($1,$2,$3,$4)',[uid,tiger,leopard,bear])).rows[0]??null},
   async questStates(uid) {return Object.fromEntries((await pool.query('SELECT * FROM plaza.quest_chain_states($1)',[uid])).rows.map(r=>[questId(r.npc_id,r.slot),r.done]))},
   async startQuest(uid,id) {const {npc,slot}=questRef(id);await pool.query('SELECT plaza.start_quest_step($1,$2,$3)',[uid,npc,slot])},
   // 퀘스트 포기 (DB 043): only a quest still in progress goes.
@@ -220,7 +220,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
  const chiefClaims=new Map()
  const sessions=new Map(),owned=new Map(),learned=new Map(),gear=new Map(),attended=new Map(),npcList=new Map(),quests=new Map(),donations=new Map(),hired=new Map(),aiDucks=new Map(),gameSettings={assistant_price:1000}
  const outdoors=new Map()
- const outdoorOf=uid=>{if(!outdoors.has(uid))outdoors.set(uid,{tips_friend:false,hides:0,tiger:0,leopard:0});return outdoors.get(uid)}
+ const outdoorOf=uid=>{if(!outdoors.has(uid))outdoors.set(uid,{tips_friend:false,hides:0,tiger:0,leopard:0,bear:0});return outdoors.get(uid)}
  let npcSerial=0,whitelistOn=false
  const whitelisted=new Set()
  const members=new Map(),firstLoginRewards=new Set()
@@ -273,12 +273,12 @@ export function memoryStoreForTests({clock=Date.now}={}) {
   async deleteNpc(id){for(const q of quests.values())for(const key of q.keys())if(questRef(key).npc===id)q.delete(key);return npcList.delete(id)},
   async outdoor(uid){return {...outdoorOf(uid)}},
   async setTipsFriend(uid,enabled){outdoorOf(uid).tips_friend=enabled},
-  async collectHides(uid,amount,kind){const data=outdoorOf(uid);if(!['tiger','leopard'].includes(kind)||data[kind]+amount>10000)return null;data[kind]+=amount;return {tiger:data.tiger,leopard:data.leopard}},
-  async sellHides(uid,{tiger=0,leopard=0}={}){
-   const data=outdoorOf(uid),tiger_sold=Math.min(data.tiger,tiger),leopard_sold=Math.min(data.leopard,leopard)
-   if(!tiger_sold&&!leopard_sold)return null
-   data.tiger-=tiger_sold;data.leopard-=leopard_sold
-   try{return {tiger_sold,leopard_sold,tiger:data.tiger,leopard:data.leopard,gold:await this.giveGold(uid,tiger_sold*12+leopard_sold*8)}}catch(error){data.tiger+=tiger_sold;data.leopard+=leopard_sold;throw error}
+  async collectHides(uid,amount,kind){const data=outdoorOf(uid);if(!['tiger','leopard','bear'].includes(kind)||data[kind]+amount>10000)return null;data[kind]+=amount;return {tiger:data.tiger,leopard:data.leopard,bear:data.bear}},
+  async sellHides(uid,{tiger=0,leopard=0,bear=0}={}){
+   const data=outdoorOf(uid),tiger_sold=Math.min(data.tiger,tiger),leopard_sold=Math.min(data.leopard,leopard),bear_sold=Math.min(data.bear,bear)
+   if(!tiger_sold&&!leopard_sold&&!bear_sold)return null
+   data.tiger-=tiger_sold;data.leopard-=leopard_sold;data.bear-=bear_sold
+   try{return {tiger_sold,leopard_sold,bear_sold,tiger:data.tiger,leopard:data.leopard,bear:data.bear,gold:await this.giveGold(uid,tiger_sold*12+leopard_sold*8+bear_sold*18)}}catch(error){data.tiger+=tiger_sold;data.leopard+=leopard_sold;data.bear+=bear_sold;throw error}
   },
   async questStates(uid){return Object.fromEntries(quests.get(uid)??[])},
   async dropQuest(uid,id){if(quests.get(uid)?.get(id)===false)quests.get(uid).delete(id)},

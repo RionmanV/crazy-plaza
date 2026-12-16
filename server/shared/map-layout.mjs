@@ -18,9 +18,9 @@ const validRoadLanes=lanes=>lanes===undefined||Number.isInteger(lanes)&&lanes>=1
 export const roadLayers = [-2,-1,0,1,2]
 const validRoadLayer=layer=>layer===undefined||roadLayers.includes(layer)
 export const sceneryKey=(kind,x,z)=>`${kind}:${+x.toFixed(3)},${+z.toFixed(3)}`
-const jungleObjectId=/^(trader|animal-[1-6])$/
+const jungleObjectId=/^(trader|animal-[1-8])$/
 const retiredJungleClue=/^clue-[1-6]$/
-export const wildlifeKinds=['tiger','leopard']
+export const wildlifeKinds=['tiger','leopard','bear']
 // 중형주택 (솔바람 저택) and 대저택: homes sold at 부동산. 중형주택 can be moved and added (up to
 // maxVillas, the ids the database allows); the one 대저택 can only be moved.
 export const homeTypes = {villa:{name:'중형주택'},mansion:{name:'대저택'}}

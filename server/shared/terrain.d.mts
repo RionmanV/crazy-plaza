@@ -35,7 +35,7 @@ export const maze:{x:number;z:number;half:number;cell:number;height:number}
 export const flowerClock:Circle
 export const waterGarden:{x:number;z:number;w:number;d:number}
 export const marsh:Circle
-export const camp:Circle
+export const camp:Circle,jungleCamp:Circle,camps:Circle[],treeHouses:{x:number;y:number;z:number}[]
 export const windField:Circle&{dx:number;dz:number}
 export const tents:number[][]
 export const windmill:Circle

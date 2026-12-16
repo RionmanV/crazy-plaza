@@ -1,6 +1,6 @@
 import {center} from './center.mjs'
 import {dungeon,dungeonYard,dungeonBraziers,dungeonRocks} from './dungeon.mjs'
-import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
+import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,camps,treeHouses,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {baseCityScenery,cityObstacles,cityRegions,buildings,inCity,parkBenches,parkLamps} from './city.mjs'
 import {baseGiantTrees,giantTrees,jungleTrees,jungleArea,jungleDepth,inJungle} from './jungle.mjs'
 import {buildingParts,toWorld,doorHalf,wall as buildingWall} from './buildings.mjs'
@@ -316,13 +316,13 @@ export const benches=[...plazaBenches.filter(([x,z])=>freeSpot(x,z,1.1)),...road
 // 모닥불 벤치: four backless log benches round each campfire, facing the fire (same size as a
 // plaza bench, so two ducks fit on each). [x, z, yaw]
 export const campBenchRing=3.7
-export const campBenches=[camp].flatMap(c=>[0,1,2,3].map(i=>{
+export const campBenches=camps.flatMap(c=>[0,1,2,3].map(i=>{
  const a=i*Math.PI/2,x=+(c.x+Math.cos(a)*campBenchRing).toFixed(2),z=+(c.z+Math.sin(a)*campBenchRing).toFixed(2)
  return [x,z,Math.atan2(c.x-x,c.z-z)]
 }))
 anchored('camp',campBenches.slice(0,4))
 // 마시멜로 통: one beside each campfire, between two benches.
-export const marshmallowBoxes=[camp].map(c=>({x:+(c.x+2.3).toFixed(2),z:+(c.z+2.3).toFixed(2)}))
+export const marshmallowBoxes=camps.map(c=>({x:+(c.x+2.3).toFixed(2),z:+(c.z+2.3).toFixed(2)}))
 export const lamps=[]
 {
  for(const [k,road] of roads.entries()){
@@ -443,7 +443,17 @@ export const obstacles = [
  ...dealerSolids,
  ...halls.flatMap(hallSolids),
  ...villaSolids,...apartmentSolids,
- {x:camp.x,z:camp.z,r:1.15,top:.62},
+ ...camps.map(({x,z})=>({x,z,r:1.15,top:.62})),
+ ...treeHouses.flatMap(({x,y,z})=>[
+  {x,z:z-1.35,r:1.22,top:y+5},
+  {x,z,w:3.7,d:3.4,bottom:y-.32,top:y},
+  {x,z:z-3.3,w:3.7,d:.1,bottom:y,top:y+2.6},
+  ...[-1,1].flatMap(s=>[
+   {x:x+s*3.6,z,w:.1,d:3.4,bottom:y,top:y+1},
+   {x:x+s*2.22,z:z+3.3,w:1.48,d:.1,bottom:y,top:y+1}
+  ]),
+  {x:x-2.28,z:z+.15,w:.74,d:1.22,bottom:y,top:y+.57}
+ ]),
  ...bridges.map(({x,z,yaw,width,length})=>({x,z,yaw,w:width/2,d:length/2,top:.086,bottom:-.064,bridge:true})),
  // Their handrails (drawn at ±2.25 m, 1 m high) stop you; swimmers and boats pass under them.
  ...bridges.flatMap(({x,z,yaw,length})=>[-1,1].map(side=>({x:x+side*2.25*Math.cos(yaw),z:z-side*2.25*Math.sin(yaw),yaw,w:.1,d:length/2-.275,bottom:.086,top:1}))),

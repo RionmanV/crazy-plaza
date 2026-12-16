@@ -57,6 +57,13 @@ test('정글 사냥에서 가죽을 한 번만 줍고 잡화상에게 판다',as
  const a=connect('사냥꾼',{uid:'hunter',gold:'100'}),b=connect('다른 손님',{uid:'other'})
  const animals=a.send().players
  const animal=animals.find(p=>p.wildlife==='tiger'),leopard=animals.find(p=>p.wildlife==='leopard')
+ const bears=animals.filter(p=>p.wildlife==='bear')
+ assert.equal(bears.length,2)
+ for(const bear of bears){
+  assert.equal(bear.maxHp,480)
+  assert.equal(room._find(bear.id).def.damage,52)
+  assert.equal(room._find(bear.id).runScale,room._find(leopard.id).runScale)
+ }
  assert.deepEqual([animal.maxHp,leopard.maxHp],[350,245])
  assert.deepEqual([room._find(animal.id).def.damage,room._find(leopard.id).def.damage],[42,32])
  assert.ok(room._find(leopard.id).runScale>room._find(animal.id).runScale)
@@ -80,7 +87,7 @@ test('정글 사냥에서 가죽을 한 번만 줍고 잡화상에게 판다',as
  advance(650);a.send({sellHides:{tiger:1,leopard:0}})
  await new Promise(setImmediate)
  advance(50)
- assert.deepEqual(player(a.send(),a.id).hideBag,{tiger:earned-1,leopard:0})
+ assert.deepEqual(player(a.send(),a.id).hideBag,{tiger:earned-1,leopard:0,bear:0})
  assert.equal(hides,earned-1)
  advance(650);a.send({sellHides:{tiger:99,leopard:5}})
  await new Promise(setImmediate)
@@ -1957,19 +1964,19 @@ test('E toggles only the nearby campfire and the room shares its state with ever
  const {room,advance,connect}=scenario(),a=connect(),b=connect()
  const [plazaCamp]=campfires
  room._place(a.token,plazaCamp.x+8,plazaCamp.z)
- assert.deepEqual(a.send({interact:true,interactId:1}).fires,[false])
+ assert.deepEqual(a.send({interact:true,interactId:1}).fires,[false,false])
  advance(250)
  room._place(a.token,plazaCamp.x+2,plazaCamp.z)
- assert.deepEqual(a.send({interact:true,board:true,interactId:2}).fires,[false])
+ assert.deepEqual(a.send({interact:true,board:true,interactId:2}).fires,[false,false])
  advance(250)
- assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true])
- assert.deepEqual(b.send().fires,[true])
+ assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true,false])
+ assert.deepEqual(b.send().fires,[true,false])
  const late=connect()
- assert.deepEqual(late.send().fires,[true])
+ assert.deepEqual(late.send().fires,[true,false])
  advance(250)
- assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true])
+ assert.deepEqual(a.send({interact:true,interactId:3}).fires,[true,false])
  advance(50)
- assert.deepEqual(a.send({interact:true,interactId:4}).fires,[false])
+ assert.deepEqual(a.send({interact:true,interactId:4}).fires,[false,false])
 })
 test('/lock feedback is private while the room and its visible lock state change for everyone',()=>{
  const {advance,connect}=scenario()
@@ -2608,7 +2615,7 @@ test('a marshmallow from the tub puts the weapon away, toasts only over a lit fi
  for(let i=0;i<10;i++){advance(100);me=player(a.send({roast:true}),a.id)}
  assert.equal(me.snack,0)
  advance(300)
- assert.deepEqual(a.send({interact:true,interactId:2}).fires,[true])
+ assert.deepEqual(a.send({interact:true,interactId:2}).fires,[true,false])
  for(let i=0;i<30;i++){advance(100);me=player(a.send({roast:true}),a.id)}
  assert.ok(Math.abs(me.snack-3/roastTime)<.03,String(me.snack))
  advance(50)
@@ -5284,4 +5291,56 @@ test('3성 활의 약한 추적은 빗나갈 화살을 근처 대상으로 휘�
  }
  assert.equal(remaining(2),maxHealth)
  assert.equal(remaining(3),maxHealth-32)
+})
+
+test('두 야영지의 텐트 입구에서 잠들고 같은 쪽으로 나온다',async()=>{
+ const {tents,camps}=await import('../shared/terrain.mjs')
+ assert.equal(camps.length,2);assert.equal(tents.length,6)
+ for(const [x,z] of tents){
+  let paid=0
+  const {connect,room,advance}=scenario({onNap:()=>{paid++}}),a=connect('야영객',{uid:'sleep'}),b=connect('일행')
+  room._place(a.token,x,z+2.7);room._place(b.token,x,z+2.7);advance(100)
+  const rest=player(a.send({interact:true,interactId:1}),a.id)
+  assert.ok(seats[rest.sitting]?.tent&&!seats[rest.sitting].nap)
+  assert.equal(player(b.send({interact:true,interactId:1}),b.id).sitting,-1)
+  advance(500)
+  assert.ok(!a.send().nap)
+  if(x===tents[0][0]&&z===tents[0][1]){
+   for(let i=0;i<61;i++){advance(1000);a.send()}
+   await Promise.resolve()
+   assert.equal(room._find(a.id).sitting,rest.sitting)
+  }
+  assert.equal(paid,0);advance(60)
+  const out=player(a.send({interact:true,interactId:2}),a.id)
+  assert.equal(out.sitting,-1);assert.ok(out.z>z+2&&clearAt(out.x,out.z,[],out.y))
+ }
+ const {room,connect,advance}=scenario(),a=connect('모닥불')
+ room._place(a.token,camps[1].x,camps[1].z+1.8);advance(100)
+ assert.deepEqual(a.send({interact:true,interactId:1}).fires,[false,true])
+})
+test('정글 나무집 사다리 왕복과 침대, 내려갈 때 낙하 피해 없음',async()=>{
+ const {treeHouses}=await import('../shared/terrain.mjs')
+ assert.equal(treeHouses.length,2)
+ for(const {x,z,y} of treeHouses){
+  const {room,advance,connect}=scenario(),a=connect('등반')
+  let i=0
+  const use=()=>player(a.send({interact:true,interactId:++i}),a.id)
+  room._place(a.token,x,z+4);advance(60)
+  assert.ok(!use().climbing)
+  advance(350);a.send({z:-1});advance(900)
+  const mid=player(a.send(),a.id);assert.ok(mid.y>1&&mid.y<y)
+  advance(1300);assert.equal(player(a.send(),a.id).y,y)
+  assert.equal(groundAt(x,z+2.55,y+.1,[]),y)
+  room._place(a.token,x-1,z+.8,y);advance(100)
+  assert.ok(seats[use().sitting]?.treeBed)
+  advance(500);assert.equal(use().sitting,-1)
+  room._place(a.token,x,z+2.55,y);advance(500)
+  a.send({z:1});advance(250)
+  assert.ok(player(a.send(),a.id).climbing);advance(2000)
+  const out=player(a.send(),a.id)
+  assert.equal(out.y,0);assert.equal(out.hp,maxHealth)
+  room._place(a.token,x+4.5,z+1,y);advance(1700)
+  const fall=player(a.send(),a.id)
+  assert.equal(fall.hp,maxHealth-5);assert.equal(fall.hit,1);assert.equal(fall.hitWeapon,'fall')
+ }
 })

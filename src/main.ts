@@ -83,7 +83,7 @@ import {counterNear,canUseGacha,shops,shopKinds} from '../server/shared/shops.mj
 import {JarvisHud,type HudLook} from './ui/JarvisHud'
 import {castTarget,skills as skillRules} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
-import {bounceAt,bouncePadTop,mudAt,springAt,riverFlow,windField,inCircle,onPath,pathBoost} from '../server/shared/terrain.mjs'
+import {treeHouses,bounceAt,bouncePadTop,mudAt,springAt,riverFlow,windField,inCircle,onPath,pathBoost} from '../server/shared/terrain.mjs'
 import {walkSpeed,footTrust,runSpeed,swimSprint,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,clearAt,duckScale,maxHealth,walkTerrain,props,moveAcross,swimmingAt,groundAt,waterDepth,blinkSpot,firstMansionDoor} from '../server/shared/world.mjs'
 import {winterWeather} from '../server/shared/winter.mjs'
 import {lightBudget} from './core/LightBudget'
@@ -949,6 +949,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  }
  remote.avatar.setFlying(!!snapshot.flying,snapshot.flightMode==='iron',snapshot.flightBoost??0)
  if(remote.avatar instanceof Player){remote.avatar.setDiving(!!snapshot.diving,snapshot.vy??0);remote.avatar.setSwimming(!!snapshot.running&&(snapshot.car??-1)<0&&swimmingAt(snapshot.x,snapshot.y??0,snapshot.z));remote.avatar.setSurfing(!!snapshot.surfing||!!snapshot.swept||(snapshot.sliding??-1)>=0);remote.avatar.setRidePitch((snapshot.sliding??-1)>=0?rideAt(snapshot.ride??0,snapshot.sliding!).pitch:0)}
+ if(remote.avatar instanceof Player)remote.avatar.climbing=!!snapshot.climbing
  remote.avatar.setRolling(!!snapshot.rolling,!!snapshot.wideRoller)
  if(remote.avatar instanceof Player&&remote.avatar.setJetBall(!!snapshot.jetBall)){
   audio.jetRoll(!!snapshot.jetBall,nearTo(snapshot.x,snapshot.z,30))
@@ -1056,7 +1057,7 @@ renderer.setAnimationLoop((now:number)=>{
  if(self?.failedCast&&self.failedSeq!==undefined&&self.failedSeq!==lastFailedCast){
   lastFailedCast=self.failedSeq;loadout.refund(self.failedCast)
  }
- inventory.setHides(self?.hideBag??{tiger:0,leopard:0});if(hideShop.open)hideShop.setBag(self?.hideBag??{tiger:0,leopard:0})
+ inventory.setHides(self?.hideBag??{tiger:0,leopard:0,bear:0});if(hideShop.open)hideShop.setBag(self?.hideBag??{tiger:0,leopard:0,bear:0})
  const inBus=(self?.bus??-1)>=0&&(self?.car??-1)<0
  // The big map wants the mouse too (dragging, zooming, pins), like the 가방.
  const mouseWindow=pointerWindowOpen()||!map.map.hidden
@@ -1085,7 +1086,7 @@ renderer.setAnimationLoop((now:number)=>{
  const nearLiftPanel=liftConnected&&!!estateLift&&byLiftPanel(self??pos)
  const nearGarage=network.state==='online'&&nearGarageDesk(pos)
  mansionControls.update(estateLift===network.mansion.lift?network.mansion:{...network.mansion,lift:null},nearGarage,nearLiftPanel)
- const canMove=playing&&network.state!=='locked'&&network.state!=='replaced'&&!pickerOpen&&!settingsDialog.open&&!map.blocked&&!emoteWheel.isOpen&&!frozen&&!talkDialog.open&&!estateLift&&!mansionControls.garageOpen&&!camera.scoping&&!photoCamera.open&&!phone.typing
+ const canMove=playing&&!self?.climbing&&network.state!=='locked'&&network.state!=='replaced'&&!pickerOpen&&!settingsDialog.open&&!map.blocked&&!emoteWheel.isOpen&&!frozen&&!talkDialog.open&&!estateLift&&!mansionControls.garageOpen&&!camera.scoping&&!photoCamera.open&&!phone.typing
  // The phone open (looking at it) still lets the duck do everything: E, F, attacks, skills, jumps.
  const canAct=canMove
  // 마시멜로 in hand: weapon and tool put away; right button toasts it over a lit fire, left eats.
@@ -1211,6 +1212,7 @@ renderer.setAnimationLoop((now:number)=>{
  const running=canMove&&input.run, alive=(!self||self.hp>0)
  const rolling=!jetBall&&!swept&&!seat&&!flight.flying&&canAct&&alive&&weapon==='roller'&&input.attackHeld&&(self?.car??-1)<0&&pos.y<.4&&dodgeLeft<=0
  if(rolling&&!roller.active){roller.yaw=player.root.rotation.y;roller.speed=0}
+ player.climbing=!!self?.climbing
  roller.active=rolling;player.setRolling(rolling,arsenal.stars('roller')>=1)
  const space=!swept&&!seat&&canAct&&alive&&!rolling&&(self?.car??-1)<0&&actions.jump
  const rideJump=(seat?.kind==='seesaw'||seat?.kind==='swing'||seat?.kind==='spinner')&&canAct&&alive&&actions.jump
@@ -1343,7 +1345,7 @@ renderer.setAnimationLoop((now:number)=>{
    else if(target?.kind==='bell'){kettleView.close();donateAsk.show();interacting=false}
    else if(target?.kind==='clerk'){centerDesk.show(clerks[target.id].id);clerkBots[target.id].bot.emote('wave');interacting=false}
    else if(target?.kind==='dealer'){shop.showDealer(network.gold,network.trade,arsenal.gear);dealerView.bot.emote('wave');interacting=false}
-   else if(target?.kind==='hideTrader'){hideShop.show(self?.hideBag??{tiger:0,leopard:0});traderView?.duck.emote('wave');interacting=false}
+   else if(target?.kind==='hideTrader'){hideShop.show(self?.hideBag??{tiger:0,leopard:0,bear:0});traderView?.duck.emote('wave');interacting=false}
    else if(target?.kind==='mansionGarage'&&!snackHeld){mansionControls.showGarage();interacting=false}
    else if(target?.kind==='aiduck'){
     const duck=network.players.find(p=>p.npc==='aiduck'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)
@@ -1401,7 +1403,10 @@ renderer.setAnimationLoop((now:number)=>{
  if(playing){
   // Predict our own movement with the same collision rules the server uses.
   if(!alive||riding||inBus||seat||swept||flight.flying)swingCarry=swingCarryX=0
-  if(alive&&self?.swept){
+  if(alive&&self?.climbing){
+   pos.lerp(cameraFocus.set(self.x,self.y,self.z),1-Math.exp(-25*dt))
+   player.root.rotation.y=Math.PI;vy=0;history.clear()
+  }else if(alive&&self?.swept){
    const blend=1-Math.exp(-18*dt);pos.x+=(self.x-pos.x)*blend;pos.z+=(self.z-pos.z)*blend;pos.y=self.y;vy=0;flight.flying=false
   }else if(alive&&estateLift){
    const follow=1-Math.exp(-24*dt)
@@ -1543,7 +1548,7 @@ renderer.setAnimationLoop((now:number)=>{
     if(inBus){
      // Walking inside is predicted in the bus's frame; only a big disagreement snaps us back.
      if(Math.hypot((self.busSide??0)-busSpot.side,(self.busAlong??0)-busSpot.along)>1.2){busSpot.side=self.busSide??0;busSpot.along=self.busAlong??0}
-    }else if(!seat&&!self.swept)reconcile(self)
+    }else if(!seat&&!self.climbing&&!self.swept)reconcile(self)
    }
    // An admin gave us something: reload the bag (weapons, skills, gold).
    if((self.grants??0)!==lastGrants){lastGrants=self.grants??0;void arsenal.load()}
@@ -1553,7 +1558,7 @@ renderer.setAnimationLoop((now:number)=>{
     const hitWeapon=self.hitWeapon,zap=(hitWeapon as string)==='lightning'
     if(hitWeapon==='fall'){
      shake=Math.max(shake,.32)
-     popText(network.id,'낙하 피해',1.4)
+     audio.play(true)
     }else if(zap)shake=Math.max(shake,.6)
     else if((self.hitWeapon as string)==='wave')shake=Math.max(shake,.4)
     else if(hitWeapon==='katana')shake=Math.max(shake,.14)
@@ -1577,7 +1582,7 @@ renderer.setAnimationLoop((now:number)=>{
  }
  const others=network.players.filter(p=>p.id!==network.id)
  const snapshotElapsed=Math.max(0,now-network.snapshotAt)
- const inWardrobe=(p:PlayerSnapshot|undefined)=>seats[seatIndexForSnapshot(p)]?.kind==='wardrobe'
+ const inWardrobe=(p:PlayerSnapshot|undefined)=>{const s=seats[seatIndexForSnapshot(p)];return s?.kind==='wardrobe'||!!s?.tent}
  const isHidden=(p:PlayerSnapshot|undefined)=>inWardrobe(p)||(p?.stealth??0)>snapshotElapsed
  const visibleOthers=others.filter(p=>!isHidden(p))
  const known=new Set(others.map(p=>p.id))
@@ -1806,7 +1811,7 @@ renderer.setAnimationLoop((now:number)=>{
   plazaLock.hidden=!network.locked
   // The name card follows a nickname chosen now or changed by an admin.
   if(self&&self.name!==shownName){shownName=self.name;document.querySelector('#hud-name')!.textContent=self.name}
-  const napText=network.nap?`💤 잠수 보상 ${network.nap.gold.toLocaleString('ko-KR')} / ${network.nap.max.toLocaleString('ko-KR')} G`:''
+  const napText=network.nap&&!seat?.tent?`💤 잠수 보상 ${network.nap.gold.toLocaleString('ko-KR')} / ${network.nap.max.toLocaleString('ko-KR')} G`:''
   if(napText!==shownNap){shownNap=napText;napMeter.textContent=napText;napMeter.hidden=!napText;napMeter.classList.toggle('full',!!network.nap&&network.nap.gold>=network.nap.max)}
   {const mine=network.home?.mine?.id;map.setMyHome(mine?homeMark(mine,'내 집 · '+homeShortName(mine)):null)}
   if(shownGold!==network.gold){shownGold=network.gold;goldLabel.textContent=shownGold===null?'— G':BigInt(shownGold).toLocaleString('ko-KR')+' G'}
@@ -1858,7 +1863,8 @@ renderer.setAnimationLoop((now:number)=>{
  // E: seats, things to use, bus doors. F: boarding, getting off any vehicle, a bus seat from the aisle.
  const action=!!(scope||seat||target||dropping||camperUse||busSeat>=0||camperRest||nearLiftPanel&&!mansionControls.panelOpen)
   const bambooStatus=mode==='bamboo'&&(flight.flying||flight.bambooCharge<bambooCapacity)
-  const info=rayPitch||flight.flying&&mode==='iron'||bambooStatus||snackHeld||!!riding||inBus
+  const ladder=onFoot&&!inBus&&!target&&treeHouses.some(h=>Math.abs(pos.x-h.x)<1.35&&Math.abs(pos.z-h.z-3.5)<2&&(Math.abs(pos.y)<.4||Math.abs(pos.y-h.y)<.4))
+  const info=ladder||rayPitch||flight.flying&&mode==='iron'||bambooStatus||snackHeld||!!riding||inBus
   const fKey=!!(vehicle||riding&&!camperRest||busEnter||camperEnter||busExit)
   const movingCamper=busExit&&cabin?.kind==='camper'&&Math.hypot(cabin.speed??0,cabin.vx??0,cabin.vz??0)>1.2
   input.showBoard(!!riding||inBus,canAct&&alive&&fKey&&!movingCamper)
@@ -1876,6 +1882,9 @@ renderer.setAnimationLoop((now:number)=>{
   }
   if(nearLiftPanel)promptText.textContent=estateLift?.phase==='open'?'층 선택 · 문으로 걸어서 하차':'엘리베이터 층 선택'
   else if(scope)promptText.textContent='망원경 보기 · '+scope.label
+  else if(seat?.tent)promptText.textContent='텐트에서 자는 중 💤 · 일어나기'
+  else if(target?.kind==='seat'&&seats[target.id].tent)promptText.textContent='텐트에 들어가 자기'
+  else if(ladder)promptText.textContent=pos.y<1?'사다리 쪽으로 걸어서 올라가기':'사다리 쪽으로 걸어서 내려가기'
   else if(seat?.kind==='wardrobe')promptText.textContent='옷장에서 나오기'
   else if(target?.kind==='seat'&&seats[target.id].kind==='wardrobe')promptText.textContent='옷장에 숨기'
   else if(seat?.kind==='bench'&&self?.snack!=null)promptText.textContent='일어나기 · '+roastName(self.snack)+' · '+(roastFire>=0?'굽는 중…':'우클릭 꾹: 굽기')

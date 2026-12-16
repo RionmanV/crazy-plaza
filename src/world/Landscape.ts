@@ -1,3 +1,4 @@
+import {campGround} from './JungleCamp'
 import {gameThresholds} from './RoadPorts'
 import {asphaltMarkings,compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadNormals,roadSurfaces} from './RoadSurfaces'
 import * as T from 'three'
@@ -8,7 +9,7 @@ import {waterwayOutlines} from './Waterways'
 import {parkDeckOutline} from './WaterPark'
 import {waterpark} from '../../server/shared/waterpark.mjs'
 import {estates,mansionGroundHole} from '../../server/shared/mansion.mjs'
-import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,camp,tents,windmill,windField,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
+import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,windmill,windField,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
 
 const stone = new T.IcosahedronGeometry(1,0)
 // Hot spring water: a disc, deep teal in the middle fading to pale turquoise at the stones.
@@ -144,21 +145,8 @@ function bridgeDeck(group:T.Group,bridge:Bridge){
  }
 }
 
-function campGround(group:T.Group){
- for(const [x,z,color] of tents){
-  const canvas=new T.Shape()
-  canvas.moveTo(-2.35,0);canvas.lineTo(0,2.75);canvas.lineTo(2.35,0);canvas.closePath()
-  mesh(group,new T.ExtrudeGeometry(canvas,{depth:3.6,bevelEnabled:false}),color,x,0,z-1.8)
-  const flap=mesh(group,new T.ShapeGeometry(canvas),0x634b44,x,.03,z+1.81)
-  flap.scale.set(.45,.57,1);flap.castShadow=false
-  box(group,0xc0a487,x,.04,z+2.36,2.75,.08,1.06)
-  for(const side of [-1,1])box(group,0x765748,x+side*2.34,.12,z, .12,.24,3.8)
- }
- const {x,z}=camp
- cylinder(group,0xaa8064,x,.023,z,4.9,4.9,.045,32).castShadow=false
-}
-
 export class Landscape {
+ private roofs:ReturnType<typeof campGround>
  private time=0
  private readonly rotor=new T.Group()
  private readonly windStreaks:T.Mesh[]=[]
@@ -220,7 +208,7 @@ export class Landscape {
     if(j%3===0)for(let k=0;k<3;k++)cylinder(staticParts,0x968d58,x+k*.08,.36,z,.025,.034,.73+(.1*k),5)
    }
   }
-  campGround(staticParts)
+  this.roofs=campGround(staticParts,scene)
   const {x,z}=windmill
   cylinder(staticParts,0xdcc69d,x,2.32,z,.92,windmill.r,4.64,12)
   cylinder(staticParts,0x9b665b,x,5.31,z,0,1.14,1.35,12)
@@ -289,6 +277,7 @@ export class Landscape {
   }
  }
  update(dt:number,x:number,z:number,sees:(x:number,z:number,r:number)=>boolean=(px,pz,r)=>Math.hypot(x-px,z-pz)<r){
+  for(const hut of this.roofs)hut.roof.visible=sees(hut.x,hut.z,180)&&Math.hypot(x-hut.x,z-hut.z)>7.5
   this.time+=dt
   this.rotor.rotation.z-=dt*.87
   for(const [i,streak] of this.windStreaks.entries()){

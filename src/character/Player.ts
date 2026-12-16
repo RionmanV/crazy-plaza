@@ -178,6 +178,7 @@ export class Player {
  private rollerLower=0
  private seated=false
  private seatPose=0
+ climbing=false
  private spinner=false
  private carousel=false
  private swingTilt:number|undefined
@@ -1154,7 +1155,17 @@ export class Player {
     fitAvatarLeg(leg,this.legHip,this.feet[i].position)
    }
   }
-  this.animatePhone(dt,phoneAvailable)
+  if(this.climbing&&!down){
+   const step=Math.sin(this.root.position.y*Math.PI/.375)
+   this.body.rotation.x=.12
+   this.arm.rotation.set(-1.9-step*.59,0,.08)
+   this.otherArm.rotation.set(-1.9+step*.59,0,-.08)
+   this.feet.forEach((foot,i)=>{
+    foot.position.y=.11+(i?step:-step)*.105
+    foot.position.z=.27
+   })
+  }
+  this.animatePhone(dt,phoneAvailable&&!this.climbing)
   if(this.phoneRig.visible)this.snackRig.visible=this.cocoaRig.visible=false
   this.wear.boots.forEach((boot,i)=>{boot.position.copy(this.feet[i].position);boot.rotation.x=this.feet[i].rotation.x})
   this.hammerHead.scale.set(1-.4*squeak,1+.3*squeak,1+.3*squeak)
