@@ -9,6 +9,7 @@ export function entrance(kind:string,depth:number){
  if(kind==='house'||kind==='home')return {x:house.doorX,z:house.d}
  if(kind==='villa')return {x:-3,z:10.5}
  if(kind==='mansion')return {x:0,z:13}
+ if(kind==='apartmentB')return {x:0,z:16.6}
  if(kind==='apartmentA')return {x:0,z:11.6}
  const d=entrances[kind as LandmarkId]??(['mart','gacha','realty','skills','apparel'].includes(kind)?depth:undefined)
  return d===undefined?undefined:{x:0,z:d}
@@ -22,7 +23,7 @@ export function gameThresholds(){
  const points:Point[]=houses.map(([x,z])=>({x:x+house.doorX,z:z+house.d}))
  for(const p of parkingSpots)points.push({x:p.x,z:p.z+p.d})
  for(const p of [...shops,...halls])points.push(atFront(p,'yaw'in p?p.yaw??0:0,{x:0,z:p.d??('r'in p?p.r??4:4)}))
- for(const p of apartmentSpots)points.push({x:p.x,z:p.z+11.6})
+ for(const p of apartmentSpots)points.push({x:p.x,z:p.z+p.d+1.6})
  for(const [id,d] of Object.entries(entrances)){
   const {x,z}=landmarkAt(id as LandmarkId);points.push({x,z:z+d})
  }

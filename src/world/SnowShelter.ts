@@ -7,7 +7,7 @@ import {shops,shopHeight} from '../../server/shared/shops.mjs'
 import {mansion} from '../../server/shared/mansion.mjs'
 import {villaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {halls,hallHeight} from '../../server/shared/realty.mjs'
-import {apartmentSpots,apartmentSize,apartmentRoof} from '../../server/shared/apartments.mjs'
+import {apartmentSpots,apartmentSize} from '../../server/shared/apartments.mjs'
 
 // Roof heights are independent of the cutaway effect, which only hides parts of a building.
 const roofs=[
@@ -18,7 +18,7 @@ const roofs=[
  // 솔바람 저택: indoors stays dry (snow only on the roof deck); the shops and 부동산 halls too.
  ...villaSpots.map(v=>({x:v.x,z:v.z,w:villaSize.w,d:villaSize.d,yaw:0,top:villaSize.roof})),
  ...halls.map(h=>({x:h.x,z:h.z,w:h.w,d:h.d,yaw:h.yaw,top:hallHeight})),
- ...apartmentSpots.map(a=>({x:a.x,z:a.z,w:apartmentSize.w,d:apartmentSize.d,yaw:0,top:apartmentRoof})),
+ ...apartmentSpots.map(a=>({x:a.x,z:a.z,w:a.w,d:a.d,yaw:0,top:a.floors*apartmentSize.floor})),
 
 ].map(roof=>{
  const {x,z,w,d,yaw,top}=roof,octagon='octagon' in roof&&roof.octagon,c=Math.cos(yaw),s=Math.sin(yaw)

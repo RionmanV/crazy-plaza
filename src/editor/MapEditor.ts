@@ -64,7 +64,7 @@ const shopTemplates=[...baseShops,...baseHalls]
 const shopsByType=new Map(shopTemplates.map(shop=>[shop.kind,shop]))
 const shopLabels=new Map<Kind,string>([...baseShops.map(shop=>[shop.kind,shopKinds[shop.kind].name] as const),...baseHalls.map(shop=>[shop.kind,shop.label] as const)])
 const shopLabelNames=new Set(shopLabels.values())
-const nameFor=(kind:Kind,style=0)=>kind==='bear'?'곰 출현 지점':kind==='tiger'?'호랑이 출현 지점':kind==='leopard'?'표범 출현 지점':kind==='grandma'?'코코아 할머니':kind==='bell'?'구세군':kind==='house'?'소형주택':kind==='home'?'소형주택(집)':kind==='grass'?'풀':kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'?apartmentTypes.apartmentA.name:landmark(kind)?landmarkTypes[kind].name:
+const nameFor=(kind:Kind,style=0)=>kind==='bear'?'곰 출현 지점':kind==='tiger'?'호랑이 출현 지점':kind==='leopard'?'표범 출현 지점':kind==='grandma'?'코코아 할머니':kind==='bell'?'구세군':kind==='house'?'소형주택':kind==='home'?'소형주택(집)':kind==='grass'?'풀':kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'||kind==='apartmentB'?apartmentTypes[kind].name:landmark(kind)?landmarkTypes[kind].name:
  isScenery(kind)?sceneryNames[kind]:shopLabels.get(kind)??vehicleName(kind)
 // 을 or 를 after a name (a final Latin letter or digit is read as Koreans say it).
 const withObjectParticle=(name:string)=>{const c=name.charCodeAt(name.length-1);return name+(c>=0xac00&&c<=0xd7a3?(c-0xac00)%28?'을':'를':/[LMNR0136789]$/i.test(name)?'을':'를')}
@@ -77,11 +77,11 @@ const fullName=(object:MapObject)=>object.label??propertyName(object,layout)??(n
 const jungleIcons:Partial<Record<Kind,{symbol:string;color:string}>>={
  bear:{symbol:'곰',color:'#62422b'},tiger:{symbol:'호',color:'#a14321'},leopard:{symbol:'표',color:'#79603a'},hideTrader:{symbol:'G',color:'#226950'}
 }
-const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A'}
+const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A',apartmentB:'아파트B'}
 const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!jungleIcons[kind]&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
-const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',villa:homeKinds.villa.color,mansion:homeKinds.mansion.color,house:'#d6a577',car:'#f19c85',retona:'#a6b979',bike:'#d8aee4',cybertruck:'#b5bfcc',bicycle:'#dbab72',scooter:'#6cc4aa',bus:'#efd070',camper:'#91bedb',mart:'#70c5b8',gacha:'#d88dac',realty:'#b69367',apparel:'#d88da7',skills:'#9c91d0'}
+const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',apartmentB:'#428078',villa:homeKinds.villa.color,mansion:homeKinds.mansion.color,house:'#d6a577',car:'#f19c85',retona:'#a6b979',bike:'#d8aee4',cybertruck:'#b5bfcc',bicycle:'#dbab72',scooter:'#6cc4aa',bus:'#efd070',camper:'#91bedb',mart:'#70c5b8',gacha:'#d88dac',realty:'#b69367',apparel:'#d88da7',skills:'#9c91d0'}
 const colorOf=(kind:Kind)=>colors[kind]??'#9fc5a0'
-const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
+const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,apartmentB:26,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
  botShop:9,boardCafe:18,dealerShop:15,napCarpet:11,christmasTree:9,fountain:7,charity:2.5}
 const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,bear:1.9,tiger:1.5,leopard:1.5,hideTrader:2,
  carousel:carousel.r,flowerClock:flowerClock.r,playground:playground.r,
@@ -105,6 +105,7 @@ function dimensions(kind:Kind){
  if(kind==='grass')return [.6,.6] as const
  if(kind==='house'||kind==='home')return [house.w,house.d] as const
  if(kind==='villa')return [villaSize.w,villaSize.d] as const
+ if(kind==='apartmentB')return [24,15] as const
  if(kind==='apartmentA')return [16,10] as const
  if(kind==='mansion')return [17,13] as const
  if(landmark(kind)){const half=landmarkTypes[kind].half*.8;return [half,half] as const}
@@ -693,7 +694,7 @@ function paint(){
    ctx.restore()
   }
   if(showNames.checked&&(jungleIcons[object.kind]?scale>=.6:
-   scale>=1.5&&(object.source==='npcs'||shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='mansion'||landmark(object.kind))))
+   scale>=1.5&&(object.source==='npcs'||shopType(object.kind)||object.kind==='villa'||object.kind==='apartmentA'||object.kind==='apartmentB'||object.kind==='mansion'||landmark(object.kind))))
    labels[active?'unshift':'push']({text:fullName(object),x,y:z+Math.min(b,spanOf(object.kind)*scale)+12})
  }
  paintScenery(min,max,chosen,hovered)
@@ -826,6 +827,7 @@ function showSelection(){
   landmark(object.kind)?'명소는 옮길 수만 있어요. 옮기면 이어진 길의 끝도 따라가요.':
   object.kind==='mansion'?'옮기면 진입로와 차고 길이 따라오고, 진입로는 가장 가까운 길까지 이어져요. 방향은 바꿀 수 없어요.':
   object.kind==='villa'?'옮기면 현관 길과 주차장 길이 따라와요. 방향은 바꿀 수 없어요.':
+  object.kind==='apartmentB'?'8층, 층마다 두 세대 · 지하주차장과 엘리베이터, 옥상 계단':
   object.kind==='apartmentA'?'5층, 층마다 두 세대 · 아래쪽 가운데 현관 하나로 들어가 복도 끝에 엘리베이터와 계단(옥상까지). 엘리베이터가 한 방향으로만 움직여서 돌릴 수 없어요.':
   object.source==='npcs'?'실외 고정 NPC · 끌거나 X와 Z를 입력해 위치를 바꾸세요.':
   object.source==='jungle'?'정글 요소 · 끌거나 X와 Z를 입력해 위치를 바꾸세요. 동물 표식은 출현 지점이에요.':
@@ -892,10 +894,10 @@ function placeAt(position:Point,keep=false){
  if(!tool||roadType(tool)||tool==='loop')return
  if(layout.additions.length>=100){status.textContent='새 물체는 100개까지 놓을 수 있어요.';return}
  if(tool==='villa'&&layout.additions.filter(entry=>entry.kind==='villa').length>=maxVillas-baseVillaSpots.length){status.textContent=`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`;return}
- if(tool==='apartmentA'&&layout.additions.filter(entry=>entry.kind==='apartmentA').length>=maxApartments){status.textContent=`아파트A는 ${maxApartments}동까지 놓을 수 있어요.`;return}
+ if((tool==='apartmentA'||tool==='apartmentB')&&layout.additions.filter(entry=>entry.kind==='apartmentA'||entry.kind==='apartmentB').length>=maxApartments){status.textContent=`단독 아파트는 ${maxApartments}동까지 놓을 수 있어요.`;return}
  const {id,x,z,kind,style}=placementFor(tool,position,crypto.randomUUID())
  if(kind==='mansion'&&nextNumber(kind)>maxMansions){status.textContent='대저택은 최대 4채까지 설치할 수 있어요.';return}
- layout.additions.push(kind==='home'||kind==='mansion'?{id,kind,x,z,number:nextNumber(kind),style}:kind==='house'?{id,kind,x,z,style}:kind==='villa'?{id,kind,x,z,number:nextNumber(kind)}:kind==='apartmentA'?{id,kind,x,z}:{id,kind,x,z,yaw:0})
+ layout.additions.push(kind==='home'||kind==='mansion'?{id,kind,x,z,number:nextNumber(kind),style}:kind==='house'?{id,kind,x,z,style}:kind==='villa'?{id,kind,x,z,number:nextNumber(kind)}:kind==='apartmentA'||kind==='apartmentB'?{id,kind,x,z}:{id,kind,x,z,yaw:0})
  rebuild();selection={type:'object',key:'additions:'+id}
  if(!keep)chooseTool(undefined)
  commit(withObjectParticle(nameFor(kind,style))+' 놓았어요. (Shift를 누른 채 클릭하면 계속 놓아요)')
@@ -904,7 +906,7 @@ function duplicateSelected(){
  const object=selectedObject()
  if(!object||object.source!=='additions')return
  const original=layout.additions.find(entry=>entry.id===object.id)!
- if(original.kind==='apartmentA'&&layout.additions.filter(entry=>entry.kind==='apartmentA').length>=maxApartments){status.textContent='아파트A는 '+maxApartments+'동까지 놓을 수 있어요.';return}
+ if((original.kind==='apartmentA'||original.kind==='apartmentB')&&layout.additions.filter(entry=>entry.kind==='apartmentA'||entry.kind==='apartmentB').length>=maxApartments){status.textContent='단독 아파트는 '+maxApartments+'동까지 놓을 수 있어요.';return}
  if(original.kind==='villa'&&layout.additions.filter(entry=>entry.kind==='villa').length>=maxVillas-baseVillaSpots.length){status.textContent=`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`;return}
  if(layout.additions.length>=100){status.textContent='새 물체는 100개까지 놓을 수 있어요.';return}
  const [w]=dimensions(object.kind),id=crypto.randomUUID()
@@ -1057,7 +1059,7 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
  details.append(title,grid);palette.append(details)
 }
 addGroup('도로',[...Object.keys(roadTypes) as RoadType[],'loop'],true)
-addGroup('집',['house','home','villa','apartmentA','mansion'],true)
+addGroup('집',['house','home','villa','apartmentA','apartmentB','mansion'],true)
 addGroup('자연과 소품',decorKinds,true)
 addGroup('야생동물',wildlifeKinds,true)
 addGroup('상점',[...shopTypes,...singletonShops],true)

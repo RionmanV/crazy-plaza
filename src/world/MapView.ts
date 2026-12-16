@@ -1,5 +1,6 @@
 import {villageHomes} from '../../server/shared/realty.mjs'
 import {halfSize,maxHealth,obstacles,regions,pond,arena,market,houses,house,roads} from '../../server/shared/world.mjs'
+import {blocks,garages,park as centralPark,rampPoint,rampLength} from '../../server/shared/residential.mjs'
 import {shops} from '../../server/shared/shops.mjs'
 import {river,bridges,mudPatches,terrainRegions,lakes,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden} from '../../server/shared/terrain.mjs'
 import {buildings,park} from '../../server/shared/city.mjs'
@@ -225,6 +226,11 @@ export class MapView {
    if('r' in o){ctx.beginPath();ctx.arc(o.x,o.z,Math.max(o.r,1),0,Math.PI*2);ctx.fill()}
    else ctx.fillRect(o.x-o.w,o.z-o.d,o.w*2,o.d*2)
   }
+  ctx.fillStyle='#83b76e';ctx.fillRect(centralPark.x-45,centralPark.z-33,90,66)
+  for(const a of blocks){
+   ctx.fillStyle=a.number&&a.number>=200?'#84664c':'#587086'
+   ctx.fillRect(a.x-a.w,a.z-a.d,2*a.w,2*a.d)
+  }
   // The shops behind the spawn, in their own colours: the teal mart and the pink gacha octagon.
   for(const shop of shops){
    if(shop.kind==='gacha'){
@@ -326,6 +332,13 @@ export class MapView {
   if(full){
    if(scale>=2){
     ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 10px system-ui'
+    ctx.fillStyle='#fff'
+    for(const a of blocks)if(a.number)ctx.fillText(a.number+'동',...at(a.x,a.z))
+    for(const g of garages){
+     const p=rampPoint(g,rampLength),[x,z]=at(p.x,p.z)
+     ctx.fillStyle='#2266a1';ctx.fillRect(x-8,z-7,16,14)
+     ctx.fillStyle='#fff';ctx.fillText('P',x,z)
+    }
     for(const {parking:p} of villageHomes){
      const [x,z]=at(p.x,p.z)
      if(x<0||x>size||z<0||z>size)continue

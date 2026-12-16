@@ -28,7 +28,7 @@ export const decorKinds=['tree','boulder','bush','grass','bench','lamp','busStop
 export const maxMansions=4
 export const maxVillas = 9
 // 아파트A (shared/apartments.mjs): five storeys with a lift; placed in the editor, up to maxApartments.
-export const apartmentTypes = {apartmentA:{name:'아파트A'}}
+export const apartmentTypes = {apartmentA:{name:'아파트A'},apartmentB:{name:'아파트B'}}
 export const maxApartments = 4
 // Plazas and sights the editor can move (one of each). Their default spots are here; the code that
 // builds each one (shared/terrain.mjs, observatory.mjs) asks landmarkAt for where it stands now.
@@ -208,12 +208,12 @@ export function readLayout(input, limit) {
  const activeAdditions=input.additions.filter(object=>!retiredHousingKinds.includes(object?.kind))
  if(activeAdditions.length>100)throw new Error('한 배치 파일에 새 물체를 최대 100개까지 놓을 수 있어요.')
  if(activeAdditions.filter(object=>object?.kind==='villa').length>maxVillas-3)throw new Error(`중형주택은 모두 ${maxVillas}채까지 놓을 수 있어요.`)
- if(activeAdditions.filter(object=>object?.kind==='apartmentA').length>maxApartments)throw new Error(`아파트A는 ${maxApartments}동까지 놓을 수 있어요.`)
+ if(activeAdditions.filter(object=>['apartmentA','apartmentB'].includes(object?.kind)).length>maxApartments)throw new Error(`단독 아파트는 ${maxApartments}동까지 놓을 수 있어요.`)
  const ids=new Set(),numbers=new Set()
  if(activeAdditions.filter(a=>a?.kind==='mansion').length>=maxMansions)throw new Error('대저택은 기본 건물 포함 4채까지 놓을 수 있어요.')
  for(const object of activeAdditions){
   if(!point(object)||typeof object.id!=='string'||!/^[\w-]{1,64}$/.test(object.id)||ids.has(object.id)||
-   (['house','home'].includes(object.kind)?!style(object.style):['mansion','villa','apartmentA'].includes(object.kind)?false:!(wildlifeKinds.includes(object.kind)||decorKinds.includes(object.kind)||landVehicles.includes(object.kind)||shopTypes.includes(object.kind))||!yaw(object.yaw)))throw new Error('추가한 물체의 종류, 좌표 또는 방향을 확인해 주세요.')
+   (['house','home'].includes(object.kind)?!style(object.style):['mansion','villa','apartmentA','apartmentB'].includes(object.kind)?false:!(wildlifeKinds.includes(object.kind)||decorKinds.includes(object.kind)||landVehicles.includes(object.kind)||shopTypes.includes(object.kind))||!yaw(object.yaw)))throw new Error('추가한 물체의 종류, 좌표 또는 방향을 확인해 주세요.')
   if(object.kind==='home'||object.kind==='mansion'){
    const n=object.number,home=object.kind==='home'
    if(!Number.isInteger(n)||n<(home?11:2)||n>(home?110:maxMansions)||numbers.has(n))throw new Error('주택 번호가 올바르지 않거나 중복돼요.')
@@ -245,7 +245,7 @@ export function readLayout(input, limit) {
    villaNumbers.add(slot);item.number=slot
   }
   if(kind==='house'||kind==='home')item.style=style
-  else if(!['villa','apartmentA','mansion'].includes(kind))item.yaw=yaw
+  else if(!['villa','apartmentA','apartmentB','mansion'].includes(kind))item.yaw=yaw
   return item
  })
  const shops=Object.fromEntries(Object.entries(shopEdits).map(([kind,{x,z,yaw}])=>[kind,{x,z,yaw}]))

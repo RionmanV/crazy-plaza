@@ -8,6 +8,7 @@ import {box,oval,cylinder,mesh,surface} from '../core/shapes'
 import {waterwayOutlines} from './Waterways'
 import {parkDeckOutline} from './WaterPark'
 import {waterpark} from '../../server/shared/waterpark.mjs'
+import {garages,rampPoint,rampLength,rampHalf} from '../../server/shared/residential.mjs'
 import {estates,mansionGroundHole} from '../../server/shared/mansion.mjs'
 import {halfSize,roads,river,bridges,boulders,bouncePads,bouncePadTop,springs,mudPatches,terrainRegions,windmill,windField,onBridge,type Bridge,type Circle,type Ribbon} from '../../server/shared/terrain.mjs'
 
@@ -90,6 +91,11 @@ export function terrainGround(parent:T.Group){
  // The river, the lakes and their banks are sunk below the grass (see Waterways).
  for(const loop of waterwayOutlines())ground.holes.push(new T.Path(loop))
  ground.holes.push(new T.Path(parkDeckOutline().getPoints()))
+ for(const g of garages){
+  const left=g.side?g.d:2*g.w-6,right=g.side?g.d:6,back=-2*(g.side?g.w:g.d)
+  const loop=[[back,-left],[0,-left],[0,-rampHalf],[rampLength,-rampHalf],[rampLength,rampHalf],[0,rampHalf],[0,right],[back,right]]
+  ground.holes.push(new T.Path(loop.map(([u,v])=>{const p=rampPoint(g,u,v);return new T.Vector2(p.x,-p.z)})))
+ }
  for(const e of estates)ground.holes.push(new T.Path(mansionGroundHole.map(([x,z])=>new T.Vector2(x+e.dx,z-e.dz))))
  mesh(parent,new T.ShapeGeometry(ground).rotateX(-Math.PI/2),0xb4cb82,0,-.015,0).castShadow=false
 }

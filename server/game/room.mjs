@@ -14,7 +14,7 @@ import {clerks} from '../shared/center.mjs'
 import {hidePrices,hideNames,hideTrader,jungleAnimals,inJungle} from '../shared/jungle.mjs'
 import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
-import {apartmentLifts,apartmentLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
+import {apartmentLifts,apartmentSpots,liftLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
 import {firstApartmentDoor} from '../shared/world.mjs'
 import {estates,estateAt,nearGarageDesk,mansionDoors,mansion,mansionBays,mansionFixtures,mansionDesk,mansionLevels,mansionLift,garageGround,inMansionGarage} from '../shared/mansion.mjs'
 import {observatory,observatoryLevels,canSelectObservatoryFloor} from '../shared/observatory.mjs'
@@ -288,8 +288,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   ...Object.fromEntries(estates.map(e=>[e.id, liftAt(e.id,e.lift,mansionLevels,firstMansionDoor+e.index*mansionDoors.length,1,(from,to)=>700+Math.abs(to-from)*1050)])),
   observatory:liftAt('observatory',observatory,observatoryLevels,firstObservatoryDoor,0,(from,to)=>850+Math.abs(observatoryLevels[to]-observatoryLevels[from])*98),
   // 아파트A: one lift a block (its five landing doors come first among the block's doors).
-  ...Object.fromEntries(apartmentLifts.map((position,a)=>[apartmentLiftSite(a),liftAt(apartmentLiftSite(a),position,apartmentLevels,
-   firstApartmentDoor+apartmentDoors.findIndex(d=>d.apartment===a&&d.lift),0,(from,to)=>800+Math.abs(to-from)*900)])),
+  ...Object.fromEntries(apartmentLifts.map((position,a)=>[apartmentLiftSite(a),liftAt(apartmentLiftSite(a),position,liftLevels(apartmentSpots[a]),
+   firstApartmentDoor+apartmentDoors.findIndex(d=>d.apartment===a&&d.lift),1,(from,to)=>800+Math.abs(to-from)*900)])),
  }
  const allLifts=Object.values(lifts)
  function spawn(player) {

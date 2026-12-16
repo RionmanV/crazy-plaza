@@ -18,11 +18,16 @@ export const flatWindows:{wall:'front'|'side'|'back';at:number;y:number;w:number
 export function flatToLocal(flat:number,u:number,v:number):{x:number;z:number}
 export function flatYaw(flat:number,facing:ApartmentFacing):number
 export function flatNumber(floor:number,flat:number):string
-export const apartmentSpots:{x:number;z:number;id:string}[]
+import type {BlockSpot} from './residential.mjs'
+export const apartmentSpots:BlockSpot[]
+export function levelsFor(a:BlockSpot):number[]
+export function liftLevels(a:BlockSpot):number[]
+export function floorNamesFor(a:BlockSpot):string[]
+export function partsFor(a:BlockSpot):ApartmentPart[]
 export const apartmentLifts:{x:number;z:number;cabinEntry:number}[]
 export function insideApartment(a:{x:number;z:number},x:number,z:number,grow?:number):boolean
 export function apartmentAt(x:number,z:number,grow?:number):number
-export function apartmentFloor(y:number):number
+export function apartmentFloor(y:number,floors?:number):number
 export const apartmentPartsLocal:ApartmentPart[]
 export const apartmentParts:ApartmentPart[][]
 export const flatFurnitureLocal:ApartmentPiece[]

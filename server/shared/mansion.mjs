@@ -1,3 +1,4 @@
+import {parkingFloor} from './residential.mjs'
 import {cabinPanel} from './lift-cabin.mjs'
 import {storedMapLayout} from './map-layout.mjs'
 import {furnitureSeats} from './furniture.mjs'
@@ -81,6 +82,8 @@ export const estateAt=(x,z,grow=0)=>estates.find(e=>Math.abs(x-e.x)<mansion.w+gr
 export const nearGarageDesk=p=>inMansionGarage(p)&&estates.some(e=>Math.hypot(p.x-e.desk.x,p.z-e.desk.z)<2.3)
 export const insideMansion=(x,z,grow=0)=>Math.abs(x-mansion.x)<mansion.w+grow&&Math.abs(z-mansion.z)<mansion.d+grow
 export function garageGround(x,z){
+ const garage=parkingFloor(x,z)
+ if(garage<0)return garage
  for(const e of estates){
   if(Math.abs(x-e.x)>18||z<e.z-14||z>e.z+29)continue
   const y=localGarageGround(x-e.dx,z-e.dz)

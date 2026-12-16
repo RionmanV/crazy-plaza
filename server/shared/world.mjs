@@ -16,6 +16,7 @@ import {botShop,botShopWalls} from './botshop.mjs'
 import {dealerShop,dealerSolids} from './dealer.mjs'
 import {villageBackHouses,villageHomes,halls,hallSolids} from './realty.mjs'
 import {villaSpots,villaSolids,villaDoors,villaSize,villaParkingX} from './villas.mjs'
+import {gardenBenches,districtSolids,garageSolids,inDistrict,park as residentialPark} from './residential.mjs'
 import {apartmentSolids,apartmentDoors} from './apartments.mjs'
 import {napCarpet} from './nap.mjs'
 import {parkCurrent,parkDepth,parkDeck,diveDeck,diveSteps,parkBridges,parkBridgeRails,parkBridgeSteps,onLadder,climbSpeed,parkSolids} from './waterpark.mjs'
@@ -75,6 +76,7 @@ export const fountainSite = landmarkPosition('fountain')
 export const spawnPoints = [[0,5],[-3,5],[3,5],[-3,9],[3,9],[0,11]].map(([x,z])=>[fountainSite.x+x,fountainSite.z+z])
 export const village = {x:34,z:-53}
 export const regions = [
+ {...residentialPark,label:'별빛마을 중앙공원'},
  {...fountainSite,label:'분수 광장',color:'#efd6a4'},
  christmasTree,
  {x:center.x,z:center.z,label:center.name},
@@ -238,7 +240,7 @@ const editedTrees=Object.keys(storedMapLayout.scenery).flatMap(id=>{
  const point=id.slice(5).split(',').map(Number)
  return point.every(Number.isFinite)?[point]:[]
 })
-const keepTree=([x,z])=>!objectRemoved(storedMapLayout,'scenery',sceneryKey('tree',x,z))
+const keepTree=([x,z])=>!inDistrict(x,z,3)&&!objectRemoved(storedMapLayout,'scenery',sceneryKey('tree',x,z))
 const plazaTrees=[...oldTrees,...bandTrees,...editedTrees].filter(keepTree)
 const customTrees=storedMapLayout.additions.filter(a=>a.kind==='tree').map(a=>[a.x,a.z])
 export const firstJungleTree=plazaTrees.length+customTrees.length
@@ -260,6 +262,7 @@ function besideOneRoad(x,z){
 }
 // A place for a bench or a lamp is good when nothing else is there and it is not on a road.
 function freeSpot(x,z,clear){
+ if(inDistrict(x,z,clear))return false
  if(mansionClearance(x,z,clear)||observatoryClearance(x,z,clear+1))return false
  if([parkDeck,stepPiano].some(p=>Math.abs(x-p.x)<p.w+clear&&Math.abs(z-p.z)<p.d+clear))return false
  if(nearEdge(x,z,4)||inJungle(x,z,3)||inCity(x,z,4))return false
@@ -397,7 +400,7 @@ export const furniture = [
  {kind:'stool', x:1.05, z:.35, r:.28, half:[.24,.24]}
 ]
 export const baseOutdoorProps=[
- ...[[benches,'plaza',0,.685],[parkBenches,'park',.01,.664]].flatMap(([list,style,base,seatY])=>
+ ...[[benches,'plaza',0,.685],[parkBenches,'park',.01,.664],[gardenBenches,'park',.06,.714]].flatMap(([list,style,base,seatY])=>
   list.map(([x,z,yaw=0])=>({kind:'bench',x,z,yaw,style,base,seatY,r:1.11,top:.7,house:-1,power:3}))),
  ...[[lamps,'plaza',0,.16,4.4],[parkLamps,'park',.01,.18,3.22]].flatMap(([list,style,base,r,top])=>
   list.map(([x,z,yaw=0])=>({kind:'lamp',x,z,yaw,style,base,r,top,house:-1,power:3}))),
@@ -442,7 +445,7 @@ export const obstacles = [
  // The 자동차 가게's walls, glass, desk and roof (shared/dealer.mjs).
  ...dealerSolids,
  ...halls.flatMap(hallSolids),
- ...villaSolids,...apartmentSolids,
+ ...villaSolids,...apartmentSolids,...garageSolids,...districtSolids,
  ...camps.map(({x,z})=>({x,z,r:1.15,top:.62})),
  ...treeHouses.flatMap(({x,y,z})=>[
   {x,z:z-1.35,r:1.22,top:y+5},
@@ -618,8 +621,8 @@ export function circleBlocked(x,z,radius,open,onProp,y=0) {
 // bench/step/floor... no higher than y (half the body must be over it, so ducks drop off edges).
 export function groundAt(x,z,y=Infinity,open) {
  let ground=terrainFloor(x,z)
- if(y+.001>=bouncePadTop&&ground>=0&&ground<bouncePadTop&&bounceAt(x,z))ground=bouncePadTop
  for(const o of nearObstacles(x,z))if(o.top!==undefined && !ignored(o,open) && o.top<=y+.001 && o.top>ground && overlaps(o,x,z,playerRadius*.5))ground=o.top
+ if(y+.001>=bouncePadTop&&ground>=0&&ground<bouncePadTop&&bounceAt(x,z))ground=bouncePadTop
  return ground
 }
 // The lowest underside above a duck's head at (x,z), or Infinity.

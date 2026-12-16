@@ -1,4 +1,6 @@
 import test from 'node:test'
+import {blocks,garages,basement,rampPoint,rampLength,inDistrict,park} from '../shared/residential.mjs'
+import {apartmentDoors,apartmentLifts,liftLevels} from '../shared/apartments.mjs'
 import {createPlaza} from '../game/room.mjs'
 import {canReachOutdoorParking,chooseInteraction} from '../shared/plaza-interactions.mjs'
 import {villageHomes,parkingSpots} from '../shared/realty.mjs'
@@ -375,7 +377,7 @@ test('shops behind the spawn: off the roads and clear of trees; walk in from the
   assert.ok(!props.some(p=>p.kind!=='tree'&&shopAt(p.x,p.z,1)===i),`${shop.kind}: a bench or lamp is in it`)
   // From the spawn, in through the door, up to the counter.
   // The door faces south (+z): round the side of the shop, then in.
-  const body={x:0,z:5,y:0,vy:0},d=shop.d??shop.r,side=Math.sign(shop.x)*-1
+  const body=inDistrict(shop.x,shop.z)?{x:shop.x-13,z:park.z,y:0,vy:0}:{x:0,z:5,y:0,vy:0},d=shop.d??shop.r,side=Math.sign(shop.x)*-1
   assert.ok(walkTo(body,shop.x+side*(half+2),shop.z-d,20),`${shop.kind}: beside the shop`)
   assert.ok(walkTo(body,shop.x+side*(half+2),shop.z+d+2),`${shop.kind}: round the corner`)
   assert.ok(walkTo(body,shop.x,shop.z+d+2),`${shop.kind}: reach the door`)
@@ -529,4 +531,49 @@ test('정글 늪에서는 일반 차와 걷는 사람이 느려지고 레토나�
  const run=kind=>{const car={kind,x:s.x,z:s.z,yaw:0,speed:14};for(let i=0;i<60;i++){driveCar(car,1,0,.05,[]);car.x=s.x;car.z=s.z}return car.speed}
  assert.ok(run('car')<=swampCarTop+.01,'일반 차는 늪에서 느려진다')
  assert.ok(run('retona')>swampCarTop+3,'레토나는 늪에서도 빠르다')
+})
+
+test('아파트 단지의 각 층 두 세대와 지하주차장 진입로',async()=>{
+ const {carBlocked}=await import('../shared/cars.mjs'),{garageGround}=await import('../shared/mansion.mjs')
+ assert.deepEqual(blocks.filter(a=>a.number).map(a=>a.number),[101,102,103,104,105,201,202,203,204])
+ for(const [i,a] of blocks.entries()){
+  const lift=apartmentLifts[i]
+  for(let dz=0;dz<=3;dz+=.25)assert.ok(clearAt(lift.x,lift.z+dz,open,basement),a.number+'동 지하 출입문')
+  const ds=apartmentDoors.filter(d=>d.apartment===i)
+  assert.deepEqual(ds.filter(d=>d.lift).map(d=>d.bottom),liftLevels(a))
+  for(let floor=0;floor<a.floors;floor++)assert.equal(ds.filter(d=>d.room==='entry'&&d.floor===floor).length,2)
+ }
+ for(const g of garages.filter(g=>g.side)){
+  const car={kind:'car',...rampPoint(g,rampLength+2),yaw:-g.side*Math.PI/2}
+  for(let u=rampLength+2;u>=-2*g.w+5;u-=.5){
+   const {x,z}=rampPoint(g,u)
+   assert.ok(!carBlocked(car,x,z,car.yaw,[]),g.label+' '+u)
+   Object.assign(car,{x,z})
+   if(u<=0)assert.equal(garageGround(x,z),basement)
+  }
+ }
+})
+test('아파트 단지 B동 엘리베이터 1층 → 지하주차장 → 8층',()=>{
+ let t=0,sequence=0
+ const room=createPlaza(()=>t),a=room.join('탑승'),i=blocks.findIndex(b=>b.number===201),lift=apartmentLifts[i]
+ const send=(ms,cmd={})=>{
+  for(let n=0;n<ms;n+=20){t+=20;room.tick()}
+  return room.input(a.token,{x:0,z:0,yaw:0,run:false,dodge:false,attack:false,weapon:'fist',sequence:sequence++,...cmd}).estate
+ }
+ room._place(a.token,lift.x,lift.z+2.25,0)
+ send(0,{interact:true,useYaw:Math.PI})
+ for(let n=0;n<7;n++)send(n?80:900,{z:-1})
+ for(let n=0;n<2;n++)send(80,{x:1})
+ assert.equal(send(80).lift?.floor,1)
+ for(const floor of [0,8]){
+  send(60,{mansion:{floor}})
+  let state
+  for(let n=0;n<55;n++){
+   state=send(200).lift
+   if(state?.floor===floor&&state.phase==='open')break
+  }
+  assert.equal(state?.floor,floor)
+  assert.equal(state.phase,'open')
+  assert.equal(state.y,liftLevels(blocks[i])[floor])
+ }
 })

@@ -296,9 +296,10 @@ export const ringRoad={key:'plaza-ring',name:'광장 순환도로',width:13,poin
 export {closedCurve}
 export const baseRoads = [...layPlazaRoads(appliedSpecs),...ringEdit?.removed?[]:[{width:plazaRingWidth,color:asphalt,kind:'asphalt',ring:true,lanes:ringEdit?.lanes,layer:ringEdit?.layer,points:closedCurve(plazaRing)}]]
 const editorRoads=storedMapLayout.roads.map(({width,kind,lanes,layer,curve,closed,points})=>({width,kind,lanes,layer,color:roadTypes[kind],points:roadPath(points,curve,1,closed),editor:true}))
-export const roads=[...baseRoads,...editorRoads]
+import {districtRoads,courts,park as centralPark} from './residential.mjs'
+export const roads=[...baseRoads,...editorRoads,...districtRoads.map(r=>({...r,points:roadPath(r.points,false,2,false)}))]
 const allSpecs=[...appliedSpecs.flatMap(spec=>spec.key?.startsWith('city-')?[{...spec,points:spec.closed?roadPath(spec.points,true,3,true):spec.points}]:spec.kind==='trail'?[spec]:cityRuns(spec)),
- ...(ringEdit?.removed?[]:[{...ringSpec,points:[...plazaRing,plazaRing[0]]}]),...editorRoads]
+ ...(ringEdit?.removed?[]:[{...ringSpec,points:[...plazaRing,plazaRing[0]]}]),...editorRoads,...districtRoads]
 // Near any road or trail (or the city's asphalt).
 export function isNearRoad(x,z,clearance){
  return allSpecs.some(route=>route.points.slice(1).some((b,i)=>
@@ -478,6 +479,7 @@ export const bouncePads = [
  {x:20,z:200,r:3.6,velocity:16.8},
  {x:29.5,z:193,r:2.6,velocity:14.6},{x:10.5,z:193,r:2.6,velocity:14.6},
  {x:29.5,z:208,r:2.6,velocity:15.4},{x:10.5,z:208,r:2.6,velocity:15.4},
+ ...courts.flatMap(([x,z])=>[-1,1].map(s=>({x:centralPark.x+x+s*4,z:centralPark.z+z-2,r:2.8,velocity:13}))),
 ].map((pad,i)=>i>0&&i<6?{...pad,x:pad.x+trampolinePark.x-20,z:pad.z+trampolinePark.z-200}:pad)
 export const springs = [
  {...at('eastSpring'),r:4.15},

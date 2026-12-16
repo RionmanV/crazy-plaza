@@ -7,14 +7,17 @@
 // the 세면대), and an L-shaped 방 with its wardrobe in the corner behind the 화장실.
 // Local coordinates: x across the front, z towards the front (+z), from the middle of the block;
 // it always faces +z (the lift cabin only works that way).
-import {storedMapLayout,maxApartments} from './map-layout.mjs'
+import {blocks,basement} from './residential.mjs'
 import {furnitureSeats} from './furniture.mjs'
 
 export const apartmentSize={w:16,d:10,floor:3.8,floors:5,hall:4}
 const {w:W,d:D,floor:H,floors:F,hall:C}=apartmentSize
 export const apartmentLevels=Array.from({length:F},(_,k)=>k*H)
 export const apartmentRoof=F*H
-export const apartmentFloorNames=apartmentLevels.map((_,k)=>`${k+1}층`)
+export const apartmentFloorNames=['지하 1층 · 주차장',...apartmentLevels.map((_,k)=>`${k+1}층`)]
+export const levelsFor=a=>Array.from({length:a.floors},(_,k)=>k*H)
+export const liftLevels=a=>[basement,...levelsFor(a)]
+export const floorNamesFor=a=>['지하 1층 · 주차장',...levelsFor(a).map((_,k)=>(k+1)+'층')]
 const t=.16,slab=.26
 // The hall (x -C..C) ends at stairFront: the lift on its west half, the stairwell (x 0..C) on its east.
 const stairFront=-D+5.6
@@ -72,17 +75,18 @@ export function apartmentWindows(floor){
  return items
 }
 
-export const apartmentSpots=storedMapLayout.additions.filter(object=>object.kind==='apartmentA').slice(0,maxApartments).map(({x,z,id})=>({x,z,id}))
-export const apartmentLifts=apartmentSpots.map(spot=>({x:spot.x+P.liftX,z:spot.z+P.liftZ,cabinEntry:.98}))
-export const insideApartment=(a,x,z,grow=0)=>x>a.x-W-grow&&x<a.x+W+grow&&z>a.z-D-grow&&z<a.z+D+grow
+export const apartmentSpots=blocks
+// 승강기 차체와 출입문은 두 형 모두 같은 실제 크기다.
+export const apartmentLifts=blocks.map(a=>({x:a.x+P.liftX*a.scale,z:a.z+stairFront*a.scale-1.4,cabinEntry:.98}))
+export const insideApartment=(a,x,z,grow=0)=>Math.abs(x-a.x)<(a.w??W)+grow&&Math.abs(z-a.z)<(a.d??D)+grow
 export const apartmentAt=(x,z,grow=0)=>apartmentSpots.findIndex(a=>insideApartment(a,x,z,grow))
 // The floor a duck is on (0..4), 5 on the roof.
-export const apartmentFloor=y=>Math.max(0,Math.min(F,Math.floor((y+.4)/H)))
+export const apartmentFloor=(y,floors=F)=>Math.max(0,Math.min(floors,Math.floor((y+.4)/H)))
 
 // Every solid piece of one block, in local units. level: the storey it belongs to; area: the flat or
 // hall it is inside (-1: the building's frame, seen from everywhere); near: an outside wall between
 // the camera and the inside (front and east), hidden on your own storey when you are in.
-function shell(){
+function shell(F){
  const parts=[]
  const block=(kind,x1,x2,z1,z2,bottom,top,level,area=-1,near=false)=>parts.push({x:(x1+x2)/2,z:(z1+z2)/2,w:(x2-x1)/2,d:(z2-z1)/2,bottom,top,kind,level,area,...(near?{near:true}:{})})
  // A wall along x (at z) or along z (at x), with doorways: gaps [[from,to,doorTop]...] get a header.
@@ -178,7 +182,7 @@ function shell(){
  block('canopy',-3.1,3.1,D,D+2.3,3.05,3.3,0,-1,true)
  for(const x of [-2.8,2.8])block('post',x-.12,x+.12,D+1.95,D+2.19,0,3.05,0,-1,true)
  // The roof: a parapet, the lift's machine room, the stair hut with its doorway to the front.
- const R=apartmentRoof,hut=2.8,hutFront=stairFront+2.4
+ const R=F*H,hut=2.8,hutFront=stairFront+2.4
  wall('x',-D+t,-W,W,R,R+1.1,F,'parapet')
  wall('x',D-t,-W,W,R,R+1.1,F,'parapet')
  wall('z',-W+t,-D,D,R,R+1.1,F,'parapet')
@@ -192,8 +196,16 @@ function shell(){
  block('rail',P.stairX+2*t,P.stairX+1.9,stairFront,stairFront+.08,R,R+1.05,F)
  return parts
 }
-export const apartmentPartsLocal=shell()
-export const apartmentParts=apartmentSpots.map(a=>apartmentPartsLocal.map(p=>({...p,x:a.x+p.x,z:a.z+p.z})))
+export const apartmentPartsLocal=shell(5)
+const largeShell=shell(8)
+export const partsFor=a=>a.kind==='apartmentB'?largeShell:apartmentPartsLocal
+export const apartmentParts=blocks.map(a=>{
+ const s=a.scale,parts=partsFor(a)
+ const shell=parts.filter(p=>p.kind!=='lift').map(p=>({...p,x:a.x+p.x*s,z:a.z+p.z*s,w:p.w*s,d:p.d*s}))
+ const shaft=parts.filter(p=>p.kind==='lift')
+ const base=shaft.filter(p=>p.level===0).map(p=>({...p,bottom:basement+p.bottom,top:0,level:-1}))
+ return shell.concat([...shaft,...base].map(p=>({...p,x:a.x+p.x+P.liftX*(s-1),z:a.z+p.z+stairFront*(s-1)})))
+})
 
 // Furniture of one flat, in its own frame (u, v, facing); the same in every flat. Tables, the
 // wardrobe and nightstands are drawn square to the block (w across x), so they face '-v'.
@@ -227,38 +239,38 @@ export const flatFurnitureLocal=[
 export const hallFurnitureLocal=[{kind:'plant',x:-3.3,z:9.2,w:.35,d:.35},{kind:'plant',x:3.3,z:9.2,w:.35,d:.35}]
 export const furnitureTop={bed:.63,sofa:.61,chair:.56,wardrobe:2.25,nightstand:.58,counter:1.08,table:.84,coffeeTable:.51,fridge:2.36,
  shoeRack:.9,plant:1.1,bathtub:.62,sink:1.1,toilet:.5,television:2,rug:0}
-export const apartmentFurniture=apartmentSpots.flatMap((a,apartment)=>apartmentLevels.flatMap((y,floor)=>[
+export const apartmentFurniture=apartmentSpots.flatMap((a,apartment)=>levelsFor(a).flatMap((y,floor)=>[
  ...[0,1].flatMap(flat=>flatFurnitureLocal.map(f=>{
   const at=flatToLocal(flat,f.u,f.v)
-  return {...f,x:a.x+at.x,z:a.z+at.z,y,yaw:flatYaw(flat,f.facing),apartment,floor,flat,area:flat*2}
+  return {...f,x:a.x+at.x*a.scale,z:a.z+at.z*a.scale,y,yaw:flatYaw(flat,f.facing),apartment,floor,flat,area:flat*2}
  })),
- ...hallFurnitureLocal.map(f=>({...f,u:0,v:0,facing:'-v',seats:0,x:a.x+f.x,z:a.z+f.z,y,yaw:0,apartment,floor,flat:-1,area:1})),
+ ...hallFurnitureLocal.map(f=>({...f,u:0,v:0,facing:'-v',seats:0,x:a.x+f.x*a.scale,z:a.z+f.z*a.scale,y,yaw:0,apartment,floor,flat:-1,area:1})),
 ]))
 export const apartmentSeats=furnitureSeats(apartmentFurniture)
 export const apartmentTelevisions=apartmentFurniture.filter(f=>f.kind==='television')
 
-// Doors: for each block first its five lift doors (floor by floor), then the entrance, then each
+// Doors: for each block first its lift doors (floor by floor), then the entrance, then each
 // flat's front, 방 and 화장실 doors.
 export const apartmentDoors=apartmentSpots.flatMap((a,apartment)=>[
- ...apartmentLevels.map((y,floor)=>({x:a.x+P.liftX,z:a.z+stairFront,bottom:y,top:y+3.5,half:1.45,yaw:0,thick:.1,lift:true,apartment,floor})),
- {x:a.x,z:a.z+D-t,bottom:0,top:2.8,half:P.entrance,yaw:0,thick:.12,apartment,floor:0,room:'entrance'},
- ...apartmentLevels.flatMap((y,floor)=>[0,1].flatMap(flat=>Object.entries(flatDoorsLocal).map(([room,d])=>{
+ ...liftLevels(a).map((y,floor)=>({x:apartmentLifts[apartment].x,z:a.z+stairFront*a.scale,bottom:y,top:y+3.5,half:1.45,yaw:0,thick:.1,lift:true,apartment,floor})),
+ {x:a.x,z:a.z+(D-t)*a.scale,bottom:0,top:2.8,half:P.entrance*a.scale,yaw:0,thick:.12,apartment,floor:0,room:'entrance'},
+ ...levelsFor(a).flatMap((y,floor)=>[0,1].flatMap(flat=>Object.entries(flatDoorsLocal).map(([room,d])=>{
   const at=flatToLocal(flat,d.u,d.v)
-  return {x:a.x+at.x,z:a.z+at.z,bottom:y,top:y+(room==='entry'?2.6:2.4),half:d.half,yaw:d.along==='v'?Math.PI/2:0,thick:.1,apartment,floor,flat,room}
+  return {x:a.x+at.x*a.scale,z:a.z+at.z*a.scale,bottom:y,top:y+(room==='entry'?2.6:2.4),half:d.half*a.scale,yaw:d.along==='v'?Math.PI/2:0,thick:.1,apartment,floor,flat,room}
  }))),
 ])
 const solidOf=f=>f.kind==='plant'?{x:f.x,z:f.z,r:.32,bottom:f.y,top:f.y+furnitureTop.plant}:
  {x:f.x,z:f.z,w:f.w,d:f.d,yaw:f.yaw,bottom:f.y,top:f.y+furnitureTop[f.kind]}
 export const apartmentSolids=[...apartmentParts.flat().map(({area,near,...p})=>p),...apartmentFurniture.filter(f=>f.kind!=='rug').map(solidOf)]
 // The call button beside each lift door (E).
-export const apartmentInteractionPoints=({x,z,y})=>apartmentLifts.flatMap((lift,apartment)=>apartmentLevels.flatMap((floor,level)=>{
+export const apartmentInteractionPoints=({x,z,y})=>apartmentLifts.flatMap((lift,apartment)=>liftLevels(blocks[apartment]).flatMap((floor,level)=>{
  const point={x:lift.x+1.05,z:lift.z+2.25,y:floor,kind:'apartmentLift',id:apartment*10+level,reach:2.5}
  return Math.abs(y-floor)<.65&&Math.hypot(x-point.x,z-point.z)<point.reach?[point]:[]
 })).concat(apartmentTelevisions.flatMap((tv,id)=>{
  const reach=2.15,tx=tv.x+Math.sin(tv.yaw)*1.02,tz=tv.z+Math.cos(tv.yaw)*1.02
  if(Math.abs(y-tv.y)>=.65||Math.hypot(x-tx,z-tz)>=reach||apartmentAt(x,z)!==tv.apartment||
-  (x-apartmentSpots[tv.apartment].x)*(tv.flat?1:-1)<C)return []
+  (x-apartmentSpots[tv.apartment].x)*(tv.flat?1:-1)<C*blocks[tv.apartment].scale)return []
  return [{x:tx,z:tz,y:tv.y,kind:'apartmentTv',id,reach}]
 }))
 export const apartmentLiftSite=apartment=>'apartment'+apartment
-export const apartmentOfSite=site=>{const n=/^apartment(\d)$/.exec(site??'')?.[1];return n===undefined?-1:Number(n)}
+export const apartmentOfSite=site=>{const n=/^apartment(\d+)$/.exec(site??'')?.[1];return n===undefined?-1:Number(n)}
