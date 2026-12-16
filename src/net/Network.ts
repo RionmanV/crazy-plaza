@@ -561,7 +561,7 @@ export class PlazaNetwork {
    this.onChat?.(fresh.map(({remaining,...line})=>({...line,expiresAt:now+remaining})).filter(line=>line.expiresAt>now))
   }
   this.repulsors=top.repulsors??{bolts:[],beams:[],impacts:[]};this.gold=top.gold??null;this.coins=top.coins??[];this.paint=top.paint??[];this.drops=top.drops??[];this.hooks=top.hooks??[];this.toys=top.toys??{portals:[],bananas:[],magnets:[],events:[]};this.arrows=top.arrows??[]
-  this.cars=[...this.mirror.cars.values()] as unknown as CarSnapshot[];this.players=[...this.mirror.players.values()] as unknown as PlayerSnapshot[];this.props=top.props??[];this.far=this.mirror.far
+  this.cars=[...this.mirror.cars.values()] as unknown as CarSnapshot[];this.players=[...this.mirror.players.values()] as unknown as PlayerSnapshot[];this.props=top.props??[];this.far=frame.far||frame.full?[...this.mirror.far.values()]:this.far
   this.trade=top.trade??this.trade;this.nap=top.nap??null;this.home=top.home??null
   {const key=this.home?.locked.join(',')??'';if(key!==this.homeKey){this.homeKey=key;this.barrier=homeBarrier(new Set(this.home?.locked??[]))}}
   this.dialog=top.dialog??null;this.quests=top.quests??[];this.charity=top.charity??null;this.phone=top.phone??null;this.board=top.board??null

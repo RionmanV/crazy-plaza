@@ -6,7 +6,7 @@
 // 처음 접속, 재접속, 어긋났을 때(got이 다름)는 full 프레임으로 전부 다시 보냅니다.
 //
 // 프레임 모양: {t:'f', s:번호, full?:1, players?:{u:[...], r:[id...]}, cars?:{u:[...], r:[id...]},
-//  far?:[[id,x,z,npc]...], n?:[사람 수, 차 수], $d?:[지울 칸], 그 밖의 칸: 바뀐 값}
+//  far?:{u:[[id,x,z,npc]...], r:[id...]} (지도용: 1 m 이상 움직인 사람만), n?:[사람 수, 차 수], $d?:[지울 칸], 그 밖의 칸: 바뀐 값}
 // u의 항목은 새로 보이면 전체, 이미 있으면 바뀐 칸만(+ $d: 사라진 칸 이름)입니다.
 
 // 들어오는 거리 / 나가는 거리 (m). 시야(최대 220 m)보다 넓고, 경계에서 깜빡이지 않게 둘을 벌려 둡니다.
@@ -18,7 +18,6 @@ const nearRange=100,midRange=200
 // 시간을 맞추는 칸: 클라이언트가 받은 시각부터 스스로 흘려 보내므로 1초에 한 번이면 충분합니다.
 export const slowKeys=new Set(['day','winterMs','parkMs','spin'])
 const slowEvery=1000
-const farEvery=1000
 const checkEvery=5000
 // 사람이 많이 모이면(이보다 많이 보이면) 가까운 crowdNear명만 매번, 다음 crowdMid명까지는 두 번에 한 번, 나머지는 세 번에 한 번.
 const crowd=30,crowdNear=24,crowdMid=60
@@ -39,7 +38,7 @@ export function slimEntry(entry,self=false){
 }
 
 export function createSync(){
- return {seq:0,count:0,players:new Map(),cars:new Map(),top:new Map(),slowAt:-Infinity,farAt:-Infinity,checkAt:-Infinity}
+ return {seq:0,count:0,players:new Map(),cars:new Map(),top:new Map(),far:new Map(),slowAt:-Infinity,checkAt:-Infinity}
 }
 
 // 객체 칸은 내용으로 비교합니다 (서버가 매번 새로 만드는 작은 객체들).
@@ -117,7 +116,7 @@ function collect(sent,all,{x,z,radius,keep,mine,count,full,cache}){
 // view: {time, x, z, scope, self, players, cars, minePlayers, mineCars, keepPlayers, keepCars, top, topJson, far}
 //  self: 내 항목 (매번 새로), players/cars: 공용 항목 Map, top: 칸 이름 → 값, topJson: 공용 칸의 미리 만든 JSON.
 export function encodeFrame(sync,view,full=false){
- if(full){sync.players.clear();sync.cars.clear();sync.top.clear();sync.slowAt=sync.farAt=sync.checkAt=-Infinity}
+ if(full){sync.players.clear();sync.cars.clear();sync.top.clear();sync.far.clear();sync.slowAt=sync.checkAt=-Infinity}
  const {time}=view
  sync.count++
  const out={t:'f',s:++sync.seq}
@@ -146,9 +145,20 @@ export function encodeFrame(sync,view,full=false){
  }
  if(gone)out.$d=gone
  // 지도용: 주변 밖의 사람·NPC는 위치만, 1초에 한 번.
- if(view.far&&(full||time-sync.farAt>=farEvery)){
-  sync.farAt=time
-  out.far=view.far.filter(f=>!sync.players.has(f[0]))
+ if(view.far){
+  // 지도용: 주변 밖의 사람·NPC 위치(1 m 단위)를 매번, 움직인 사람만.
+  const u=[],shown=new Set()
+  for(const mark of view.far){
+   const id=mark[0]
+   if(sync.players.has(id))continue
+   shown.add(id)
+   const last=sync.far.get(id)
+   if(last&&last[1]===mark[1]&&last[2]===mark[2]&&last[3]===mark[3])continue
+   sync.far.set(id,mark);u.push(mark)
+  }
+  const r=[]
+  for(const id of sync.far.keys())if(!shown.has(id)){r.push(id);sync.far.delete(id)}
+  if(u.length||r.length)out.far={...(u.length?{u}:{}),...(r.length?{r}:{})}
  }
  // 가끔 개수를 알려 주어, 클라이언트가 어긋났으면 전체를 다시 달라고 할 수 있게 합니다.
  if(full||time-sync.checkAt>=checkEvery){sync.checkAt=time;out.n=[sync.players.size,sync.cars.size]}
@@ -156,10 +166,10 @@ export function encodeFrame(sync,view,full=false){
 }
 
 // 클라이언트 쪽 상태: 프레임을 차례로 덧씌웁니다. 어긋나면 false (전체를 다시 받아야 함).
-export function createMirror(){return {seq:0,players:new Map(),cars:new Map(),top:{},far:[]}}
+export function createMirror(){return {seq:0,players:new Map(),cars:new Map(),top:{},far:new Map()}}
 const frameKeys=new Set(['t','s','full','players','cars','far','n','$d'])
 export function applyFrame(mirror,frame){
- if(frame.full){mirror.players.clear();mirror.cars.clear();mirror.top={};mirror.far=[]}
+ if(frame.full){mirror.players.clear();mirror.cars.clear();mirror.top={};mirror.far.clear()}
  else if(frame.s!==mirror.seq+1)return false
  mirror.seq=frame.s
  for(const [kind,map] of [['players',mirror.players],['cars',mirror.cars]]){
@@ -173,7 +183,7 @@ export function applyFrame(mirror,frame){
  }
  for(const key in frame)if(!frameKeys.has(key))mirror.top[key]=frame[key]
  if(frame.$d)for(const key of frame.$d)delete mirror.top[key]
- if(frame.far)mirror.far=frame.far
+ if(frame.far){for(const mark of frame.far.u??[])mirror.far.set(mark[0],mark);for(const id of frame.far.r??[])mirror.far.delete(id)}
  if(frame.n&&(frame.n[0]!==mirror.players.size||frame.n[1]!==mirror.cars.size))return false
  return true
 }
