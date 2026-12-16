@@ -1,6 +1,5 @@
 import {gearNames,type GearId} from '../../server/shared/gear.mjs'
-import {weapons,starterWeapons,copiesPerStar,type WeaponName} from '../../server/shared/weapons.mjs'
-import {itemFor} from './items'
+import {weapons,starterWeapons,type WeaponName} from '../../server/shared/weapons.mjs'
 import {skillNames,type SkillName} from '../../server/shared/skills.mjs'
 
 // The weapons this account owns, as saved in the database: star level and number of copies.
@@ -27,14 +26,6 @@ export class Arsenal {
  get(weapon:WeaponName):Owned{return this.list.find(o=>o.weapon===weapon)??
   {weapon,name:weapons[weapon].name,stars:0,copies:0,maxStars:weapons[weapon].maxStars,equipped:false}}
  stars(weapon:WeaponName){return this.get(weapon).stars}
- // Why a weapon cannot be upgraded right now, or '' when it can.
- blocker(weapon:WeaponName){
-  const o=this.get(weapon)
-  if(o.stars>=o.maxStars)return itemFor(weapon).skills.length>o.stars+1?'다음 별은 준비 중이에요':'최대 별이에요'
-  if(o.copies<copiesPerStar)return `같은 무기가 ${copiesPerStar}개 필요해요`
-  if(!this.saved)return '게스트 기록이 있어야 강화할 수 있어요'
-  return ''
- }
  apply(list:Owned[]){if(list.length){this.list=list;this.saved=true}this.changed()}
  setEquipped(weapon:WeaponName){for(const o of this.list)o.equipped=o.weapon===weapon;this.changed()}
  async load(){
@@ -49,14 +40,7 @@ export class Arsenal {
    } else{this.list=starter();this.skills=[];this.gear.clear();this.saved=false;this.changed()}
   }catch{/* keep what we have */}
  }
- async upgrade(weapon:WeaponName){
-  const res=await fetch('/api/weapons/upgrade',{method:'POST',credentials:'same-origin',
-   headers:{'Content-Type':'application/json'},body:JSON.stringify({weapon})})
-  if(!res.ok)throw new Error(res.status===409?'강화할 수 없어요 (개수 부족 또는 최대 별)':'강화하지 못했어요. 잠시 후 다시 시도해 주세요.')
-  const equipped=this.list.find(o=>o.equipped)?.weapon
-  this.apply(((await res.json()) as {weapons:Owned[]}).weapons)
-  if(equipped)this.setEquipped(equipped)
- }
+
 }
 // Stars as text, filled stars only (no empty slots), e.g. '★★'.
 export const starText=(stars:number)=>'★'.repeat(stars)

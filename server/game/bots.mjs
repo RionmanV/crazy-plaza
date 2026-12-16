@@ -2,10 +2,10 @@
 // They live in the players map like everyone else, so every attack, skill, arrow and car hits
 // them the ordinary way; room.mjs pins the dummies in place and lets the bots think here.
 import {onBridge,roads} from '../shared/terrain.mjs'
-import {clearAt,waterDepth,moveAcross} from '../shared/world.mjs'
+import {clearAt,waterDepth,moveAcross,playerRadius} from '../shared/world.mjs'
 import {nightness} from '../shared/daytime.mjs'
 import {weapons} from '../shared/weapons.mjs'
-import {canReachCar,carAccessPoints,carOverlap,specOf} from '../shared/cars.mjs'
+import {canReachCar,carAccessPoints,carOverlap,specOf,busToWorld,worldToBus} from '../shared/cars.mjs'
 
 // How far a bot keeps chasing someone who hurt it: about what the screen shows fully zoomed out.
 export const botSight = 32
@@ -324,22 +324,34 @@ export function customMind() {
  return {mode: 'home', goal: null, goalAt: 0, until: 0, chase: null, swingAt: 0, swingReady: 0, talkTo: null, lookAt: 0,
   path: [], navX: Infinity, navZ: Infinity, replanAt: 0}
 }
-// Aim at the near face of an occupied vehicle, even when the rider is on the far side.
+// 좌석 옆 차체 표면을 겨눈다. 통로에 서 있다면 실제 탑승 위치를 쓴다.
 export function catTarget(bot,t,open){
  const id=t.car>=0?t.car:t.bus
- if(!(id>=0))return t
+ if(!(id>=0))return {x:t.x,z:t.z}
  const car=open.botTraffic?.cars.find(c=>c.id===id)
- if(!car)return t
- const {w,l}=specOf(car),s=Math.sin(car.yaw),c=Math.cos(car.yaw),dx=bot.x-car.x,dz=bot.z-car.z
- const side=Math.max(-w,Math.min(w,dx*c-dz*s)),along=Math.max(-l,Math.min(l,dx*s+dz*c))
- return {x:car.x+c*side+s*along,z:car.z-s*side+c*along}
+ if(!car)return {x:t.x,z:t.z}
+ const {w,seatsAt}=specOf(car),local=worldToBus(car,bot.x,bot.z)
+ const [side,along]=t.car>=0?seatsAt[t.seat]??[0,0]:[t.busSide,t.busAlong]
+ const flank=Math.sign(side)||Math.sign(local.side)||1
+ return {...busToWorld(car,flank*(w+playerRadius),along),car,flank,along,local}
+}
+export const catReach=point=>point.car ? .58 : 1.25
+
+// 차체를 가로지르지 않고 가까운 모서리를 돌아 좌석 쪽으로 간다.
+function approachSeat(bot,point,dt,open,time){
+ const {car,flank,along,local}=point,{w,l}=specOf(car)
+ const front=Math.abs(local.along)>=l?Math.sign(local.along):Math.sign(local.along+along)||1
+ const side=Math.abs(local.along)<l+.4?-flank:flank
+ const at=busToWorld(car,side*(w+.85),front*(l+.85))
+ head(bot,at.x,at.z,2,dt,open,time)
 }
 
 function hunt(bot,t,time,dt,open,y){
  const m=bot.mind,{reach,windup,every}=bot.swing
  const point=catTarget(bot,t,open),dx=point.x-bot.x,dz=point.z-bot.z,d=Math.hypot(dx,dz)
  // Pounce range: far enough to catch someone running flat out (the leap aims where they are going).
- const bite=d<=reach,range=bot.wildlife==='tiger'?10:11.5,leap=range+3
+ const contact=catReach(point)
+ const bite=d<=contact,range=bot.wildlife==='tiger'?10:11.5,leap=range+3
  if(m.swingAt){
   stop(bot)
   // Crouch, then commit to the launch direction. Sidestepping can evade the swipe.
@@ -348,10 +360,10 @@ function hunt(bot,t,time,dt,open,y){
    // Taking off: aim again where they are running to, and leap that far (no further than leap).
    if(!m.leapt){
     m.leapt=true
-    const pace=t.running?8.5:5,lx=point.x+(t.moveX??0)*pace*.3,lz=point.z+(t.moveZ??0)*pace*.3
+    const pace=point.car?0:t.running?8.5:5,lx=point.x+(t.moveX??0)*pace*.3,lz=point.z+(t.moveZ??0)*pace*.3
     const ax=lx-bot.x,az=lz-bot.z,ad=Math.hypot(ax,az)
     if(ad>.01)bot.yaw=Math.atan2(ax,az)
-    m.distance=Math.max(0,Math.min(leap,ad-reach*.6))
+    m.distance=Math.max(0,Math.min(leap,ad-contact*.7))
    }
    const progress=Math.min(1,(time-m.launchAt)/320)
    const step=(progress-m.progress)*m.distance
@@ -360,15 +372,18 @@ function hunt(bot,t,time,dt,open,y){
   }
   return false
  }
+ if(point.car&&!bite&&point.local.side*point.flank<specOf(point.car).w+playerRadius-.01){
+  approachSeat(bot,point,dt,open,time)
+  return false
+ }
  if(time>=m.swingReady&&d<=range&&clearPath(bot.x,bot.z,point.x,point.z,open,false,y)){
   stop(bot)
   bot.combo=bite?2:1
-  m.hitReach=bite?reach:reach+.9
   m.swingAt=time+(bite?260:windup)
   m.swingReady=time+every
   m.launchAt=time+160;m.distance=Math.max(0,d-reach*.83);m.progress=0;m.leapt=false
   bot.attack++
- }else if(d>reach*.83){head(bot,point.x,point.z,2,dt,open,time);return false}
+ }else if(d>contact*.85){head(bot,point.x,point.z,2,dt,open,time);return false}
  else stop(bot)
  face(bot,dx,dz,dt,25)
  return !!m.swingAt

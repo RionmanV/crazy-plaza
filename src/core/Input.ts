@@ -52,8 +52,8 @@ export class Input {
  private boardButton?:HTMLButtonElement
  // In a vehicle the 탑승 button gets you off: it says so.
  showBoard(riding:boolean,available:boolean){
-  if(this.boardButton)this.boardButton.hidden=!available
-  this.face(this.boardButton,'board',riding?'내리기':'탑승')
+  if(this.boardButton)this.boardButton.disabled=!available
+  this.face(this.boardButton,'board',riding?'내리기':'타기')
  }
  showHorn(active:boolean){this.face(this.jumpButton,active?'horn':'jump',active?'경적':'점프')}
  showBallToggle(active:boolean,ball:boolean){this.face(this.dodgeButton,active?(ball?'dodge':'ball'):'dodge',active?(ball?'변신 해제':'공 모드'):'구르기')}
@@ -123,8 +123,7 @@ export class Input {
   const select=(n:number)=>{this.selected=n;document.querySelectorAll('.slot.skill').forEach((e,i)=>e.classList.toggle('aiming',i===n))}
   for(let i=0;i<3;i++)document.querySelector('#slot-skill-'+(i+1))!.addEventListener('click',()=>select(this.selected===i?-1:i))
   const ui=document.createElement('div');ui.id='touch-controls';ui.hidden=true
-  // Right thumb: the big 공격 in the corner, 점프 · 구르기 · 상호작용 round it within a thumb's
-  // reach, and 탑승 · 보조행동 a little further out. (감정표현 sits by 설정 at the top.)
+  // 왼손은 이동과 상호작용, 오른손은 공격과 차량 탑승을 맡는다.
   ui.innerHTML='<div id="joystick"><i></i></div><div class="touch-actions"><button data-key="attack"></button><button data-key="jump"></button><button data-key="run" aria-pressed="false"></button><button data-key="dodge"></button><button data-key="use"></button><button data-key="board"></button><button data-key="tool"></button></div><p>가로 화면으로 돌려 플레이하세요</p>'
   document.body.append(ui)
   this.jumpButton=ui.querySelector<HTMLButtonElement>('[data-key="jump"]')!
@@ -135,15 +134,15 @@ export class Input {
   this.face(this.runButton,'run','달리기')
   this.face(ui.querySelector<HTMLButtonElement>('[data-key="use"]')!,'use','상호작용')
   this.boardButton=ui.querySelector<HTMLButtonElement>('[data-key="board"]')!
-  this.boardButton.hidden=true
-  this.face(this.boardButton,'board','탑승')
+  this.boardButton.disabled=true
+  this.face(this.boardButton,'board','타기')
   this.face(ui.querySelector<HTMLButtonElement>('[data-key="tool"]')!,'tool','보조행동')
   const emote=document.querySelector<HTMLButtonElement>('#emote-button')
   if(emote){emote.innerHTML=touchIcons.emote+'<span>감정표현</span>';emote.onclick=()=>{if(this.active)handlers.emote('tap')}}
   // U: the 3D 시점, also available from the touch HUD.
   const view=document.querySelector<HTMLButtonElement>('#view-button')
   if(view)view.onclick=()=>{if(this.active)handlers.aim()}
-  ui.querySelectorAll('button').forEach(b=>b.onpointerdown=e=>{e.preventDefault();if(!this.active)return;if(b.dataset.key==='run')this.setRun(!this.runOn);if(b.dataset.key==='use'||b.dataset.key==='board')handlers.use(b.dataset.key==='board');if(b.dataset.key==='emote')handlers.emote('tap');if(b.dataset.key==='jump'){this.jumps=true;this.climbPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='dodge'){this.dodges=true;this.descendPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='tool'){this.toolUses=true;this.toolPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='attack'){this.attacks=true;this.attackPointer=e.pointerId;b.setPointerCapture(e.pointerId)}})
+  ui.querySelectorAll('button').forEach(b=>b.onpointerdown=e=>{e.preventDefault();if(!this.active||b.disabled)return;if(b.dataset.key==='run')this.setRun(!this.runOn);if(b.dataset.key==='use'||b.dataset.key==='board')handlers.use(b.dataset.key==='board');if(b.dataset.key==='emote')handlers.emote('tap');if(b.dataset.key==='jump'){this.jumps=true;this.climbPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='dodge'){this.dodges=true;this.descendPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='tool'){this.toolUses=true;this.toolPointer=e.pointerId;b.setPointerCapture(e.pointerId)}if(b.dataset.key==='attack'){this.attacks=true;this.attackPointer=e.pointerId;b.setPointerCapture(e.pointerId)}})
   const stick=ui.querySelector<HTMLElement>('#joystick')!
   let finger=-1
   const release=()=>{finger=-1;this.stickX=this.stickY=0;stick.querySelector<HTMLElement>('i')!.style.transform=''}

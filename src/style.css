@@ -317,6 +317,7 @@ body.photo-mode.photo-selfie>#emote-wheel{z-index:41}
 .inventory-grid.hidden-inventory-grid{display:none}
 .inventory-misc{list-style:none;margin:0;padding:0;font-size:13px;max-height:min(38vh,280px);overflow:auto}
 .inventory-misc li{padding:4px 0}
+.weapon-xp{display:block;width:100%;height:7px;margin-top:4px;accent-color:#328055}
 .inventory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
 .inventory-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:7px;font-weight:700;font-size:13px}
 .inventory-pager[hidden]{display:none}
@@ -391,9 +392,10 @@ body.window-open #touch-controls{visibility:hidden}#touch-controls{display:none}
  .touch-actions [data-key="run"]{right:9px;bottom:99px;width:62px;height:62px}
  .touch-actions [data-key="run"].on{background:#c98a1fdd;border-color:#ffe6a8;color:#fff}
  .touch-actions [data-key="dodge"]{right:16px;bottom:170px;width:48px;height:48px}
- .touch-actions [data-key="use"]{right:73px;bottom:73px;width:62px;height:62px}
+ .touch-actions [data-key="use"]{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:166px;width:60px;height:60px}
  .touch-actions [data-key="tool"]{right:166px;bottom:83px;width:48px;height:48px}
- .touch-actions [data-key="board"]{right:83px;bottom:166px;width:48px;height:48px}
+ .touch-actions [data-key="board"]{right:73px;bottom:73px;width:62px;height:62px;background:#34754d;border-color:#cbff9e}
+ .touch-actions [data-key="board"]:disabled{opacity:.38;background:#24352ccc;border-color:#fff6;box-shadow:none;transform:none}
  #game{touch-action:none}
  #hotbar{left:50%;top:auto;bottom:12px;transform:translateX(-50%);flex-direction:row;gap:5px;pointer-events:auto}
  .slot,#slot-roll,#slot-weapon{width:44px;height:46px;transform:none;margin:0}#prompt{bottom:70px;font-size:11px}

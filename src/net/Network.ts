@@ -131,7 +131,7 @@ const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:f
 // 휴대폰: what the phone asks the server to do, and what the server says back in each frame.
 export type PhoneAction={do:'ring';uid:string}|{do:'answerBell';id:number;accept:boolean}|{do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
- |{do:'call';uid:string}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
+ |{do:'call';uid:string;mobile?:boolean}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
  |{do:'carSeats';car:string;driver:string[]|null;passenger:string[]|null}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
@@ -471,7 +471,7 @@ export class PlazaNetwork {
   if(this.pendingClerkQuest!==undefined){command.clerkQuest=this.pendingClerkQuest;this.pendingClerkQuest=undefined}
   if(this.phoneOpen)command.phoneOpen=true
   if(this.farView)command.farView=true
-  if(this.phoneQueue.length&&performance.now()-this.phoneSent>300){command.phone=this.phoneQueue.shift();this.phoneSent=performance.now()}
+  if(this.phoneQueue.length&&performance.now()-this.phoneSent>300){command.phone=this.phoneQueue.shift();if(command.phone?.do==='call')command.phone.mobile=matchMedia('(pointer: coarse)').matches;this.phoneSent=performance.now()}
   if(this.pendingAuto!==undefined){command.autoDrive=this.pendingAuto;this.pendingAuto=undefined}
   if(this.pendingOrder){command.assistant=this.pendingOrder;this.pendingOrder=undefined}
   if(this.pendingDuck){command.aiduck=this.pendingDuck;this.pendingDuck=undefined}

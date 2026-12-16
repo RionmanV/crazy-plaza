@@ -51,7 +51,10 @@ test('PostgreSQL: 꿀팁봇 등록과 가죽 수량을 저장하고 판매를 �
   assert.deepEqual(await store.collectHides(id,2,'leopard'),{tiger:3,leopard:2})
   assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:0,tiger:3,leopard:2})
   const paid=(await Promise.all([store.sellHides(id,{tiger:2,leopard:5}),store.sellHides(id,{tiger:2,leopard:5})])).filter(Boolean)
-  assert.deepEqual(paid[0],{tiger_sold:2,leopard_sold:2,tiger:1,leopard:0,gold:String(BigInt(gold)+40n)})
+  // 두 연결 중 어느 쪽이 먼저 잠금을 얻는지는 정해져 있지 않다.
+ assert.equal(paid.length,2)
+ paid.sort((a,b)=>b.tiger_sold-a.tiger_sold)
+ assert.deepEqual(paid[0],{tiger_sold:2,leopard_sold:2,tiger:1,leopard:0,gold:String(BigInt(gold)+40n)})
   assert.deepEqual(paid[1],{tiger_sold:1,leopard_sold:0,tiger:0,leopard:0,gold:String(BigInt(gold)+52n)})
   assert.deepEqual(await store.outdoor(id),{tips_friend:true,hides:0,tiger:0,leopard:0})
  }finally{await store.revoke(hash);await store.close()}
@@ -189,4 +192,23 @@ test('PostgreSQL: two independent gacha machines charge and grant atomically, wi
   assert.equal((await store.rollGacha(guest.id,'right',changed.revision,randomUUID())).gold,'70')
   assert.equal((await store.inventory(guest.id)).weapons.find(w=>w.id==='baseball_bat').copies,2)
  }finally{await store.revoke(hash);await store.close()}
+})
+
+test('PostgreSQL: 중복 무기는 한 번에 지급해도 2·4·7개에서 자동으로 승급한다',
+ {skip:!process.env.TEST_DATABASE_URL},async()=>{
+ const url=new URL(process.env.TEST_DATABASE_URL)
+ assert.match(url.pathname,/_test$/)
+ const store=await createPostgresStore(url.href)
+ const hash=randomBytes(32).toString('hex')
+ try{
+  await store.createGuest(hash)
+  const {id}=await store.session(hash)
+  for(const [amount,count,stars] of [[2,2,1],[1,3,1],[1,4,2],[2,6,2],[1,7,3],[3,10,3]]){
+   await store.giveWeapon(id,'brush',amount)
+   const item=(await store.inventory(id)).weapons.find(w=>w.id==='brush')
+   assert.deepEqual([item.copies,item.stars,item.maxStars],[count,stars,3])
+  }
+  await Promise.all([store.giveWeapon(id,'ak47',4),store.giveWeapon(id,'ak47',3)])
+  assert.equal((await store.session(hash)).stars.ak47,3)
+ }finally{await store.close()}
 })

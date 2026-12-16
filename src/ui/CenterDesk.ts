@@ -2,29 +2,12 @@
 //  출석봇: seven days of rewards like a phone game's check-in board; 출석하기 takes today's.
 //  촌장봇: a greeting and, once per campaign, a gift. 꿀팁봇: tips about the game, one at a time.
 import type {ClerkId} from '../../server/shared/center.mjs'
-import {squareTips} from '../../server/shared/tips.mjs'
+import {squareTips,mobileTips} from '../../server/shared/tips.mjs'
 import type {ChiefVisit} from '../../server/shared/chief-gift.mjs'
 
 type Attendance={done:number;claimed:boolean;rewards:number[];ends:number;now:number;day?:number;reward?:number;error?:string}
 
-const tips=[...squareTips]
-// Phones and tablets: the same tips told with the touch buttons (one about Q, which has none, left out).
-const touchTips:Record<string,string>={
- 'WASD로 걷고 Shift를 누르면 달려요.':'조이스틱으로 걷고 달리기 버튼을 켜면 달려요.',
- 'Space로 점프, Ctrl로 구르기!':'점프 버튼으로 점프, 구르기 버튼으로 구르기!',
- 'U를 누르면 캐릭터 뒤 3D 시점이 돼요. 화면 가운데 조준점으로 겨누고, 휠로 거리를 바꿔요.':'위쪽 U 버튼을 누르면 캐릭터 뒤 3D 시점이 돼요. 화면을 끌어 시선을 돌리고 가운데 조준점으로 공격해요.',
- 'Y를 누른 채 마우스를 당겼다 떼면 감정표현! 화살표로 댄스도 고를 수 있어요.':'위쪽 감정표현 버튼으로 감정표현! 댄스도 고를 수 있어요.',
- '탈것은 옆에서 F로 타고 F로 내려요. 운전석에 앉으면 운전하고 Space로 경적을 울려요.':'탈것 옆에서 탑승 버튼으로 타고 내리기 버튼으로 내려요. 운전석에서는 점프 버튼이 경적이에요.',
- '버스는 문 옆에서 E로 타요. 안에서 걸어 다니다가 좌석 옆에서 F로 앉아요.':'버스는 문 옆에서 상호작용 버튼으로 타요. 안에서 걸어 다니다가 좌석 옆에서 탑승 버튼으로 앉아요.',
- 'E를 누르면':'상호작용 버튼을 누르면','E로':'상호작용 버튼으로','우클릭을 꾹 누르면':'보조행동 버튼을 꾹 누르면',
- 'I로 가방, K로 스킬을 열어요. 스킬은 숫자 칸에 넣어 두고 1·2·3으로 써요.':'오른쪽 위 가방·스킬 버튼으로 열어요. 스킬은 아래 칸에 넣어 두고 눌러서 써요.',
- 'M을 누르면 전체 지도가 열려요.':'오른쪽 위 작은 지도를 누르면 전체 지도가 열려요.',
- 'Ctrl을 꾹 누르면 계속 잠수해요.':'구르기 버튼을 꾹 누르면 계속 잠수해요.',
-}
-if(matchMedia('(pointer: coarse)').matches){
- const told=tips.filter(tip=>!tip.startsWith('Q를')).map(tip=>Object.entries(touchTips).reduce((t,[from,to])=>t.split(from).join(to),tip))
- tips.splice(0,tips.length,...told)
-}
+const tips=matchMedia('(pointer: coarse)').matches?mobileTips:squareTips
 
 export class CenterDesk{
  private readonly root=document.createElement('section')

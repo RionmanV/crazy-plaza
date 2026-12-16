@@ -2,7 +2,7 @@
 // Friends and gold are kept by the store (DB 043); parties live only while the server runs.
 // The client sends one action at a time ({do:'friend', name} …) and sees the result in its frame
 // (view): its friends (who is online), its party, invitations, and a short notice.
-import {squareTips} from '../shared/tips.mjs'
+import {squareTips,mobileTips} from '../shared/tips.mjs'
 const tipsBot='square-tips'
 const tipsFriend={uid:tipsBot,name:'꿀팁봇',state:'friend',online:true,id:null,bot:true}
 export const carCallPrice=100
@@ -122,11 +122,11 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
     .finally(()=>savingSeats.delete(player.uid))
   },
   // 전화: ring an online friend (their screen shows the call and plays a ringtone).
-  call(player,{uid}){
+  call(player,{uid,mobile}){
    if(!member(player)||typeof uid!=='string')return
    if(player.call)return notify(player,'이미 통화 중이에요.',false)
    if(uid===tipsBot&&player.tipsFriend){
-    player.call={id:++callSerial,role:'out',uid,name:tipsFriend.name,until:now()+950}
+    player.call={id:++callSerial,role:'out',uid,mobile:mobile===true,name:tipsFriend.name,until:now()+950}
     return
    }
    const other=byUid(uid)
@@ -235,10 +235,11 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
     const other=peerOf(player)
     if(player.call.uid===tipsBot){
      if(now()>=player.call.until){
+      const tips=player.call.mobile?mobileTips:squareTips
       player.call=null
-      const index=(player.lastTip??Math.floor(Math.random()*squareTips.length))+1
-      player.lastTip=index%squareTips.length
-      tell(player,'꿀팁봇 · '+squareTips[player.lastTip],true)
+      const index=(player.lastTip??Math.floor(Math.random()*tips.length))+1
+      player.lastTip=index%tips.length
+      tell(player,'꿀팁봇 · '+tips[player.lastTip],true)
      }
     }else if(!other)player.call=null
     else if(now()>player.call.until){

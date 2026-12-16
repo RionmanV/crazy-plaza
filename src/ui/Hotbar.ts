@@ -1,7 +1,7 @@
 import {tools,gadgets,type ToolName} from '../../server/shared/equipment.mjs'
 import {toolIcons} from './EquipmentIcons'
 import {compactGuns,toolGun,type WeaponName} from '../../server/shared/weapons.mjs'
-import {itemFor} from '../weapons/items'
+import {itemFor,weaponAbility} from '../weapons/items'
 import {starText} from '../weapons/arsenal'
 import {skills,type SkillName} from '../../server/shared/skills.mjs'
 import {skillIcons} from '../skills/catalog'
@@ -94,7 +94,7 @@ export class Hotbar {
    this.weapon.el.querySelector('.slot-icon')!.innerHTML=item.icon
    this.weapon.el.querySelector('b')!.textContent=item.name
    this.weapon.el.querySelector('.slot-weapon-stars')!.textContent=starText(stars)
-   this.weapon.el.title=item.name+' '+starText(stars)+' · '+(item.skills[stars]??'')
+   this.weapon.el.title=item.name+' '+starText(stars)+' · '+weaponAbility(item,stars)
    this.touchItem('attack',item.icon,item.name)
   }
   // Short fist recoveries would just flicker; only show the clock for slow swings.

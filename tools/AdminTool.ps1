@@ -217,9 +217,9 @@ function Connect-Server([bool]$production) {
                    HeadersVisibility="Column" GridLinesVisibility="Horizontal" Height="150" SelectionMode="Single">
           <DataGrid.Columns>
            <DataGridTextColumn Header="무기" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
-           <DataGridTextColumn Header="별 (강화)" Binding="{Binding Stars}" Width="90"/>
+           <DataGridTextColumn Header="별 단계" Binding="{Binding Stars}" Width="90"/>
            <DataGridTextColumn Header="최대 별" Binding="{Binding Max}" IsReadOnly="True" Width="70"/>
-           <DataGridTextColumn Header="개수" Binding="{Binding Copies}" Width="80"/>
+           <DataGridTextColumn Header="누적 획득" Binding="{Binding Copies}" Width="80"/>
            <DataGridTextColumn Header="상태" Binding="{Binding State}" IsReadOnly="True" Width="110"/>
           </DataGrid.Columns>
          </DataGrid>
@@ -1060,7 +1060,7 @@ $ui.WeaponAdd.Add_Click({
   foreach ($w in $script:Catalog.weapons) {
    $have = $script:Current.weapons | Where-Object { $_.id -eq $w.id } | Select-Object -First 1
    $rows.Add([pscustomobject]@{ Type = 'weapon'; Id = $w.id; Kind = '무기'; Name = $w.name
-    Detail = "최대 별 $($w.maxStars)$(if ($have) { " · 이미 $($have.copies)개 있음 (개수만 늘어나요)" } else { '' })" })
+    Detail = "최대 별 $($w.maxStars)$(if ($have) { " · 이미 $($have.copies)개 획득 (중복 획득 시 자동 성장)" } else { '' })" })
   }
   Add-ToMember (Show-Picker '무기 추가' $rows $true)
  }

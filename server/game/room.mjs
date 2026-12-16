@@ -5,7 +5,7 @@ import {createTricks} from './tricks.mjs'
 import {createPhone} from './phone.mjs'
 import {createArrows} from './arrows.mjs'
 import {createSync,encodeFrame,slimEntry} from '../shared/netsync.mjs'
-import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSight,batonDamage,swingReach,customMind,thinkCustom,catTarget,clearPath} from './bots.mjs'
+import {botMind,botSpawn,botLine,provoke,greet,apologize,greetBack,think,botSight,batonDamage,swingReach,customMind,thinkCustom,catTarget,catReach,clearPath} from './bots.mjs'
 import {npcAppearance,holdsQuestItem,questItems,endingLine,npcQuestEntries,questId,questRewardItems} from '../shared/npcs.mjs'
 import {apparelSlots,apparelStats,damageAfterDefense,normalizeApparel,hasJetSet,jetSet} from '../shared/apparel.mjs'
 import {emoteIds} from '../shared/emotes.mjs'
@@ -566,8 +566,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const dx=point.x-bot.x,dz=point.z-bot.z,d=Math.hypot(dx,dz)
   if(bot.wildlife&&!clearPath(bot.x,bot.z,point.x,point.z,open,false,bot.y))return
   // An admin-made NPC hits with its own weapon, reach and damage.
-  const custom=bot.npc==='custom',reach=bot.wildlife?m.hitReach:custom?bot.swing.reach:swingReach
-  if(d>reach+.3||t.dodgeEnd>time||Math.abs(t.y-bot.y)>2)return
+  const custom=bot.npc==='custom',reach=bot.wildlife?catReach(point):(custom?bot.swing.reach:swingReach)+.3
+  if(d>reach||t.dodgeEnd>time||Math.abs(t.y-bot.y)>2)return
   if(d>.01&&(Math.sin(bot.yaw)*dx+Math.cos(bot.yaw)*dz)/d<.2)return
   if(guarded(t,bot))return
   const knock=custom?Math.max(7,(weapons[bot.weapon]?.knock[0]??0)*.5):7

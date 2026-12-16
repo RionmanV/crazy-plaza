@@ -12,7 +12,7 @@ import {createDuckBrain} from './game/duck-brain.mjs'
 import {createAdminServer} from './admin.mjs'
 import {createMusic} from './shared/music.mjs'
 import {skills} from './shared/skills.mjs'
-import {weapons} from './shared/weapons.mjs'
+import {weapons,weaponProgress} from './shared/weapons.mjs'
 import {chiefGreeting} from './shared/chief-gift.mjs'
 import {gearNames} from './shared/gear.mjs'
 import {isOwnerEmail} from './game/owner.mjs'
@@ -56,7 +56,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
   .map(([id,n])=>[gameWeapon(id),Number(n)||0]))
  const bag=(user,list)=>({weapons:list.filter(w=>allowedWeapon(user,w.id)).map(w=>({
   weapon:gameWeapon(w.id),name:Object.hasOwn(weapons,w.id)?weapons[w.id].name:w.name,equipped:w.equipped,
-  stars:Number(w.stars)||0,copies:Number(w.copies??1),maxStars:Number(w.maxStars)||0,
+  ...weaponProgress(Number(w.copies??1)),copies:Number(w.copies??1),maxStars:3,
  }))})
  const ownedSkills = list => (Array.isArray(list)?list:[]).filter(id => Object.hasOwn(skills,id))
  // AI 오리 talks through Claude Haiku when the server has a key (ANTHROPIC_API_KEY in .env);
@@ -66,6 +66,14 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
  const duckDailyUsd = Number(process.env.AIDUCK_DAILY_USD) > 0 ? Number(process.env.AIDUCK_DAILY_USD) : 3
  // 정원: 32 unless PLAZA_CAPACITY says otherwise (raise it only on a server sized for it: see the load test).
  const capacity = Number.isSafeInteger(Number(env.PLAZA_CAPACITY)) && Number(env.PLAZA_CAPACITY) > 0 ? Number(env.PLAZA_CAPACITY) : 32
+ // 지급이 커밋된 뒤 접속 중인 세션에도 DB의 별을 반영한다.
+ async function syncWeapon(uid,id){
+  try{
+   const weapon=gameWeapon(id)
+   const row=(await store.inventory(uid)).weapons.find(w=>w.id===dbWeapon(weapon))
+   if(row)plaza.setStars(uid,weapon,Number(row.stars))
+  }catch{console.error('무기 경험치 동기화 실패')}
+ }
  const plaza = createPlaza(undefined,{capacity,citizens:1,taxis:true,buses:true,grandmaNpc:true,bellNpc:true,assistants:true,aiDucks:true,duckBrain,duckDailyUsd,
   duckStore:store.aiDuck?{load:uid=>store.aiDuck(uid),save:(uid,duck)=>store.saveAiDuck(uid,duck)}:null,
   onHire:(uid,desk)=>store.hireAssistant?store.hireAssistant(uid,desk):null,onFire:uid=>store.fireAssistant?.(uid),
@@ -75,14 +83,26 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
   dungeonNpcs:true,wildlifeNpcs:true,onLoot:(uid,amount)=>store.giveGold(uid,amount),
   onEquip:(uid,weapon)=>{
   void store.equip(uid,dbWeapon(weapon)).catch(()=>console.error('Weapon save failed'))
- },onCoin:uid=>store.tossFountainCoin(uid),onBuy:(uid,good)=>store.buyGood(uid,good),onBuyCar:store.buyCar?(uid,item)=>store.buyCar(uid,item):undefined,onNap:store.napPay?uid=>store.napPay(uid):undefined,onNapToday:store.napToday?uid=>store.napToday(uid):undefined,
- onShopBuy:store.buyShopGood?(uid,shop,kind,item)=>store.buyShopGood(uid,shop,kind,item):undefined,onBuyHome:store.buyHome?(uid,home)=>store.buyHome(uid,home):undefined,
+ },onCoin:uid=>store.tossFountainCoin(uid),onBuy:async(uid,good)=>{
+   const gold=await store.buyGood(uid,good)
+   if(gold!=null)await syncWeapon(uid,good)
+   return gold
+  },onBuyCar:store.buyCar?(uid,item)=>store.buyCar(uid,item):undefined,onNap:store.napPay?uid=>store.napPay(uid):undefined,onNapToday:store.napToday?uid=>store.napToday(uid):undefined,
+ onShopBuy:store.buyShopGood?async(uid,shop,kind,item)=>{
+   const result=await store.buyShopGood(uid,shop,kind,item)
+   if(kind==='weapon'&&result?.status==='ok')await syncWeapon(uid,item)
+   return result
+  }:undefined,onBuyHome:store.buyHome?(uid,home)=>store.buyHome(uid,home):undefined,
  onHomeGuests:store.setHomeGuests?(uid,guests)=>store.setHomeGuests(uid,guests):undefined,onHomes:store.homeList?()=>store.homeList():undefined,
  onSellHome:store.sellHome?uid=>store.sellHome(uid):undefined,onHomeSeen:store.homeSeen?uid=>store.homeSeen(uid):undefined,onPlaces:store.setPlaces?(uid,places)=>store.setPlaces(uid,places):undefined,
  onPark:store.homePark?(uid,home,slot,item)=>store.homePark(uid,home,slot,item):undefined,onUnpark:store.homeUnpark?(home,slot)=>store.homeUnpark(home,slot):undefined,
-  onGacha:store.rollGacha?(...args)=>store.rollGacha(...args):undefined,onGrant:async(kind,uid,value,count)=>{
+  onGacha:store.rollGacha?async(uid,...args)=>{
+   const result=await store.rollGacha(uid,...args)
+   if(result?.status==='ok'&&result.kind==='weapon'&&!result.refunded)await syncWeapon(uid,result.id)
+   return result
+  }:undefined,onGrant:async(kind,uid,value,count)=>{
   try{
-   if(kind==='weapon')return await store.giveWeapon(uid,dbWeapon(value),count)
+   if(kind==='weapon'){await store.giveWeapon(uid,dbWeapon(value),count);return syncWeapon(uid,value)}
    if(kind==='gear')return await store.giveGear(uid,value)
    if(kind==='skill')return await store.giveSkill(uid,value)
    if(kind==='gold')return await store.giveGold(uid,count)
@@ -231,21 +251,6 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
     if(!user)return json(401,{error:'Login required'})
     const all=await store.inventory(user.id)
     return json(200,{...all,...bag(user,all.weapons),skills:ownedSkills(all.skills)})
-   }
-   if (req.method === 'POST' && path === '/api/weapons/upgrade') {
-    if(!sameOrigin(req))return json(403,{error:'Forbidden origin'})
-    const user=await player()
-    if(!user)return json(401,{error:'Login required'})
-    let body=''
-    for await (const chunk of req){body+=chunk;if(Buffer.byteLength(body)>256)return json(413,{error:'Too large'})}
-    let weapon
-    try{weapon=JSON.parse(body).weapon}catch{return json(400,{error:'Invalid weapon'})}
-    if(typeof weapon!=='string'||!Object.hasOwn(weapons,weapon))return json(400,{error:'Invalid weapon'})
-    if(!allowedWeapon(user,weapon))return json(403,{error:'Weapon not available'})
-    let stars
-    try{stars=await store.upgrade(user.id,dbWeapon(weapon))}catch(e){if(e.code==='22023')return json(409,{error:'Not enough copies or already at max stars'});throw e}
-    plaza.setStars(user.id,weapon,Number(stars))
-    return json(200,bag(user,(await store.inventory(user.id)).weapons))
    }
    if (req.method === 'POST' && path === '/api/profile/nickname') {
     if(!sameOrigin(req))return json(403,{error:'Forbidden origin'})

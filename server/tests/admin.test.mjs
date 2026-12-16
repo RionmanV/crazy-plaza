@@ -114,7 +114,7 @@ test('admin program: members only, change a bag, give to many, and the duck in t
   account = (await call('/members/m1/gold', {mode:'add', amount:-7000})).body
   assert.equal(account.member.gold, '0')
   account = (await call('/members/m1/weapon', {weapon:'katana', stars:9, copies:3})).body
-  assert.deepEqual(account.weapons.find(w=>w.id==='katana'), {id:'katana', name:'칼', stars:2, copies:3, maxStars:2, equipped:false})
+  assert.deepEqual(account.weapons.find(w=>w.id==='katana'), {id:'katana', name:'칼', stars:3, copies:7, maxStars:3, equipped:false})
   assert.equal((await call('/members/m1/weapon', {weapon:'fist', stars:0, copies:0})).status, 400)
   account = (await call('/members/m1/weapon', {weapon:'hammer', stars:0, copies:0})).body
   assert.ok(!account.weapons.some(w=>w.id==='hammer'))

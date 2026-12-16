@@ -208,7 +208,7 @@ const touchScreen=matchMedia('(pointer: coarse)').matches
 // (H 상향등…) is left out.
 const touchWords:[RegExp,string][]=[
  [/지도(?:\(M\))?에서 우클릭/g,'지도에서 길게 누르기'],[/좌클릭/g,'공격'],[/우클릭/g,'보조행동'],[/Space로/g,'점프로'],[/Space /g,'점프 '],[/Shift /g,'달리기 '],[/Ctrl로/g,'구르기로'],
- [/(^|\s)E로/g,'$1상호작용으로'],[/(^|\s)F로/g,'$1탑승으로'],[/(^|\s)U로/g,'$1시점 버튼으로'],[/(^|\s)U 끄기/g,'$1시점 버튼으로 끄기'],[/휠:/g,'두 손가락:'],
+ [/(^|\s)E로/g,'$1상호작용으로'],[/(^|\s)F로/g,'$1타기 버튼으로'],[/(^|\s)U로/g,'$1시점 버튼으로'],[/(^|\s)U 끄기/g,'$1시점 버튼으로 끄기'],[/휠:/g,'두 손가락:'],
  [/A\/D 방향/g,'조이스틱 좌우로 방향 조절'],[/W\/S 높이/g,'조이스틱 위아래로 높이 조절'],[/W\/S로/g,'조이스틱 위아래로'],[/A 반시계 \/ D 시계/g,'조이스틱 좌우로 돌리기'],
 ]
 const keyPart=/(^|\s|\()(Space|Shift|Ctrl|Esc|[A-OQ-Z](\/[A-Z])?|좌클릭|우클릭|휠)(로|:|\s|$)/
@@ -1860,7 +1860,8 @@ renderer.setAnimationLoop((now:number)=>{
   const bambooStatus=mode==='bamboo'&&(flight.flying||flight.bambooCharge<bambooCapacity)
   const info=rayPitch||flight.flying&&mode==='iron'||bambooStatus||snackHeld||!!riding||inBus
   const fKey=!!(vehicle||riding&&!camperRest||busEnter||camperEnter||busExit)
-  input.showBoard(!!riding||busExit,alive&&fKey)
+  const movingCamper=busExit&&cabin?.kind==='camper'&&Math.hypot(cabin.speed??0,cabin.vx??0,cabin.vz??0)>1.2
+  input.showBoard(!!riding||inBus,canAct&&alive&&fKey&&!movingCamper)
   prompt.hidden=!alive||!(action||fKey||terrain||info)
   usePrompt.hidden=!(action||info||!fKey&&terrain)
   useKey.hidden=!action

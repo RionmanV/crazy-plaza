@@ -38,4 +38,9 @@ export const items:Item[]=[
   skills:['대각선 베기 한 번','X자 베기 (2연속)','X자 베기 + 연속 찌르기 (막타 피해 3 + 3 + 3 + 3 + 8)'],
   icon:weaponIcons.katana}
 ]
+// 새 효과가 없는 별에서는 직전 단계의 기술을 계속 쓴다.
+export function weaponAbility(item:Item,stars:number){
+ for(let i=stars;i>=0;i--)if(item.skills[i])return item.skills[i]!
+ return ''
+}
 export const itemFor=(weapon:WeaponName)=>items.find(item=>item.weapon===weapon)??items.find(item=>item.weapon==='fist')!

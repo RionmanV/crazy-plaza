@@ -22,7 +22,8 @@ export const starterWeapons:WeaponName[]
 export function windupFor(weapon:WeaponName,hit:number):number
 export function rangeFor(weapon:WeaponName,hit:number):number
 export function arcFor(weapon:WeaponName,hit:number):number
-export const copiesPerStar:number
+export const starThresholds:readonly number[]
+export function weaponProgress(copies:number):{stars:number;xp:number;needed:number}
 export type Stars=Partial<Record<WeaponName,number>>
 export function comboHits(weapon:WeaponName,stars?:number):number
 export function startAttack(state:{attackReady:number;lastAttackAt:number;combo:number},weapon:WeaponName,time:number,slack?:number,stars?:number):number

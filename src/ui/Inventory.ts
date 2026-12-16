@@ -5,8 +5,8 @@ import {apparel,apparelSlots,headSlots,apparelStats,normalizeApparel,type Appare
 import {gearNames} from '../../server/shared/gear.mjs'
 import {ownedCars} from '../../server/shared/cars.mjs'
 import {tools,type ToolName} from '../../server/shared/equipment.mjs'
-import type {WeaponName} from '../../server/shared/weapons.mjs'
-import {items,itemFor} from '../weapons/items'
+import {weaponProgress,type WeaponName} from '../../server/shared/weapons.mjs'
+import {items,weaponAbility} from '../weapons/items'
 import {starText,type Arsenal} from '../weapons/arsenal'
 
 const slotCount=8
@@ -24,7 +24,7 @@ function savedTool():ToolName|''{
 }
 
 // Bag panel on the right. I (or the side button) toggles it. Click selects an item; double-click,
-// right-click or the 장착 button equips it. 강화 merges two copies into one more star.
+// right-click or the 장착 button equips it.
 // Only weapons the account owns are shown. More than 8 in a tab: ◀ ▶ under the grid turn the page.
 export class Inventory {
  private hides={tiger:0,leopard:0}
@@ -48,7 +48,7 @@ export class Inventory {
  private preferredTool=savedTool()
  tool:ToolName|''=''
  private selected=0
- private message=''
+
  constructor(private readonly arsenal:Arsenal,private readonly onEquip:(weapon:WeaponName)=>void,
   private readonly onToggle:(open:boolean)=>void=()=>{},private readonly onClothing:(clothing:Apparel)=>void=()=>{}){
   for(let i=0;i<slotCount;i++){
@@ -84,7 +84,7 @@ export class Inventory {
  close(){this.show(false)}
  private show(open:boolean){
   if(open===this.open)return
-  this.panel.hidden=!open;this.message=''
+  this.panel.hidden=!open
   if(open){this.selected=this.category!=='weapon'?0:Math.max(0,this.items.findIndex(i=>i.weapon===this.equipped()));this.page=Math.floor(this.selected/slotCount);void this.arsenal.load()}
   this.render();this.onToggle(open)
  }
@@ -115,7 +115,7 @@ export class Inventory {
  private get pages(){return Math.max(1,Math.ceil(this.count/slotCount))}
  private turn(step:number){
   this.page=Math.max(0,Math.min(this.pages-1,this.page+step))
-  this.selected=this.page*slotCount;this.message='';this.render()
+  this.selected=this.page*slotCount;this.render()
  }
  private renderPager(){
   this.page=Math.max(0,Math.min(this.pages-1,this.page))
@@ -123,12 +123,7 @@ export class Inventory {
   this.pageText.textContent=(this.page+1)+' / '+this.pages
   this.prev.disabled=this.page===0;this.next.disabled=this.page>=this.pages-1
  }
- private select(index:number){if(this.category==='tool'?this.ownedTools[index]:this.category==='weapon'?this.items[index]:this.garments[index]){this.selected=index;this.message='';this.render()}}
- private async upgrade(weapon:WeaponName){
-  try{await this.arsenal.upgrade(weapon);this.message=itemFor(weapon).name+' 강화 성공! '+starText(this.arsenal.stars(weapon))}
-  catch(e){this.message=e instanceof Error?e.message:'강화하지 못했어요.'}
-  this.render()
- }
+ private select(index:number){if(this.category==='tool'?this.ownedTools[index]:this.category==='weapon'?this.items[index]:this.garments[index]){this.selected=index;this.render()}}
  private renderTools(){
   this.slots.forEach((slot,n)=>{
    const i=this.page*slotCount+n,tool=this.ownedTools[i]
@@ -241,24 +236,27 @@ export class Inventory {
   const owned=this.arsenal.get(item.weapon)
   const el=(tag:string,className:string,text='')=>{const e=document.createElement(tag);e.className=className;e.textContent=text;return e}
   const title=el('div','info-title')
-  title.append(el('b','',item.name),el('span','info-stars',starText(owned.stars)))
-  const skill=item.skills[owned.stars]??item.skills[0]
+  title.append(el('b','',item.name),el('span','info-stars',starText(owned.stars)||'0별'))
+  const skill=weaponAbility(item,owned.stars)
+  const {xp,needed}=weaponProgress(owned.copies)
   const next=item.skills[owned.stars+1]
   const rows=el('dl','info-rows')
   const row=(name:string,value:string)=>{const d=el('div','');d.append(el('dt','',name),el('dd','',value));rows.append(d)}
-  row('강화 재료',owned.copies+'개')
+  row('무기 경험치',needed?xp+' / '+needed:'최대 단계')
+  if(needed){
+   const progress=document.createElement('progress')
+   progress.className='weapon-xp';progress.max=needed;progress.value=xp
+   progress.setAttribute('aria-label','다음 별까지 무기 경험치')
+   rows.lastElementChild?.querySelector('dd')?.append(progress)
+  }
   row('지금',skill??'')
-  if(next!==undefined)row('다음 별',next??'준비 중')
+  if(needed)row('다음 별',next??'현재 능력 유지')
   const actions=el('div','info-actions')
   const equip=el('button','primary',item.weapon===equipped?'장착 중':'장착') as HTMLButtonElement
   equip.disabled=item.weapon===equipped
   equip.onclick=()=>this.onEquip(item.weapon)
-  const blocker=this.arsenal.blocker(item.weapon)
-  const upgrade=el('button','',blocker?`강화 (${Math.min(owned.copies,2)}/2)`:'강화 → '+starText(owned.stars+1)) as HTMLButtonElement
-  upgrade.disabled=Boolean(blocker)
-  upgrade.title=blocker||'같은 무기 재료 2개를 소모해 별을 하나 올려요'
-  upgrade.onclick=()=>{upgrade.disabled=true;void this.upgrade(item.weapon)}
-  actions.append(equip,upgrade)
-  this.info.append(title,el('p','info-detail',item.detail),rows,actions,el('p','info-note',this.message||blocker))
+  actions.append(equip)
+  const hint=needed?'같은 무기를 '+(needed-xp)+'개 더 얻으면 자동으로 '+(owned.stars+1)+'별이 돼요.':'3별까지 모두 모았어요.'
+  this.info.append(title,el('p','info-detail',item.detail),rows,actions,el('p','info-note',hint))
  }
 }

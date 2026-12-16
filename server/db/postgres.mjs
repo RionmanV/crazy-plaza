@@ -1,4 +1,5 @@
 // Only the backend receives a database connection. Browser requests never contain SQL.
+import {weapons,weaponProgress,starThresholds} from '../shared/weapons.mjs'
 import {attendanceRewards,attendanceDay,attendanceState} from '../shared/attendance.mjs'
 import {randomInt} from 'node:crypto'
 import {emptyGacha} from '../shared/gacha.mjs'
@@ -91,7 +92,6 @@ export function postgresStore(pool) {
   },
   async createGuest(hash) {await pool.query('SELECT plaza.open_guest_account($1)',[hash])},
   async touchGuest(hash) {if(hash) await pool.query('SELECT plaza.touch_guest($1)',[hash])},
-  async upgrade(uid,weapon) {return (await pool.query('SELECT plaza.upgrade_weapon($1,$2) AS stars',[uid,weapon])).rows[0].stars},
   async equip(uid,weapon) {await pool.query('SELECT plaza.equip_weapon($1,$2)',[uid,weapon])},
   // Admin commands (/give, /skill, /money).
   async giveWeapon(uid,weapon,count) {await pool.query('SELECT plaza.give_weapon($1,$2,$3)',[uid,weapon,count])},
@@ -229,25 +229,18 @@ export function memoryStoreForTests({clock=Date.now}={}) {
  const gearOf=uid=>{if(!gear.has(uid))gear.set(uid,new Set());return gear.get(uid)}
  let guests=0
  const log=[]
- const weaponTable={
- boomerang:['부메랑',0],
- pan:['프라이팬',0],
- brush:['붓펜',0],
- rod:['낚싯대',0],
-uzi:['UZI',0],glock:['글록',0],fists:['맨주먹',2],hammer:['망치',1],toy_hammer:['뿅망치',1],baton:['경찰봉',1],baseball_bat:['야구 방망이',2],katana:['카타나',2],rifle:['소총',0],bow:['활',1],repulsor:['리펄서',1],roller:['페인트 롤러',0]}
+ const weaponTable=Object.fromEntries(Object.entries(weapons).map(([id,w])=>[id==='fist'?'fists':id,[id==='fist'?'맨주먹':w.name,w.maxStars]]))
+ const earned=copies=>({stars:weaponProgress(copies).stars,copies,max:3})
+ const give=(uid,weapon,count)=>{
+  const items=arsenal(uid)
+  items[weapon]=earned((items[weapon]?.copies??0)+count)
+ }
  const arsenal=uid=>{
-  if(!owned.has(uid))owned.set(uid,{fists:{stars:0,copies:1,max:2},hammer:{stars:0,copies:1,max:1}})
+  if(!owned.has(uid))owned.set(uid,{fists:earned(1),hammer:earned(1)})
   return owned.get(uid)
  }
  const withStars=user=>user&&{...user,skills:[...skillsOf(user.id)],gear:[...gearOf(user.id)],stars:Object.fromEntries(Object.entries(arsenal(user.id)).map(([k,v])=>[k,v.stars]))}
  return {
-  // Test hook: give a user extra copies of a weapon.
-  _grant(uid,weapon,copies){arsenal(uid)[weapon].copies+=copies},
-  async upgrade(uid,weapon){
-   const item=arsenal(uid)[weapon]
-   if(!item||item.copies<2||item.stars>=item.max)throw Object.assign(new Error('Cannot upgrade'),{code:'22023'})
-   item.copies-=2;item.stars++;return item.stars
-  },
   async health(){},async cleanup(){},async close(){},
   async chiefGiftConfig(){return {...chiefGift}},
   async setChiefGift({revision,enabled,line,item,newCampaign}){
@@ -331,7 +324,7 @@ uzi:['UZI',0],glock:['글록',0],fists:['맨주먹',2],hammer:['망치',1],toy_h
   },
   async createGuest(hash){guests++;sessions.set(hash,{id:'guest-'+guests,name:'게스트 '+guests,email:null,nickname:null,gold:'100',role:'USER',guest:true,weapon:'fists'})},
   async touchGuest(){},
-  async giveWeapon(uid,weapon,count){const item=arsenal(uid)[weapon];if(item)item.copies+=count;else arsenal(uid)[weapon]={stars:0,copies:count,max:weaponTable[weapon]?.[1]??2}},
+  async giveWeapon(uid,weapon,count){give(uid,weapon,count)},
   async giveGear(uid,id){gearOf(uid).add(id)},
   async giveSkill(uid,skill){skillsOf(uid).add(skill)},
   async giveGold(uid,amount){
@@ -536,9 +529,7 @@ uzi:['UZI',0],glock:['글록',0],fists:['맨주먹',2],hammer:['망치',1],toy_h
     else if(kind==='gear')gearOf(uid).add(id)
     else if(kind==='skill')skillsOf(uid).add(id)
     else{
-     const dbId=id==='fist'?'fists':id,items=arsenal(uid)
-     const item=items[dbId]??={stars:0,copies:0,max:weaponTable[dbId]?.[1]??0}
-     item.copies+=amount
+     give(uid,id==='fist'?'fists':id,amount)
     }
    }
    const gold=String(balance),reward={status:'ok',kind,id,amount,price:machine.price,refunded}
@@ -571,7 +562,7 @@ uzi:['UZI',0],glock:['글록',0],fists:['맨주먹',2],hammer:['망치',1],toy_h
    const top=weaponTable[weapon]?.[1]
    if(top===undefined||copies<0||stars<0||(copies===0&&weapon==='fists'))throw Object.assign(new Error('Not available'),{code:'22023'})
    if(copies===0){delete arsenal(uid)[weapon];for(const u of sessions.values())if(u.id===uid&&u.weapon===weapon)u.weapon='fists';return}
-   arsenal(uid)[weapon]={stars:Math.min(stars,top),copies,max:top}
+   arsenal(uid)[weapon]=earned(Math.max(copies,starThresholds[Math.min(stars,top)]))
   },
   async adminRemoveSkill(uid,skill){skillsOf(uid).delete(skill)},
   async adminRemoveGear(uid,id){gearOf(uid).delete(id)},
