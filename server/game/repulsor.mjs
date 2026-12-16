@@ -1,11 +1,11 @@
 import {flightClear} from '../shared/flight.mjs'
 import {repulsor} from '../shared/repulsor.mjs'
-import {weapons,startAttack,rifleMuzzle,bow,bowDraw,ak47Magazine,gunSlow} from '../shared/weapons.mjs'
+import {weapons,startAttack,rifleMuzzle,bow,bowDraw,ak47Magazine,gunSlow,isCompactGun,compactGuns} from '../shared/weapons.mjs'
 
 export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
  const bolts=[],impacts=[],shots=[],beams=new Map(),darts=[]
  let nextId=0
- const allowed=(p,time)=>!p.respawnAt&&p.car<0&&p.sitting<0&&!p.waveRide&&!p.jetBall&&p.dodgeEnd<=time
+ const allowed=(p,time,inCar=false)=>!p.respawnAt&&(inCar||p.car<0)&&p.sitting<0&&!p.waveRide&&!p.jetBall&&p.dodgeEnd<=time
  const muzzle=p=>{
   const ux=Math.sin(p.yaw),uz=Math.cos(p.yaw)
   const y=p.y+.82
@@ -35,7 +35,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   }
   let victim
   for(const p of targets){
-   if(p===source||p.respawnAt||p.dodgeEnd>time)continue
+   if(p===source||(source.car>=0&&p.car===source.car)||p.respawnAt||p.dodgeEnd>time)continue
    const position=positionOf(p)
    const dx=position.x-x,dz=position.z-z,horizontal=ux*ux+uz*uz
    const projection=dx*ux+dz*uz,c=dx*dx+dz*dz-radius*radius
@@ -55,9 +55,21 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   return {distance,victim,blocked}
  }
  // 소총 one shot a click; AK-47 (gun 'ak47') one every chain while held, a magazine at a time.
- function rifle(p,time,aim,gun='rifle'){
+ function rifle(p,time,aim,gun='rifle',secondary=false){
+  const compact=isCompactGun(gun)
+  if(!allowed(p,time,compact))return
+  if(compact){
+   // Keep each slot's magazine across equipment changes.
+   const slot=secondary?'secondaryMags':'primaryMags'
+   const mags=p[slot]??={},rule=compactGuns[gun]
+   const mag=mags[gun]??={rounds:rule.rounds,until:0,ready:0}
+   if(time<mag.until||time<mag.ready)return
+   if(!secondary&&startAttack(p,gun,time)<0)return
+   mag.ready=time+weapons[gun].recover
+   if(--mag.rounds===0){mag.rounds=rule.rounds;mag.until=time+rule.reload}
+  }
   if(gun==='ak47'&&(p.akReloadUntil??0)>time)return
-  if(!allowed(p,time)||startAttack(p,gun,time)<0)return
+  if(!compact&&startAttack(p,gun,time)<0)return
   p.gunSlowUntil=time+gunSlow.ms
   if(gun==='ak47'){
    p.akRounds=(p.akRounds??ak47Magazine.rounds)-1
@@ -69,12 +81,13 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   const face=aimDistance>.03?Math.atan2(dx,dz):p.yaw
   const sin=Math.sin(face),cos=Math.cos(face)
   const distanceToTip=Math.min(1,aimDistance>.03?aimDistance*.66/rifleMuzzle.forward:1)
-  const mx=(sin*rifleMuzzle.forward+cos*rifleMuzzle.side)*distanceToTip
-  const mz=(cos*rifleMuzzle.forward-sin*rifleMuzzle.side)*distanceToTip
+  const side=secondary?-.28:rifleMuzzle.side
+  const mx=(sin*rifleMuzzle.forward+cos*side)*distanceToTip
+  const mz=(cos*rifleMuzzle.forward-sin*side)*distanceToTip
   const reach=Math.hypot(mx,mz)
   const target=p.npc==='taxi'?vehicleTarget:undefined
   const pre=trace({x,y,z,ux:mx/reach,uz:mz/reach},reach,p,time,players.values(),.54,target)
-  const shot=(x,z,tx,tz,impact,ty=y)=>shots.push({id:++nextId,by:p.id,x,y,z,tx,ty,tz,impact,until:time+210})
+  const shot=(x,z,tx,tz,impact,ty=y)=>shots.push({id:++nextId,by:p.id,secondary:secondary||undefined,x,y,z,tx,ty,tz,impact,until:time+210})
   if(pre.blocked||pre.victim){
    shot(x,z,x+mx*pre.distance/reach,z+mz*pre.distance/reach,true)
    if(pre.victim)onHit(p,pre.victim,damage[0],time,gun)

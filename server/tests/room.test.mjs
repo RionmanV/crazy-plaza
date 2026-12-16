@@ -4980,3 +4980,55 @@ for(const kind of ['tiger','leopard'])test(`${kind==='tiger'?'호랑이':'표범
  for(let i=0;i<120&&me.hp===hp;i++){a.send({x:1,z:0,run:true,yaw:Math.PI/2});advance(100)}
  assert.ok(me.hp<hp,'달아나는 사람을 덮쳤다')
 })
+
+test('차량에서 운전석과 조수석 모두 주무기와 보조를 동시에 연사한다',async()=>{
+ const {carSpawns}=await import('../shared/cars.mjs')
+ const {room,advance,connect}=scenario(),spawn=carSpawns[0]
+ for(const seat of [0,1]){
+  const a=connect('탑승'+seat,{owned:['uzi','rifle'],gear:['glockTool']})
+  const d=seat?-1.8:1.8
+  room._place(a.token,spawn.x+d*Math.cos(spawn.yaw),spawn.z-d*Math.sin(spawn.yaw))
+  const me=player(a.send({interact:true,board:true}),a.id)
+  assert.equal(me.seat,seat)
+  advance(50)
+  const shots=cmd=>a.send(cmd).repulsors.shots.filter(s=>s.by===a.id)
+  assert.equal(shots({weapon:'rifle',attack:true}).length,0)
+  advance(50)
+  const both={weapon:'uzi',beamHeld:true,tool:'glockTool',toolHeld:true}
+  assert.equal(shots(both).length,2)
+  advance(130)
+  assert.equal(shots(both).filter(s=>!s.secondary).length,2)
+  advance(70)
+  assert.equal(shots(both).filter(s=>s.secondary).length,2)
+ }
+})
+
+test('같은 글록 두 개의 피해와 재장전은 각 슬롯에서 독립적으로 적용된다',()=>{
+ const {room,advance,connect}=scenario(),a=connect('쌍글록',{owned:['glock'],gear:['glockTool']}),b=connect('표적')
+ room._place(a.token,60,60);room._place(b.token,60,68)
+ const cmd={weapon:'glock',tool:'glockTool',beamHeld:true,toolHeld:true}
+ assert.equal(b.send(cmd).repulsors.shots.length,0)
+ assert.equal(player(a.send(cmd),b.id).hp,maxHealth-12)
+ for(let i=1;i<15;i++){advance(200);a.send({...cmd,toolHeld:false,rayAim:[68,1,60]})}
+ advance(220)
+ const frame=a.send(cmd)
+ assert.equal(player(frame,a.id).compactReload,2080)
+ assert.equal(player(frame,a.id).toolLeft,0)
+ assert.deepEqual(frame.repulsors.shots.map(s=>s.secondary),[true])
+ advance(2080)
+ assert.equal(a.send(cmd).repulsors.shots.length,2)
+})
+
+test('질주는 조준 없이 소유자만 5초간 35% 가속하고 재사용을 제한한다',()=>{
+ const {room,advance,connect}=scenario(),a=connect('질주',{skills:['haste']}),base=scenario(),b=base.connect('비교')
+ const cmd={cast:'haste',z:1}
+ room._place(a.token,60,60);base.room._place(b.token,60,60)
+ assert.equal(player(a.send(cmd),a.id).haste,5000)
+ assert.equal(player(b.send(cmd),b.id).haste,undefined)
+ advance(200)
+ const frame=a.send()
+ base.advance(200)
+ assert.ok(Math.abs(player(frame,a.id).z-60-(player(b.send(),b.id).z-60)*1.35)<.01)
+ advance(4800)
+ assert.equal(player(a.send(cmd),a.id).haste,undefined)
+})

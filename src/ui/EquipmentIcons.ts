@@ -47,12 +47,15 @@ export const weaponIcons:Record<WeaponName,string>={
  rifle:icon(path(steel,'M3 24h12l5-4h28v4h12v8H40l-2 12H27l-1-11-5 1-4 10H9l3-12-9 4Z')+
   box(14,20,34,13,3,'#7088ad')+box(24,11,17,9,3,steel)+box(37,10,7,11,2,cyan)+
   box(52,22,9,12,2,steel)+line('M19 25h11',ice,3)+line('M38 25v4m5-4v4')+line('M5 27v5',gold,3),-35),
+ uzi:icon(box(22,28,11,25,2,steel)+box(39,22,18,8,2,steel)+box(7,14,39,20,4,cyan)+line('M13 19v8m6-8v8m6-8v8')+shine('M31 19h9'),-24),
+ glock:icon(path(steel,'M14 25h16l-6 27H10Z')+box(8,15,47,14,3,gold)+line('M15 19v6m5-6v6')+shine('M28 20h21'),-24),
  ak47:icon(path(wood,'M3 23h19v9L4 39Z')+path(steel,'M20 28h16q1 11 9 14l-6 8q-10-5-12-16l-6 11-8-2Z')+
   box(17,20,31,14,3,'#626882')+box(44,23,17,8,2,steel)+box(33,19,17,14,3,wood)+
   line('M21 25h7',ice)+line('M37 23h8',lemon)+line('M8 27h5',lemon)+line('M31 36q2 6 7 9','#a1abc5'),-36),
 }
 
 export const toolIcons:Record<ToolName,string>={
+ uziTool:weaponIcons.uzi,glockTool:weaponIcons.glock,
  hook:icon(shaft('M32 47v7Q32 61 24 58L16 53','#7586a0',5)+glove(gold,wood)+
   box(13,42,37,11,4,steel)+box(24,41,15,13,4,gold)+dot(31.5,47.5,3.5,cyan,2)+line('M18 46v3m27-3v3',ice),25,.94),
  bamboo:icon(box(28,16,8,31,3,'#87c74d')+path('#8cd34f','M31 20Q11 28 5 23q-6-8 4-12Q21 8 31 20Z')+

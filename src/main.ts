@@ -80,7 +80,7 @@ import {DayNight} from './world/DayNight'
 import {timeOfDay,dayLength} from '../server/shared/daytime.mjs'
 import {counterNear,canUseGacha,shops,shopKinds} from '../server/shared/shops.mjs'
 import {JarvisHud,type HudLook} from './ui/JarvisHud'
-import {castTarget} from '../server/shared/skills.mjs'
+import {castTarget,skills as skillRules} from '../server/shared/skills.mjs'
 import {Arsenal} from './weapons/arsenal'
 import {bounceAt,bouncePadTop,mudAt,springAt,riverFlow,windField,inCircle,onPath,pathBoost} from '../server/shared/terrain.mjs'
 import {walkSpeed,footTrust,runSpeed,swimSprint,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,clearAt,duckScale,maxHealth,walkTerrain,props,moveAcross,swimmingAt,groundAt,waterDepth,blinkSpot,firstMansionDoor} from '../server/shared/world.mjs'
@@ -96,7 +96,7 @@ import {villaFixtures} from '../server/shared/villas.mjs'
 import {halls,nearHallKeeper,parkingSpots,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
 import {homeOfHouse} from '../server/shared/homes.mjs'
 import {swampPace} from '../server/shared/swamps.mjs'
-import {weapons,isHammer,isGun,ak47Magazine,gunSlow,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
+import {weapons,isHammer,isGun,isCompactGun,toolGun,compactGuns,ak47Magazine,gunSlow,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
 // Built-in laptop graphics (and phones) get no MSAA smoothing: it is a big share of their work.
@@ -926,7 +926,8 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  remote.avatar.setClothing(snapshot.clothing)
  remote.avatar.setWeapon(snapshot.weapon)
  if(snapshot.npc==='custom')remote.avatar.setNpcLook(snapshot.size??1,snapshot.pose??'stand')
- if(remote.avatar instanceof Player&&isGun(snapshot.weapon)){
+ if(remote.avatar instanceof Player)remote.avatar.sidearm=snapshot.sidearm??null
+ if(remote.avatar instanceof Player&&(isGun(snapshot.weapon)||snapshot.sidearm)){
   const shot=network.repulsors.shots?.find(shot=>shot.by===snapshot.id)
   remote.avatar.setRifleAim(shot?remoteRayTarget.set(shot.tx,shot.ty??shot.y,shot.tz):undefined)
  }
@@ -982,7 +983,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
   world.bounceAt(snapshot.x,snapshot.z)
  }
  if((snapshot.casts??0)!==remote.casts){remote.casts=snapshot.casts
-  if(snapshot.castSkill!=='stealth')remote.avatar.strike(0)
+  if(snapshot.castSkill!=='stealth'&&snapshot.castSkill!=='haste')remote.avatar.strike(0)
   if(snapshot.castSkill==='firework')fireworkFx.cast(snapshot.castX,snapshot.castZ)
   else if(snapshot.castSkill==='iceAge')castIceAge(snapshot.x,snapshot.y??0,snapshot.z)
   else if(snapshot.castSkill==='blink')castBlink(snapshot.castFromX??snapshot.x,snapshot.castFromZ??snapshot.z,snapshot.x,snapshot.z,snapshot.y??0)
@@ -1245,22 +1246,29 @@ renderer.setAnimationLoop((now:number)=>{
  const jumping=space&&!diving&&!slideStart&&sliding<0&&!togglingFlight&&onGround&&!flight.flying&&!swimming&&!inBus
  if(jumping){vy=jumpSpeed*(jetBall?jetSet.jump:1);player.jump();audio.hop()}
  // A click slightly before the next swing is ready is buffered, so mashing still chains the one-two.
+ const secondary=toolGun(tool)
+ player.sidearm=secondary
+ const primaryReady=isCompactGun(weapon)||(self?.car??-1)<0
+ const auto=weapon==='ak47'||isCompactGun(weapon)
+ const reload=isCompactGun(weapon)?self?.compactReload:weapon==='ak47'?self?.akReload:0
  const baseballCharged=weapon==='baseball_bat'&&arsenal.stars(weapon)>=2
- if(!baseballCharged&&!jetBall&&!swept&&!seat&&weapon!=='roller'&&weapon!=='repulsor'&&weapon!=='bow'&&canAct&&!snackHeld&&(self?.car??-1)<0&&actions.attack)queuedAttack=now+180
+ if(!baseballCharged&&!jetBall&&!swept&&!seat&&weapon!=='roller'&&weapon!=='repulsor'&&weapon!=='bow'&&canAct&&!snackHeld&&primaryReady&&!reload&&actions.attack)queuedAttack=now+180
  // AK-47: held down it keeps firing (not while it reloads).
- if(weapon==='ak47'&&canAct&&!seat&&!snackHeld&&(self?.car??-1)<0&&input.attackHeld&&!(self?.akReload))queuedAttack=now+60
- const aimReady=canAct&&!jetBall&&!swept&&!seat&&alive&&(self?.car??-1)<0&&!dodging&&dodgeLeft<=0
+ if(auto&&canAct&&!seat&&!snackHeld&&primaryReady&&input.attackHeld&&!reload)queuedAttack=now+60
+ const canAim=canAct&&!jetBall&&!swept&&!seat&&alive&&!dodging&&dodgeLeft<=0
+ const aimReady=canAim&&primaryReady
+ const aimingSecondary=canAim&&secondary&&(input.toolHeld||actions.tool)
  const rayReady=aimReady&&weapon==='repulsor'
  const baseballReady=baseballCharged&&aimReady&&!inBus&&!snackHeld&&!diving
  const baseballDraw=baseballReady&&input.attackHeld?self?.baseballDraw??0:0
  player.setBaseballDraw(baseballDraw);audio.baseballCharge(baseballDraw)
  // In the 3D view the repulsor and the rifle aim up and down too (the server tilts the shot).
  const qAiming=lockedFacing!==null&&!camera.aiming
- const bowReady=aimReady&&weapon==='bow',aimsLikeRifle=isGun(weapon)||weapon==='bow'
- const rayPitch=(rayReady||aimReady&&aimsLikeRifle)&&(camera.aiming||qAiming)
+ const bowReady=aimReady&&weapon==='bow',aimsLikeRifle=aimReady&&(isGun(weapon)||weapon==='bow')||!!aimingSecondary
+ const rayPitch=(rayReady||aimsLikeRifle)&&(camera.aiming||qAiming)
  const rayPoint=rayReady&&qAiming?rayTarget.copy(qPoint):rayReady&&pointing()?camera.repulsorTarget(aimPointer(),pos,rayPitch,rayTarget):null
  // 3D view: the point the crosshair is on (ground or far off), height and all; top view: the cursor at muzzle height.
- const riflePoint=aimReady&&aimsLikeRifle&&qAiming?rayTarget.copy(qPoint):aimReady&&aimsLikeRifle&&pointing()?(camera.aiming?camera.aimTarget(rayTarget):camera.pointAtHeight(aimPointer(),pos.y+rifleMuzzle.height,rayTarget)):null
+ const riflePoint=aimsLikeRifle&&qAiming?rayTarget.copy(qPoint):aimsLikeRifle&&pointing()?(camera.aiming?camera.aimTarget(rayTarget):camera.pointAtHeight(aimPointer(),pos.y+rifleMuzzle.height,rayTarget)):null
  const aimPoint=rayPoint??riflePoint
  const rayAim:[number,number,number]|undefined=aimPoint?[+aimPoint.x.toFixed(3),+aimPoint.y.toFixed(3),+aimPoint.z.toFixed(3)]:undefined
  if(jet&&(jetBall||running&&!input.attackHeld)&&!seat&&!riding&&!flight.flying&&!swimming&&!rolling&&motion.lengthSq()>.01)
@@ -1359,7 +1367,7 @@ renderer.setAnimationLoop((now:number)=>{
  const slot=castSlot;castSlot=-1
  const skill=slot>=0?loadout.slots[slot]:null
  if(skill&&!jetBall&&!swept&&!seat&&!rolling&&canAct&&alive&&(self?.car??-1)<0&&network.state==='online'&&loadout.left(skill,now)<=0){
-  if(skill==='stealth'){
+  if(skill==='stealth'||skill==='haste'){
    if(loadout.use(skill,now))network.cast(skill,pos.x,pos.z)
   }else if(pointing()){
    ray.setFromCamera(aimPointer(),camera.active)
@@ -1395,7 +1403,7 @@ renderer.setAnimationLoop((now:number)=>{
    const direction=dodgeLeft>0?dodgeDirection:motion
    const boost=jet&&!swimming
    const paved=!swimming&&!jetBall&&onPath(pos.x,pos.z)?pathBoost:1
-   const speed=dodgeLeft>0&&!jetBall?dodgeSpeed:(running?runSpeed*(boost?jetSet.run:swimming?swimSprint:1):walkSpeed*(boost?jetSet.walk:1))*paved*(now<gunSlowUntil?gunSlow.factor:1)*(swimming?1:swampPace(pos.x,pos.z))
+   const speed=dodgeLeft>0&&!jetBall?dodgeSpeed:(running?runSpeed*(boost?jetSet.run:swimming?swimSprint:1):walkSpeed*(boost?jetSet.walk:1))*paved*((self?.haste??0)>now-network.snapshotAt&&!swimming&&!flight.flying?skillRules.haste.moveMultiplier!:1)*(now<gunSlowUntil?gunSlow.factor:1)*(swimming?1:swampPace(pos.x,pos.z))
    const seat=self?.seat??-1,inCar=(self?.car??-1)>=0
    // 자율 주행 (the car drives itself): follow the server's car until a key takes over.
    if(inCar&&seat===0&&!riding?.display&&!(riding?.auto&&!gas&&!steer)){
@@ -1463,9 +1471,9 @@ renderer.setAnimationLoop((now:number)=>{
   }
   if(roastFire>=0&&motion.lengthSq()<.01&&!seat&&!player.dancing){const f=campfires[roastFire];player.root.rotation.y=Math.atan2(f.x-pos.x,f.z-pos.z)}
   player.setSnack(self?.snack??null,roastFire>=0,roastFire>=0?Math.hypot(campfires[roastFire].x-pos.x,campfires[roastFire].z-pos.z):0)
-  network.update(now,{x:motion.x,z:motion.z,gas,steer,yaw:player.root.rotation.y,run:running,dodge:dodging||jetToggle,attack:attacking||rayPressed||baseballReady&&actions.attack,beamHeld:(rayReady||bowReady||baseballReady||aimReady&&weapon==='ak47')&&input.attackHeld,beamRelease:(rayReady||baseballReady)&&actions.attackReleased,
+  network.update(now,{x:motion.x,z:motion.z,gas,steer,yaw:player.root.rotation.y,run:running,dodge:dodging||jetToggle,attack:attacking||rayPressed||baseballReady&&actions.attack,beamHeld:(rayReady||bowReady||baseballReady||aimReady&&auto)&&input.attackHeld,beamRelease:(rayReady||baseballReady)&&actions.attackReleased,
    rayAim,rayPitch,phonePose,
-   jump:space||rideJump,fire:seat?.kind==='cannon'&&canAct&&input.climbHeld||undefined,flightUp:canAct&&input.climbHeld,flightDown:descendHeld,interact:interacting,board:interacting&&boarding||undefined,useYaw,vehicleSeat:requestedSeat,horn,hornTap,highBeam:highBeams?highBeam:undefined,weapon,rolling,tool:inventory.tool==='portal'?'portal':tool,toolUse:!snackHeld&&canAct&&actions.tool&&!rolling&&!jetBall,toolHeld:!snackHeld&&canAct&&input.toolHeld&&tool==='magnet'||undefined,toolAim:!snackHeld&&canAct&&actions.tool&&tool==='portal'?portalAim():undefined,roast:roasting||undefined,eat:eating||undefined,dialogNext:talkDialog.presses})
+   jump:space||rideJump,fire:seat?.kind==='cannon'&&canAct&&input.climbHeld||undefined,flightUp:canAct&&input.climbHeld,flightDown:descendHeld,interact:interacting,board:interacting&&boarding||undefined,useYaw,vehicleSeat:requestedSeat,horn,hornTap,highBeam:highBeams?highBeam:undefined,weapon,rolling,tool:inventory.tool==='portal'?'portal':tool,toolUse:!snackHeld&&canAct&&actions.tool&&!rolling&&!jetBall,toolHeld:!snackHeld&&canAct&&input.toolHeld&&(tool==='magnet'||!!secondary)||undefined,toolAim:!snackHeld&&canAct&&actions.tool&&tool==='portal'?portalAim():undefined,roast:roasting||undefined,eat:eating||undefined,dialogNext:talkDialog.presses})
   if(self&&network.version!==seenVersion){
    seenVersion=network.version
    const fresh=onlineId!==self.id
@@ -1813,8 +1821,8 @@ renderer.setAnimationLoop((now:number)=>{
   hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
   hotbar.skills(loadout.slots,s=>loadout.left(s,now))
   const rayLeft=(self?.repulsorLeft??0)/1000,rayTotal=(self?.repulsorTotal??(arsenal.stars(weapon)?repulsor.beam.cooldown:repulsor.bolt.cooldown))/1000
-  const attackLeft=Math.max(0,(attackState.attackReady-now)/1000,weapon==='rifle'?(self?.rifleLeft??0)/1000:weapon==='ak47'?(self?.akReload??0)/1000:baseballCharged?Math.max(0,(self?.baseballLeft??0)-snapshotElapsed)/1000:0)
-  hotbar.update(weapon,arsenal.stars(weapon),weapon==='repulsor'?rayLeft:attackLeft,weapon==='repulsor'?rayTotal:weapon==='ak47'&&self?.akReload?ak47Magazine.reload/1000:recover)
+  const attackLeft=Math.max(0,(attackState.attackReady-now)/1000,weapon==='rifle'?(self?.rifleLeft??0)/1000:auto?(reload??0)/1000:baseballCharged?Math.max(0,(self?.baseballLeft??0)-snapshotElapsed)/1000:0)
+  hotbar.update(weapon,arsenal.stars(weapon),weapon==='repulsor'?rayLeft:attackLeft,weapon==='repulsor'?rayTotal:auto&&reload?(isCompactGun(weapon)?compactGuns[weapon]:ak47Magazine).reload/1000:recover)
   hotbar.jetMode(jet,jetBall,self?.jetLeft??0,cooldown,dodgeCooldown)
   input.showBallToggle(jet,jetBall)
   const liftHint=estateLift?(estateLift.phase==='open'?'문으로 걸어서 하차 · E로 층 선택':'엘리베이터 '+(estateLift.phase==='moving'?'이동 중':estateLift.phase==='opening'?'문 열리는 중':'대기 중')):''
@@ -1973,8 +1981,13 @@ renderer.setAnimationLoop((now:number)=>{
   audio.bowLoose(nearTo(dart.x,dart.z,30))
  })
  rifleFx.update(network.repulsors.shots??[],now,shot=>{
-  if(shot.by===network.id)return
-  remotes.get(shot.by)?.avatar.fireRifle()
+  if(shot.by===network.id){
+   if(shot.secondary){player.sideKick=.12;audio.rifle();gunSlowUntil=now+gunSlow.ms}
+   return
+  }
+  const shooter=remotes.get(shot.by)?.avatar
+  if(shot.secondary&&shooter instanceof Player)shooter.sideKick=.12
+  else shooter?.fireRifle()
   audio.rifle(nearTo(shot.x,shot.z,36))
  })
  bladeImpactFx.update(network.bladeHits,now,network.version,hit=>audio.bladeImpact(hit.stab,nearTo(hit.x,hit.z,26)))

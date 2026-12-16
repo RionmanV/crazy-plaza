@@ -38,7 +38,7 @@ import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
 import {clearAt,groundAt,blinkSpot,spawnPoints,halfSize,walkSpeed,footTrust,runSpeed,swimSprint,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,moveAcross,walkTerrain,maxHealth,healingPerSecond,restAfter,restHealing,doors,firstMansionDoor,firstObservatoryDoor,house,playerRadius,props,houseAt,inDoorway,waterDepth} from '../shared/world.mjs'
 import {doorTop} from '../shared/buildings.mjs'
-import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,ak47Magazine,gunSlow} from '../shared/weapons.mjs'
+import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,ak47Magazine,gunSlow,isCompactGun,toolGun} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,onPath,pathBoost} from '../shared/terrain.mjs'
 import {fireNear,roastTime,snackHeal} from '../shared/marshmallow.mjs'
@@ -965,7 +965,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(player.ridingLift)return quiet?accepted:snapshot(player,time)
    // Skill cast: only owned skills, off cooldown, aimed within range (clamped).
    const skill=command.cast
-   const selfCast=skill==='stealth'
+   const secondary=toolGun(player.tool)
+   if(secondary&&toolAllowed&&!rolling&&(command.toolUse===true||command.toolHeld===true))rays.rifle(player,time,aim,secondary,true)
+   const selfCast=skill==='stealth'||skill==='haste'
    if(!player.jetBall&&!rolling&&player.car<0 && typeof skill==='string' && player.skills.has(skill) && Object.hasOwn(skills,skill) &&
      (selfCast||Number.isFinite(command.tx)&&Number.isFinite(command.tz)) && (player.skillReady[skill]??0)<=time+(selfCast?0:60)) {
     const rule=skills[skill],at=castTarget(skill,player.x,player.z,command.tx,command.tz)
@@ -973,6 +975,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     player.casts++;player.castSkill=skill;player.castAt=time;player.castX=at.x;player.castZ=at.z;player.castFromX=player.x;player.castFromZ=player.z
     // A wave rolls from the caster toward the aim; other skills strike the aimed spot.
     if(skill==='blink'){blink(player,at.x,at.z,open);player.dodgeEnd=0}
+    else if(skill==='haste')player.hasteUntil=time+rule.duration
     else if(selfCast)player.stealthUntil=time+rule.duration
     else if(rule.speed){
      const dx=at.x-player.x,dz=at.z-player.z,length=Math.hypot(dx,dz)
@@ -993,8 +996,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     rays.trigger(player,time,command.attack===true,command.beamRelease===true)
    } else if(player.weapon==='rifle'){
     if(command.attack===true)rays.rifle(player,time,aim)
-   } else if(player.weapon==='ak47'){
-    if(command.attack===true||command.beamHeld===true)rays.rifle(player,time,aim,'ak47')
+   } else if(player.weapon==='ak47'||isCompactGun(player.weapon)){
+    if(command.attack===true||command.beamHeld===true)rays.rifle(player,time,aim,player.weapon)
    } else if(player.weapon==='bow'){
     rays.bowString(player,time,command.beamHeld===true,aim)
    } else if(player.weapon==='baseball_bat'&&player.stars.baseball_bat>=2){
@@ -1096,9 +1099,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(p.wildlife?{wildlife:p.wildlife,lootable:!!p.respawnAt&&p.lootable&&false}:{}),
    ...(seats[p.sitting]?.kind==='spinner'&&!p.respawnAt?{ridePush:time-p.seen<300?Math.sign(p.steer??0):0}:{}),
    ...(seats[p.sitting]?.kind==='cannon'&&!p.respawnAt?{sittingCannon:seats[p.sitting].cannon}:{}),
-   swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
+   swept:!!p.waveRide&&!p.respawnAt,diving:!!p.diving&&!p.respawnAt,sliding:p.sliding>=0&&!p.respawnAt?+p.sliding.toFixed(3):-1,ride:p.sliding>=0?p.ride??0:undefined,treat:p.cocoa?p.treat:undefined,surfing:!!p.surfing,sitting:p.respawnAt?-1:p.sitting,flying:p.flying&&p.car<0&&!p.respawnAt,flightMode:p.flying?flightMode(p.tool,p.clothing):null,flightBoost:p.flying?(p.thrust??0):0,rolling:p.rolling&&p.car<0&&!p.respawnAt,hookLeft:Math.max(0,p.hookReady-time),toolLeft:Math.max(0,(p.secondaryMags?.[toolGun(p.tool)]?.until??p.toyReady?.[p.tool]??0)-time),slipped:p.slipped??0,arrowLeft:Math.max(0,p.arrowReady-time),car:p.car,seat:p.seat,bus:p.respawnAt||!(p.bus>=0)?-1:p.bus,busSide:+(p.busSide??0).toFixed(3),busAlong:+(p.busAlong??0).toFixed(3),id:p.id,name:p.name,appearance:p.appearance,clothing:p.clothing,maxHp:p.maxHp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,hp:p.hp,moving:p.moving,running:p.running,
    dodging:p.dodgeEnd>time,dodges:p.dodges,jumps:p.jumps,bounces:p.bounces,warped:p.warped,seatWarp:p.seatWarp!==undefined&&p.seatWarp===p.warped,
    swingJump:p.swingJump!==undefined&&p.swingJump===p.warped||undefined,swingCarry:p.swingCarry||undefined,swingCarryX:p.swingCarryX||undefined,vy:p.vy,ack:p.sequence,dodgeYaw:Math.atan2(p.dodgeX,p.dodgeZ),
+   ...(toolGun(p.tool)?{sidearm:toolGun(p.tool)}:{}),
+   ...(isCompactGun(p.weapon)?{compactReload:Math.max(0,(p.primaryMags?.[p.weapon]?.until??0)-time)}:{}),
+   ...(p.hasteUntil>time&&!p.respawnAt?{haste:p.hasteUntil-time}:{}),
    weapon:p.weapon,fireFlash:p.fireFlash,beaming:rays.active(p),repulsorLeft:Math.max(0,p.repulsorReady-time),repulsorTotal:p.repulsorTotal,rifleLeft:p.weapon==='rifle'?Math.max(0,p.attackReady-time):0,akRounds:p.weapon==='ak47'?p.akRounds??ak47Magazine.rounds:undefined,akReload:p.weapon==='ak47'?Math.max(0,(p.akReloadUntil??0)-time):undefined,bowDraw:p.weapon==='bow'&&p.bowDrawAt!=null?+Math.min(1,(time-p.bowDrawAt)/bowDraw(p.stars.bow)).toFixed(3):0,bowShots:p.bowShots??0,
    ...(p.weapon==='baseball_bat'?{baseballDraw:p.baseballDrawAt==null||p.hp<=0?0:Math.min(1,(time-p.baseballDrawAt)/baseballCharge.max),baseballLeft:Math.max(0,p.attackReady-time)}:{}),
    combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
@@ -2430,7 +2436,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }else{
     const boosted=!player.swimming&&hasJetSet(player.clothing)
     const paved=!player.swimming&&!player.jetBall&&!player.npc&&onPath(player.x,player.z)?pathBoost:1
-    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved*((player.gunSlowUntil??0)>time?gunSlow.factor:1)*(player.swimming?1:swampPace(player.x,player.z)):0
+    const speed=live?(player.running?runSpeed*(boosted?jetSet.run:player.swimming?swimSprint:player.runScale??1):walkSpeed*(boosted?jetSet.walk:1))*paved*(player.hasteUntil>time&&!player.swimming&&!player.flying?skills.haste.moveMultiplier:1)*((player.gunSlowUntil??0)>time?gunSlow.factor:1)*(player.swimming?1:swampPace(player.x,player.z)):0
     const step=paintStep(player,player.y<.4?paint:[],player.id,player.moveX*speed,player.moveZ*speed,dt)
     walkTerrain(player,step.x,step.z,dt,open)
    }

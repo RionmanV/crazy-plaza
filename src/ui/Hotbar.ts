@@ -1,6 +1,6 @@
 import {tools,gadgets,type ToolName} from '../../server/shared/equipment.mjs'
 import {toolIcons} from './EquipmentIcons'
-import type {WeaponName} from '../../server/shared/weapons.mjs'
+import {compactGuns,toolGun,type WeaponName} from '../../server/shared/weapons.mjs'
 import {itemFor} from '../weapons/items'
 import {starText} from '../weapons/arsenal'
 import {skills,type SkillName} from '../../server/shared/skills.mjs'
@@ -49,7 +49,8 @@ export class Hotbar {
    this.touchItem('tool',id?toolIcons[id]:'',id?(id==='bamboo'?'대나무헬기':tools[id].name):'보조행동')
   }
   slot.el.classList.toggle('active',flying)
-  slot.set(id&&id!=='bamboo'?left:0,id==='arrow'?15:id==='hook'?4.5:id&&id in gadgets?gadgets[id as keyof typeof gadgets].cooldown/1000:0)
+  const gun=toolGun(id)
+  slot.set(id&&id!=='bamboo'?left:0,gun?compactGuns[gun].reload/1000:id==='arrow'?15:id==='hook'?4.5:id&&id in gadgets?gadgets[id as keyof typeof gadgets].cooldown/1000:0)
  }
  private shown=''
  private readonly skillSlots=[1,2,3].map(i=>new Slot(document.querySelector<HTMLElement>('#slot-skill-'+i)!))

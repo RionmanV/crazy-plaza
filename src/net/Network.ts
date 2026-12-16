@@ -89,7 +89,7 @@ export interface PlayerSnapshot {
  clothing?:Apparel
  rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;hideBag?:{tiger:number;leopard:number};wildlife?:'tiger'|'leopard';lootable?:boolean
  swept?:boolean
- fireFlash?:number;beaming?:boolean;repulsorLeft?:number;repulsorTotal?:number;rifleLeft?:number;akRounds?:number;akReload?:number;bowDraw?:number;bowShots?:number
+ fireFlash?:number;beaming?:boolean;repulsorLeft?:number;repulsorTotal?:number;rifleLeft?:number;sidearm?:'uzi'|'glock';compactReload?:number;haste?:number;akRounds?:number;akReload?:number;bowDraw?:number;bowShots?:number
  baseballDraw?:number;baseballLeft?:number
  maxHp?:number
  sitting?:number
@@ -330,6 +330,10 @@ export class PlazaNetwork {
   for(const key of presses)merged[key]=Boolean(this.lastCommand[key]||command[key])
   // The 포탈건's aim goes with its click, even when the click is sent with a later frame.
   merged.toolAim=command.toolAim??this.lastCommand.toolAim
+  if(merged.toolUse&&this.lastCommand.tool===command.tool&&!command.rayAim&&this.lastCommand.rayAim){
+   merged.rayAim=this.lastCommand.rayAim
+   merged.rayPitch=this.lastCommand.rayPitch
+  }
   this.lastCommand=merged
   this.poll(now)
  }

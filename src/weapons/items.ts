@@ -5,6 +5,8 @@ import type {WeaponName} from '../../server/shared/weapons.mjs'
 // skills[n] is what the weapon does at n stars (see server/shared/weapons.mjs); null = not designed yet.
 export interface Item {weapon:WeaponName;name:string;detail:string;icon:string;skills:(string|null)[]}
 export const items:Item[]=[
+ {weapon:'uzi',name:'UZI',icon:weaponIcons.uzi,detail:'차량에서도 좌클릭을 누르면 연사해요. 보조 도구와 동시에 사용 가능해요.',skills:['초당 8발 · 피해 4 · 14m · 24발 후 재장전 3.2초']},
+ {weapon:'glock',name:'글록',icon:weaponIcons.glock,detail:'차량에서도 좌클릭을 누르면 연사해요. 보조 도구와 동시에 사용 가능해요.',skills:['초당 5발 · 피해 6 · 18m · 15발 후 재장전 2.3초']},
  {weapon:'rifle',name:'소총',detail:'마우스로 조준하고 클릭하면 한 발씩 발사해요. 탄약을 소모하지 않아요.',skills:['단발 피해 24 · 사거리 21m · 재사용 0.48초'],
   icon:weaponIcons.rifle},
  {weapon:'ak47',name:'AK-47',detail:'마우스로 조준하고 좌클릭을 누르고 있으면 1초에 4발씩 연사해요. 30발을 쏘면 5초 동안 재장전해요.',skills:['연사 1초 4발 · 한 발 피해 12 · 사거리 26m · 30발 후 재장전 5초'],

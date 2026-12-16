@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export type RifleShot={id:number;by:string;x:number;y:number;z:number;tx:number;ty?:number;tz:number;left:number;impact:boolean}
+export type RifleShot={id:number;by:string;secondary?:boolean;x:number;y:number;z:number;tx:number;ty?:number;tz:number;left:number;impact:boolean}
 const tracer=new T.BoxGeometry(.038,.038,1)
 const flash=new T.OctahedronGeometry(1)
 

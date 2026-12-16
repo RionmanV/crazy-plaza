@@ -1,6 +1,7 @@
 // Names players can type in chat commands (/give, /summon, /skill), shared by server and client.
 // The first name of each list is the id used in code; the rest are aliases (Korean first).
 export const weaponNames = {
+ uzi:['uzi','우지'],glock:['glock','글록','글락'],
  rifle:['rifle','소총','총'],
  ak47:['ak47','ak-47','AK-47','AK47','에이케이','기관총'],
  bow:['bow','활','활과화살'],
@@ -24,6 +25,7 @@ export const vehicleNames = {
  camper:['camper','캠핑카']
 }
 export const skillAliases = {
+ haste:['haste','질주','이속증가'],
  lightning: ['lightning', '라이트닝', '번개'],
  wave: ['wave', '파도'],
  firework: ['firework', '폭죽', '불꽃놀이', '불꽃'],

@@ -4,6 +4,8 @@ import {tools} from './equipment.mjs'
 import {ownedCars,vehicleName} from './cars.mjs'
 export const gearNames={
  ...Object.fromEntries(Object.entries(fashion).map(([id,item])=>[id,[item.name,item.name.replace(/\s/g,''),id.toLowerCase()]])),
+ uziTool:[tools.uziTool.name,'uzitool','보조우지'],
+ glockTool:[tools.glockTool.name,'glocktool','보조glock'],
  hook:[tools.hook.name,'hook'],
  bamboo:[tools.bamboo.name,'bamboo','대나무헬기'],
  arrow:[tools.arrow.name,'arrow','욘두','욘두화살','화살'],

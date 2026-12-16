@@ -11,7 +11,7 @@ import {Combat} from '../weapons/Combat'
 import {buildMug,animateMug,buildFood} from './CocoaMug'
 import {throwRelease,throwLength} from '../../server/shared/cocoa.mjs'
 import {dodgeTime,jumpTime,duckScale} from '../../server/shared/world.mjs'
-import {isHammer,isGun,type WeaponName} from '../../server/shared/weapons.mjs'
+import {isHammer,isGun,isCompactGun,type CompactGun,type WeaponName} from '../../server/shared/weapons.mjs'
 import {toyHammerModel,woodHammerModel} from '../weapons/HammerModel'
 import {baseballBatModel,batonModel,katanaModel} from '../weapons/MeleeModels'
 import {emoteOf,clapBeats,danceIds} from '../../server/shared/emotes.mjs'
@@ -65,7 +65,26 @@ const bowTip=new T.Vector3(),bowNock=new T.Vector3(),bowUp=new T.Vector3(0,1,0)
 const carryQ=katanaQ(katanaCarry,new T.Quaternion())
 
 const slipTime=1.1
+const compactBox=new T.BoxGeometry(1,1,1)
+const compactColors={
+ uzi:new T.MeshStandardMaterial({color:0x23c9cd}),
+ glock:new T.MeshStandardMaterial({color:0xffba32}),
+ trim:new T.MeshStandardMaterial({color:0x344058})
+}
+function compactModel(){
+ const group=new T.Group()
+ const shell=new T.Mesh(compactBox,compactColors.uzi),handle=new T.Mesh(compactBox,compactColors.trim)
+ const tip=new T.Mesh(compactBox,compactColors.trim)
+ handle.scale.set(.1,.24,.12);handle.position.y=-.12
+ tip.scale.set(.1,.1,.16);tip.position.z=.36
+ group.add(shell,handle,tip);group.visible=false
+ return {group,shell,tip}
+}
 export class Player {
+ sidearm:CompactGun|null=null
+ sideKick=0
+ private readonly primaryModel=compactModel()
+ private readonly secondaryModel=compactModel()
  readonly root=new T.Group()
  readonly body=new T.Group()
  readonly wear=createWearMounts()
@@ -365,7 +384,7 @@ export class Player {
   this.face.add(this.tears)
   this.articulatedLegs=avatarLegs(this.body,coatMaterial(characters[next.animal].colors[next.color].fur))
   this.articulatedLegs.forEach(leg=>{leg.visible=false})
-  this.body.add(this.paintRoller,this.rifle,this.bow,this.phoneRig)
+  this.body.add(this.paintRoller,this.rifle,this.bow,this.phoneRig,this.primaryModel.group,this.secondaryModel.group)
   setWearMeshes(this.wear,this.clothing)
   this.arm.add(this.hammer)
   this.hammerGrip.material=coatMaterial(characters[next.animal].colors[next.color].fur)
@@ -833,7 +852,7 @@ export class Player {
   const phoneAvailable=!down&&!holdingRide&&!this.seated&&!this.inJetBall&&!this.ironFlight&&!this.bamboo.visible
   const holdingPhone=phoneAvailable&&(!!this.phonePose||this.phoneLift>.025)
   this.paintRoller.visible=this.weapon==='roller'&&!down&&!holdingRide
-  this.rifle.visible=isGun(this.weapon)&&!down&&!holdingRide
+  this.rifle.visible=isGun(this.weapon)&&!isCompactGun(this.weapon)&&!down&&!holdingRide
   this.akParts.visible=this.weapon==='ak47'
   this.bow.visible=this.weapon==='bow'&&!down&&!holdingRide
   this.bowSnap=Math.max(0,this.bowSnap-dt)
@@ -1046,6 +1065,10 @@ export class Player {
   this.roller.rotation.z+=roll-this.surfRoll;this.surfRoll=roll
   if(this.paintRoller.visible)this.posePaintRoller(dt,moving,step)
   if(this.rifle.visible)this.poseRifle()
+  this.sideKick=Math.max(0,this.sideKick-dt)
+  const showCompact=!down&&!holdingRide&&!holdingPhone&&!this.inJetBall
+  this.poseCompact(this.primaryModel,showCompact&&isCompactGun(this.weapon)?this.weapon:null,1,this.rifleKick)
+  this.poseCompact(this.secondaryModel,showCompact?this.sidearm:null,-1,this.sideKick)
   if(this.bow.visible)this.poseBow()
   this.repulsorFlash=Math.max(0,this.repulsorFlash-dt)
   const firing=!down&&this.weapon==='repulsor'&&(this.beaming||this.repulsorFlash>0)
@@ -1300,6 +1323,23 @@ export class Player {
   for(const side of [-1,1]){
    this.grip(side,this.paintRoller,side*.22,0,0,side>0?1:lower)
   }
+ }
+ private poseCompact({group,shell,tip}:ReturnType<typeof compactModel>,id:CompactGun|null,side:number,kick:number){
+  group.visible=!!id
+  if(!id)return
+  const longer=id==='uzi'
+  shell.material=compactColors[id]
+  shell.scale.set(.15,longer?.2:.13,longer?.46:.38)
+  shell.position.z=longer?.12:.09
+  tip.visible=longer
+  group.position.set(side*.31,.91,.42-kick*.65)
+  group.rotation.set(-kick,0,0,'YXZ')
+  if(this.hasRifleAim){
+   this.body.worldToLocal(scratchV.copy(this.rifleAim)).sub(group.position)
+   group.rotation.y=Math.atan2(scratchV.x,scratchV.z)
+   group.rotation.x-=Math.atan2(scratchV.y,Math.hypot(scratchV.x,scratchV.z))
+  }
+  this.grip(side,group,0,-.14,0,1)
  }
  private poseRifle(){
   const kick=this.rifleKick/.14

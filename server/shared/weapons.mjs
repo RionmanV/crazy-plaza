@@ -9,7 +9,15 @@
 //
 // Optional per-hit arrays override the single value for that hit of the combo:
 //  windups (ms before the hit lands), ranges, arcs (min cos of the angle off the facing direction).
+export const compactGuns={
+ uzi:{rounds:24,reload:3200},
+ glock:{rounds:15,reload:2300}
+}
+export const isCompactGun=id=>id==='uzi'||id==='glock'
+export const toolGun=id=>id==='uziTool'?'uzi':id==='glockTool'?'glock':null
 export const weapons = {
+ uzi:{name:'UZI',damage:[4],knock:[0],windup:0,chain:125,recover:125,window:0,range:14,arc:1,maxStars:0,smash:0},
+ glock:{name:'글록',damage:[6],knock:[0],windup:0,chain:200,recover:200,window:0,range:18,arc:1,maxStars:0,smash:0},
  rifle:{name:'소총',damage:[24],knock:[0],windup:0,chain:480,recover:480,window:0,range:21,arc:1,maxStars:0,smash:0},
  // AK-47: held down it fires 4 shots a second; after a magazine (ak47Magazine) it reloads.
  ak47:{name:'AK-47',damage:[12],knock:[0],windup:0,chain:250,recover:250,window:0,range:26,arc:1,maxStars:0,smash:0},
@@ -34,7 +42,7 @@ export const weapons = {
 export const weaponNames = Object.keys(weapons)
 export const rifleMuzzle={side:.096,forward:.90,height:.77}
 // Guns: aimed with the mouse, the shot flying from the muzzle (server/game/repulsor.mjs rifle).
-export const isGun=weapon=>weapon==='rifle'||weapon==='ak47'
+export const isGun=weapon=>isCompactGun(weapon)||weapon==='rifle'||weapon==='ak47'
 // Firing a gun slows its holder: 30% slower for a moment after each shot (server and screen alike).
 export const gunSlow={factor:.7,ms:450}
 // The AK-47's magazine: 30 rounds, then 5 seconds to reload.

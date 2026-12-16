@@ -104,6 +104,11 @@ export class Input {
   const buttons=(e:PointerEvent)=>{
    if(e.pointerType!=='mouse')return
    const right=(e.buttons&2)!==0
+   // 두 번째 마우스 버튼은 pointerdown 대신 pointermove로 들어온다.
+   if(e.type==='pointermove'&&e.button===0){
+    if((e.buttons&1)&&this.active&&e.target===canvas){this.attacks=true;this.attackPointer=e.pointerId}
+    else if(this.attackPointer===e.pointerId){this.attackPointer=-1;this.attackReleased=true}
+   }
    if(right&&!this.toolMouse&&this.active&&e.type==='pointermove'&&e.target===canvas)this.toolUses=true
    this.toolMouse=right&&this.active
   }

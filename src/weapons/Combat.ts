@@ -1,4 +1,4 @@
-import {isHammer,windupFor,type WeaponName} from '../../server/shared/weapons.mjs'
+import {isGun,isHammer,windupFor,type WeaponName} from '../../server/shared/weapons.mjs'
 
 // Animation curves for one swing. Timings follow the shared server rules so the
 // visible hit lands when the server resolves it.
@@ -23,7 +23,7 @@ export class Combat {
  private weapon:keyof typeof strikeTime|'toy_hammer'='fist'
  private hit=0
  strike(weapon:WeaponName,hit:number){
-  if(weapon==='roller'||weapon==='repulsor'||weapon==='rifle'||weapon==='ak47'||weapon==='bow')return
+  if(weapon==='roller'||weapon==='repulsor'||isGun(weapon)||weapon==='bow')return
   this.elapsed=0;this.weapon=weapon;this.hit=hit
  }
  update(dt:number):Swing {

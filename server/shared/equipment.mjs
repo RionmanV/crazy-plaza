@@ -3,7 +3,10 @@ export const paintRadius=1.05
 export const paintLimit=320
 export const hookRange=12
 export const hookCooldown=4500
-export const tools={bamboo:{name:'대나무헬리콥터',detail:'공중에서 Space로 호버링 · Space 길게 상승 · Ctrl 하강 · Space 두 번으로 비행 해제. 최대 20초 비행, 비행하지 않을 때 10초마다 1초 충전.'},hook:{name:'블츠손',detail:'우클릭으로 손을 뻗어 처음 맞은 상대를 끌어옵니다. 재사용 4.5초.'},arrow:{name:'욘두 화살',detail:'곁에 떠다니다 상대를 우클릭하면 휘어지며 끝까지 추적해 관통합니다. 피해 40 · 맞히면 재사용 15초 · 빈 곳 우클릭(꾹 누르면 조종)으로 날려 보내기는 피해 없이 언제든.'},
+export const tools={
+ uziTool:{name:'보조 UZI',detail:'우클릭 연사 · 피해 4 · 14m · 24발 후 3.2초 재장전. 차량에서도 주무기와 동시에 사용해요.'},
+ glockTool:{name:'보조 글록',detail:'우클릭 연사 · 피해 6 · 18m · 15발 후 2.3초 재장전. 차량에서도 주무기와 동시에 사용해요.'},
+ bamboo:{name:'대나무헬리콥터',detail:'공중에서 Space로 호버링 · Space 길게 상승 · Ctrl 하강 · Space 두 번으로 비행 해제. 최대 20초 비행, 비행하지 않을 때 10초마다 1초 충전.'},hook:{name:'블츠손',detail:'우클릭으로 손을 뻗어 처음 맞은 상대를 끌어옵니다. 재사용 4.5초.'},arrow:{name:'욘두 화살',detail:'곁에 떠다니다 상대를 우클릭하면 휘어지며 끝까지 추적해 관통합니다. 피해 40 · 맞히면 재사용 15초 · 빈 곳 우클릭(꾹 누르면 조종)으로 날려 보내기는 피해 없이 언제든.'},
  rewind:{name:'되감기 시계',detail:'사용할 수 있을 때 하늘색 윤곽에 3초 전 모습이 보여요. 우클릭하면 그 자리로 돌아가고, 그때 체력이 더 높았다면 회복해요. 재사용 12초.'},
  decoy:{name:'분신 인형',detail:'우클릭하면 그 자리에 나와 똑같이 생긴 가짜 오리(이름표까지 같음)를 세웁니다. 맞으면 "펑!" 하고 색종이로 터져요. 20초 유지 · 재사용 8초.'},
  magnet:{name:'자석 장갑',detail:'우클릭을 꾹 누르면 주변 오리와 집 안 가구를 끌어당기고(최대 3초), 놓으면 한꺼번에 바깥으로 튕겨 냅니다. 재사용 7초.'},

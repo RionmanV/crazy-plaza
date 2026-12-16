@@ -1,4 +1,4 @@
-export type WeaponName='fist'|'hammer'|'toy_hammer'|'baton'|'katana'|'roller'|'repulsor'|'rifle'|'ak47'|'bow'|'baseball_bat'
+export type WeaponName=CompactGun|'fist'|'hammer'|'toy_hammer'|'baton'|'katana'|'roller'|'repulsor'|'rifle'|'ak47'|'bow'|'baseball_bat'
 export function isHammer(weapon:unknown):weapon is 'hammer'|'toy_hammer'
 export const katanaFlurry:readonly {at:number;damage:number}[]
 export interface WeaponRule {name:string;damage:number[];knock:number[];windup:number;chain:number;recover:number;window:number;range:number;arc:number;maxStars:number;windups?:number[];ranges?:number[];arcs?:number[]
@@ -7,8 +7,12 @@ export interface WeaponRule {name:string;damage:number[];knock:number[];windup:n
 export const weapons:Record<WeaponName,WeaponRule>
 export const weaponNames:WeaponName[]
 export const rifleMuzzle:Readonly<{side:number;forward:number;height:number}>
-export function isGun(weapon:unknown):weapon is 'rifle'|'ak47'
+export function isGun(weapon:unknown):weapon is CompactGun|'rifle'|'ak47'
 export const gunSlow:{factor:number;ms:number}
+export type CompactGun='uzi'|'glock'
+export const compactGuns:Record<CompactGun,{rounds:number;reload:number}>
+export function isCompactGun(id:unknown):id is CompactGun
+export function toolGun(id:unknown):CompactGun|null
 export const ak47Magazine:Readonly<{rounds:number;reload:number}>
 export const bow:Readonly<{draw:readonly number[];speed:number;range:number;radius:number;recover:number;height:number;slack:number}>
 export function bowDraw(stars?:number):number
