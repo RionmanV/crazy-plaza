@@ -508,10 +508,23 @@ test('every mansion sofa seat is called a sofa and lets you get up onto the floo
 })
 
 test('정글 늪에서는 일반 차와 걷는 사람이 느려지고 레토나는 그대로 달린다',async()=>{
- const {swamps,swampDepth,swampPace,swampWalk,swampCarTop}=await import('../shared/swamps.mjs')
+ const {swampDepth,swampPace,swampWalk,swampCarTop,swampBounds}=await import('../shared/swamps.mjs')
  const {driveCar}=await import('../shared/cars.mjs')
- assert.ok(swamps.length>=6,'늪이 여러 개 있다')
- const s=swamps[0]
+ const {inJungle,hideTrader,jungleAnimals,jungleEntrance}=await import('../shared/jungle.mjs')
+ // About 40% of the jungle floor is swamp, joined up into channels (most wet cells touch another).
+ let floor=0,wet=0,joined=0,s=null
+ const {x0,z0,size}=swampBounds
+ for(let x=x0;x<x0+size;x+=4)for(let z=z0;z<z0+size;z+=4){
+  if(!inJungle(x,z))continue
+  floor++
+  if(swampDepth(x,z)<=0)continue
+  wet++
+  if([[4,0],[-4,0],[0,4],[0,-4]].some(([dx,dz])=>swampDepth(x+dx,z+dz)>0))joined++
+  if(!s&&swampDepth(x,z)===1)s={x,z}
+ }
+ assert.ok(wet/floor>.33&&wet/floor<.47,`늪 비율 ${(wet/floor).toFixed(2)}`)
+ assert.ok(joined/wet>.95,'늪이 이어져 있다')
+ for(const p of [hideTrader,jungleEntrance,...jungleAnimals])assert.equal(swampDepth(p.x,p.z),0,'잡화상·입구·동물 자리는 마른 땅')
  assert.equal(swampDepth(s.x,s.z),1);assert.equal(swampPace(s.x,s.z),swampWalk)
  const run=kind=>{const car={kind,x:s.x,z:s.z,yaw:0,speed:14};for(let i=0;i<60;i++){driveCar(car,1,0,.05,[]);car.x=s.x;car.z=s.z}return car.speed}
  assert.ok(run('car')<=swampCarTop+.01,'일반 차는 늪에서 느려진다')

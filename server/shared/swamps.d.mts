@@ -1,7 +1,8 @@
-export type Swamp={x:number;z:number;r:number;waves:[number,number,number][]}
 export const swampWalk:number
 export const swampCarTop:number
-export const swamps:readonly Swamp[]
+export const swampShare:number
+export const swampBounds:{x0:number;z0:number;size:number}
+export function swampLevel(x:number,z:number):number
 export function swampDepth(x:number,z:number):number
 export function inSwamp(x:number,z:number):boolean
 export function bogsDown(kind:string|undefined):boolean

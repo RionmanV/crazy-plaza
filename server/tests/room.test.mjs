@@ -4969,3 +4969,14 @@ test('총을 쏘면 잠깐 30% 느리게 걷는다',()=>{
  assert.ok(still>.3)
  assert.ok(Math.abs(firing/still-.7)<.08,`쏠 때 ${firing.toFixed(2)}m, 안 쏠 때 ${still.toFixed(2)}m`)
 })
+
+for(const kind of ['tiger','leopard'])test(`${kind==='tiger'?'호랑이':'표범'}는 전력으로 달아나는 사람도 따라잡아 덮친다`,()=>{
+ const {room,advance,connect}=scenario({wildlifeNpcs:true})
+ const a=connect('도망자',{uid:'runner'})
+ const cat=a.send().players.find(p=>p.wildlife===kind),live=room._find(cat.id),me=room._find(a.id)
+ // Out in the open beside its spot, the runner 9 m off and running straight away.
+ room._place(a.token,live.x+9,live.z)
+ const hp=me.hp
+ for(let i=0;i<120&&me.hp===hp;i++){a.send({x:1,z:0,run:true,yaw:Math.PI/2});advance(100)}
+ assert.ok(me.hp<hp,'달아나는 사람을 덮쳤다')
+})

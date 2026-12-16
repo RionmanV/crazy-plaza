@@ -338,12 +338,21 @@ export function catTarget(bot,t,open){
 function hunt(bot,t,time,dt,open,y){
  const m=bot.mind,{reach,windup,every}=bot.swing
  const point=catTarget(bot,t,open),dx=point.x-bot.x,dz=point.z-bot.z,d=Math.hypot(dx,dz)
- const bite=d<=reach,range=bot.wildlife==='tiger'?6.2:6.8
+ // Pounce range: far enough to catch someone running flat out (the leap aims where they are going).
+ const bite=d<=reach,range=bot.wildlife==='tiger'?10:11.5,leap=range+3
  if(m.swingAt){
   stop(bot)
   // Crouch, then commit to the launch direction. Sidestepping can evade the swipe.
   if(bot.combo===2||time<m.launchAt)face(bot,dx,dz,dt,25)
   else{
+   // Taking off: aim again where they are running to, and leap that far (no further than leap).
+   if(!m.leapt){
+    m.leapt=true
+    const pace=t.running?8.5:5,lx=point.x+(t.moveX??0)*pace*.3,lz=point.z+(t.moveZ??0)*pace*.3
+    const ax=lx-bot.x,az=lz-bot.z,ad=Math.hypot(ax,az)
+    if(ad>.01)bot.yaw=Math.atan2(ax,az)
+    m.distance=Math.max(0,Math.min(leap,ad-reach*.6))
+   }
    const progress=Math.min(1,(time-m.launchAt)/320)
    const step=(progress-m.progress)*m.distance
    m.progress=progress
@@ -354,10 +363,10 @@ function hunt(bot,t,time,dt,open,y){
  if(time>=m.swingReady&&d<=range&&clearPath(bot.x,bot.z,point.x,point.z,open,false,y)){
   stop(bot)
   bot.combo=bite?2:1
-  m.hitReach=bite?reach:reach+.55
+  m.hitReach=bite?reach:reach+.9
   m.swingAt=time+(bite?260:windup)
   m.swingReady=time+every
-  m.launchAt=time+160;m.distance=Math.max(0,d-reach*.83);m.progress=0
+  m.launchAt=time+160;m.distance=Math.max(0,d-reach*.83);m.progress=0;m.leapt=false
   bot.attack++
  }else if(d>reach*.83){head(bot,point.x,point.z,2,dt,open,time);return false}
  else stop(bot)
