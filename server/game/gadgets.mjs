@@ -1,3 +1,4 @@
+import {pushed} from './falls.mjs'
 // 장난감 도구 on the server (rules in shared/equipment.mjs `gadgets`). Right click (toolUse) uses
 // the tool in hand; the magnet glove also watches the held button (toolHeld).
 //  되감기 시계 (rewind) – every duck carrying it leaves a trail (every 100 ms, 3.6 s long); using
@@ -95,6 +96,7 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy,guarded=
    if(t.npc==='decoy'){pop(t,time);continue}
    if(t.sitting>=0){t.sitting=-1;t.warped++}
    const ux=far>.05?dx/far:Math.sin(p.yaw),uz=far>.05?dz/far:Math.cos(p.yaw),power=magnet.blast*(1-.45*far/magnet.blastRange)
+   pushed(t,p,time)
    t.knockX=ux*power;t.knockZ=uz*power;t.vy=Math.max(t.vy??0,magnet.lift)
    t.fling={x:ux*power*.6,z:uz*power*.6,start:time,until:time+900}
   }
@@ -137,6 +139,7 @@ export function createGadgets({players,open,knocked,makeDecoy,dropDecoy,guarded=
   return true
  }
  function slip(t,b,time){
+  pushed(t,b.owner,time)
   const going=Math.hypot(t.moveX??0,t.moveZ??0)>.05
   const ux=going?t.moveX:Math.sin(t.yaw),uz=going?t.moveZ:Math.cos(t.yaw),len=Math.hypot(ux,uz)||1
   t.slip={x:ux/len,z:uz/len,start:time}

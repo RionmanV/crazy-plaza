@@ -1551,7 +1551,10 @@ renderer.setAnimationLoop((now:number)=>{
    if(self.hit!==lastHit){
     lastHit=self.hit;player.hit()
     const hitWeapon=self.hitWeapon,zap=(hitWeapon as string)==='lightning'
-    if(zap)shake=Math.max(shake,.6)
+    if(hitWeapon==='fall'){
+     shake=Math.max(shake,.32)
+     popText(network.id,'낙하 피해',1.4)
+    }else if(zap)shake=Math.max(shake,.6)
     else if((self.hitWeapon as string)==='wave')shake=Math.max(shake,.4)
     else if(hitWeapon==='katana')shake=Math.max(shake,.14)
     else if(hitWeapon==='baseball_bat'){shake=Math.max(shake,.34);audio.baseballImpact()}

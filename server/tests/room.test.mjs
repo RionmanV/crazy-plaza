@@ -2179,7 +2179,7 @@ test('0 and 1 star repulsor bolts, held 1 star beam and shared cooldown',()=>{
  assert.equal(shot.repulsors.bolts.length,1)
  assert.equal(player(shot,a.id).repulsorLeft,800)
  advance(440);shot=send()
- assert.equal(player(shot,b.id).hp,maxHealth-20)
+ assert.equal(player(shot,b.id).hp,maxHealth-25)
  room.setStars('beam','repulsor',1)
  room._place(b.token,60,68)
  advance(100);send({attack:true,beamHeld:true})
@@ -2190,17 +2190,17 @@ test('0 and 1 star repulsor bolts, held 1 star beam and shared cooldown',()=>{
  assert.equal(shot.repulsors.bolts.length,1)
  assert.equal(shot.repulsors.beams.length,0)
  advance(240);shot=send()
- assert.equal(player(shot,b.id).hp,maxHealth-40)
+ assert.equal(player(shot,b.id).hp,maxHealth-50)
  advance(580);shot=send({attack:true,beamHeld:true})
  assert.equal(shot.repulsors.bolts.length,0)
  assert.equal(shot.repulsors.beams.length,0)
  advance(190);shot=send({beamHeld:true})
  assert.equal(shot.repulsors.beams.length,1)
- assert.equal(player(shot,b.id).hp,maxHealth-40)
- advance(200);shot=send({beamHeld:true})
- assert.equal(player(shot,b.id).hp,maxHealth-45)
- advance(200);shot=send({beamHeld:true,beamRelease:true})
  assert.equal(player(shot,b.id).hp,maxHealth-50)
+ advance(200);shot=send({beamHeld:true})
+ assert.equal(player(shot,b.id).hp,maxHealth-55)
+ advance(200);shot=send({beamHeld:true,beamRelease:true})
+ assert.equal(player(shot,b.id).hp,maxHealth-60)
  assert.equal(shot.repulsors.beams.length,0)
  assert.equal(player(shot,a.id).repulsorLeft,2000)
  advance(50);shot=send({attack:true,beamRelease:true})
@@ -2234,20 +2234,20 @@ test('repulsor aims from the palm to the selected 3D point and locks height with
  const down=rays.snapshot(800).bolts[0]
  assert.ok(down.uy<0&&down.uz>0)
  for(let time=810;time<=1100;time+=10)rays.tick(time,.01)
- assert.deepEqual(hits,[['b',20]])
+ assert.deepEqual(hits,[['b',25]])
  source.stars.repulsor=1;source.weapon='repulsor';source.repulsorHeld=true;source.repulsorPressAt=null
  rays.trigger(source,1600,true,false)
  for(let time=1610;time<=2050;time+=10){source.seen=time;rays.tick(time,.01)}
  const beam=rays.snapshot(2050).beams[0]
  assert.ok(beam.ty<beam.y)
- assert.deepEqual(hits,[['b',20],['b',5]])
+ assert.deepEqual(hits,[['b',25],['b',5]])
  rays.trigger(source,2050,false,true)
  Object.assign(source,{y:0,repulsorHeld:false,repulsorAim:[60,7.82,69],stars:{repulsor:0}})
  target.y=7
  rays.trigger(source,4050,true,false)
  assert.ok(rays.snapshot(4050).bolts[0].uy>0)
  for(let time=4060;time<=4350;time+=10)rays.tick(time,.01)
- assert.deepEqual(hits,[['b',20],['b',5],['b',20]])
+ assert.deepEqual(hits,[['b',25],['b',5],['b',25]])
 })
 
 test('rifle fires single shots without ammo, respects cooldown and is blocked by walls',async()=>{
@@ -2276,7 +2276,7 @@ test('rifle fires single shots without ammo, respects cooldown and is blocked by
  assert.equal(player(blocked,b.id).hp,maxHealth-2*rule.damage[0])
 })
 
-test('bow: hold to draw (1 s at 0★, 0.5 s at 1★), let go fully drawn to loose a 35-damage arrow',async()=>{
+test('bow: hold to draw (1 s at 0★, 0.5 s at 1★), let go fully drawn to loose a 32-damage arrow',async()=>{
  const {bow}=await import('../shared/weapons.mjs')
  const {room,advance,connect}=scenario(),a=connect('궁수',{owned:['bow']}),c=connect('명궁',{owned:['bow'],stars:{bow:1}}),b=connect('과녁')
  room._place(a.token,60,60);room._place(b.token,60,68);room._place(c.token,52,68)
@@ -2289,7 +2289,7 @@ test('bow: hold to draw (1 s at 0★, 0.5 s at 1★), let go fully drawn to loos
  assert.equal(frame.repulsors.darts.length,1)
  for(let t=0;t<600;t+=50)advance(50)
  frame=a.send({weapon:'bow'})
- assert.equal(player(frame,b.id).hp,maxHealth-35)
+ assert.equal(player(frame,b.id).hp,maxHealth-32)
  assert.equal(frame.repulsors.darts.length,0)
  // While drawing the others see how far the string is back.
  advance(60);a.send({weapon:'bow',beamHeld:true,rayAim:[60,.9,68]});advance(500)
@@ -2300,7 +2300,7 @@ test('bow: hold to draw (1 s at 0★, 0.5 s at 1★), let go fully drawn to loos
  frame=c.send({weapon:'bow',beamHeld:false,rayAim:[60,.9,68]})
  assert.equal(frame.repulsors.darts.length,1)
  for(let t=0;t<600;t+=50)advance(50)
- assert.equal(player(c.send({weapon:'bow'}),b.id).hp,maxHealth-70)
+ assert.equal(player(c.send({weapon:'bow'}),b.id).hp,maxHealth-64)
  assert.equal(bow.draw[0],1000);assert.equal(bow.draw[1],500)
 })
 
@@ -2463,7 +2463,7 @@ test('시민봇 strolls the roads, chats on E, and chases down whoever hits it w
  assert.equal(player(frame,start.id).angry,true)
  const full=player(frame,a.id).hp
  for(let i=0;i<40&&player(frame,a.id).hp===full;i++){advance(100);frame=a.send()}
- assert.equal(player(frame,a.id).hp,full-20,'the baton lands')
+ assert.equal(player(frame,a.id).hp,full-22,'the baton lands')
  // Out of sight (far away): it calms down.
  room._place(a.token,bot.x+60,bot.z+40)
  for(let i=0;i<5;i++){advance(100);frame=a.send()}
@@ -5042,18 +5042,18 @@ function trickPair(extra={},hooks){
 test('신규 장비 부메랑의 왕복과 붓펜 지연 피해',()=>{
  const {a,b,advance}=trickPair({owned:['boomerang','brush']})
  a.send({weapon:'boomerang',attack:true})
- advance(500);assert.equal(player(b.send(),b.id).hp,maxHealth-16)
- advance(1100);assert.equal(player(a.send({weapon:'brush',attack:true}),b.id).hp,maxHealth-32)
- advance(800);assert.equal(player(b.send(),b.id).hp,maxHealth-32)
- advance(110);assert.equal(player(b.send(),b.id).hp,maxHealth-64)
+ advance(500);assert.equal(player(b.send(),b.id).hp,maxHealth-22)
+ advance(1100);assert.equal(player(a.send({weapon:'brush',attack:true}),b.id).hp,maxHealth-44)
+ advance(800);assert.equal(player(b.send(),b.id).hp,maxHealth-44)
+ advance(110);assert.equal(player(b.send(),b.id).hp,maxHealth-89)
 })
 test('신규 장비 낚싯대는 첫 타만 피해, 두 번째 공격에 절반 이동',()=>{
  const {a,b,advance}=trickPair({owned:['rod']})
  const attack=()=>a.send({weapon:'rod',attack:true})
- assert.equal(player(attack(),b.id).hp,maxHealth-12)
+ assert.equal(player(attack(),b.id).hp,maxHealth-18)
  advance(700)
  const q=player(attack(),b.id)
- assert.equal(q.hp,maxHealth-12);assert.ok(Math.abs(q.z-64)<.05)
+ assert.equal(q.hp,maxHealth-18);assert.ok(Math.abs(q.z-64)<.05)
 })
 test('신규 장비 프라이팬 반사와 거대화 평타',()=>{
  const {a,b,advance,room,connect}=trickPair({owned:['pan'],skills:['giant']})
@@ -5063,12 +5063,12 @@ test('신규 장비 프라이팬 반사와 거대화 평타',()=>{
  a.send({weapon:'pan',attack:true})
  advance(400)
  const frame=b.send()
- assert.equal(player(frame,c.id).hp,maxHealth-20);assert.equal(player(frame,a.id).hp,maxHealth)
+ assert.equal(player(frame,c.id).hp,maxHealth-25);assert.equal(player(frame,a.id).hp,maxHealth)
  advance(500);room._place(b.token,60,62)
  a.send({weapon:'pan',attack:true,cast:'giant'})
  advance(200)
  const after=b.send()
- assert.equal(player(after,b.id).hp,maxHealth-26);assert.ok(player(after,a.id).giant)
+ assert.equal(player(after,b.id).hp,maxHealth-30);assert.ok(player(after,a.id).giant)
 })
 test('신규 장비 자리 바꾸기 및 샘 회복과 만료',()=>{
  const {a,b,room,advance}=trickPair({skills:['swap','spring']})
@@ -5119,7 +5119,7 @@ test('신규 장비 낚싯줄 만료 후에는 새 첫 타, 빈 곳의 자리 �
  assert.equal(room._find(a.id).skillReady.swap,0)
  advance(3100)
  const q=player(a.send(first),b.id)
- assert.equal(q.hp,maxHealth-24);assert.equal(q.z,68)
+ assert.equal(q.hp,maxHealth-36);assert.equal(q.z,68)
 })
 test('신규 장비 소환벨은 비친구를 거부하고 거절한 친구를 이동시키지 않는다',async()=>{
  const {a,b,connect,advance}=trickPair({gear:['bell']},{phoneStore:{friends:async()=>[{uid:'bb',state:'friend'}]}})
@@ -5132,4 +5132,72 @@ test('신규 장비 소환벨은 비친구를 거부하고 거절한 친구를 �
  advance(100)
  const frame=b.send({phone:{do:'answerBell',id,accept:true}})
  assert.equal(frame.phone.bell,undefined);assert.equal(player(frame,b.id).z,68)
+})
+
+test('낙하 피해는 5m 초과분에만 적용하며 방어력을 무시하고 한 번만 들어간다',()=>{
+ for(const [height,damage] of [[5,0],[5.4,2],[6,5],[10,25],[20,75],[45,200]]){
+  const {room,connect,advance}=scenario(),a=connect()
+  room._place(a.token,60,60,height)
+  const p=room._find(a.id)
+  p.defense=75
+  advance(2100)
+  assert.equal(p.hp,maxHealth-damage,height+'m')
+  assert.equal(p.hit,damage?1:0)
+  if(damage)assert.equal(p.hitWeapon,'fall')
+  assert.equal(!!p.respawnAt,height===45)
+ }
+})
+test('낙하 피해는 깊은 물, 트램펄린, 착지 직전 펼친 우산에 면제된다',()=>{
+ for(const {x,z} of [lakes[0],bouncePads[0],{x:60,z:60}]){
+  const {room,connect,advance}=scenario(),a=connect('착지',{gear:['umbrella']})
+  room._place(a.token,x,z,12)
+  const p=room._find(a.id)
+  advance(850)
+  if(x===60){
+   a.send({tool:'umbrella',toolHeld:true})
+   advance(650)
+   assert.equal(p.y,0)
+  }else{
+   advance(500)
+   assert.ok(p.swimming||p.bounces>0)
+  }
+  assert.equal(p.hp,maxHealth)
+ }
+})
+test('낙하 피해로 쓰러지면 마지막으로 밀어낸 플레이어에게 처치가 돌아간다',()=>{
+ const {room,connect,advance}=scenario(),a=connect('첫째',{owned:['fist']}),b=connect('둘째',{owned:['fist']}),c=connect('상대')
+ room._place(a.token,60,60,14);room._place(b.token,60,60,14);room._place(c.token,60,61,14)
+ const p=room._find(c.id)
+ p.hp=40
+ a.send({attack:true});advance(130);b.send({attack:true});advance(1000)
+ assert.equal(p.hp,0);assert.equal(p.hitWeapon,'fall')
+ assert.equal(p.hurtBy?.id,b.id)
+ assert.ok(b.send().chat.some(m=>m.text.includes('떨어뜨려 처치')))
+})
+
+test('낙하 피해는 비행 하강 시 없고 비행을 끊으면 해제 지점부터 계산한다',()=>{
+ for(const release of [false,true]){
+  const {room,connect,advance}=scenario(),a=connect('비행',{gear:['bamboo']})
+  room._place(a.token,60,60,7)
+  const p=room._find(a.id)
+  Object.assign(p,{tool:'bamboo',flying:true})
+  for(let i=0;i<21;i++){
+   a.send(release?{tool:''}:{tool:'bamboo',flightDown:true})
+   advance(100)
+  }
+  assert.equal(p.y,0)
+  assert.equal(p.hp,release?maxHealth-10:maxHealth)
+ }
+})
+
+test('낙하 피해는 옥상에 닿으면 거기까지 계산하고 다음 낙하에 누적하지 않는다',async()=>{
+ const {houses}=await import('../shared/world.mjs')
+ const {room,connect,advance}=scenario(),a=connect()
+ const [x,z]=houses[0]
+ room._place(a.token,x,z,15.4)
+ advance(1000)
+ const p=room._find(a.id)
+ assert.equal(p.y,5.4);assert.equal(p.hp,maxHealth-25)
+ room._place(a.token,60,60,5.4);advance(1000)
+ assert.equal(p.hp,maxHealth-27)
 })

@@ -1,3 +1,4 @@
+import {pushed} from './falls.mjs'
 import {hookRange,hookCooldown} from '../shared/equipment.mjs'
 import {moveAcross} from '../shared/world.mjs'
 import {flightClear} from '../shared/flight.mjs'
@@ -40,6 +41,7 @@ export function createHooks(players,doors,guarded=()=>false){
      const {x,z}=victim
      moveAcross(victim,dx/distance*step,dz/distance*step,doors)
      if(Math.hypot(victim.x-x,victim.z-z)>.001){
+      pushed(victim,source,time)
       hook.x=victim.x+dx/distance*.48;hook.y=victim.y+.79;hook.z=victim.z+dz/distance*.48
       continue
      }

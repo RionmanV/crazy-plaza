@@ -106,7 +106,7 @@ export interface PlayerSnapshot {
  appearance?:Appearance
  id:string; name:string; x:number; z:number; y:number; yaw:number; hp:number; moving:boolean; running:boolean
  dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; bounces?:number; warped?:number; swingJump?:boolean; swingCarry?:number; swingCarryX?:number; vy?:number; ack:number; weapon:WeaponName; combo:number
- attack:number; hit:number; hitWeapon:WeaponName|'jetBall'; landed:number; cooldown:number; respawn:number; jetBall?:boolean; jetLeft?:number
+ attack:number; hit:number; hitWeapon:WeaponName|'jetBall'|'fall'; landed:number; cooldown:number; respawn:number; jetBall?:boolean; jetLeft?:number
  // Ducks the server plays itself: 'dummy' (허수아비: dealt = damage taken lately, bonks = torso hits)
  // or 'citizen' (시민봇: angry while chasing someone with its baton).
  npc?:'dummy'|'citizen'|'grandma'|'bell'|'custom'|'assistant'|'aiduck'; assistant?:AssistantView; aiduck?:{no:number;owner:string;mine:boolean;thinking:boolean;canTake:boolean;order:'follow'|'stay'|'busy';used:number}; robot?:'robot'|'attendance'|'chief'|'tips'|null; npcId?:number; monster?:'slime'|'golem'; talk?:boolean; attitude?:'gentle'|'neutral'|'hostile'; invincible?:boolean; size?:number; pose?:'stand'|'crouchCry'; dealt?:number; bonks?:number; bonkX?:number; bonkZ?:number; angry?:boolean

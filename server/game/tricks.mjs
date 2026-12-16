@@ -1,3 +1,4 @@
+import {pushed} from './falls.mjs'
 import {clearAt,moveAcross,groundAt,houseAt} from '../shared/world.mjs'
 import {flightClear} from '../shared/flight.mjs'
 import {havenAt} from '../shared/havens.mjs'
@@ -60,7 +61,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
     const q=hook.target
     if(targetable(p,q,time)&&onFoot(q)&&distance(p,q)<=range*1.5&&visible(p,q)){
      moveAcross(q,(p.x-q.x)/2,(p.z-q.z)/2,doors)
-     q.knockX=q.knockZ=0;q.warped++
+     q.knockX=q.knockZ=0;q.warped++;pushed(q,p,time)
     }
     return
    }

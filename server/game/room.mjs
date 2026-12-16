@@ -21,7 +21,8 @@ import {observatory,observatoryLevels,canSelectObservatoryFloor} from '../shared
 import {nearCabinPanel,atCabinDoor,moveInCabin} from '../shared/lift-cabin.mjs'
 import {createElevator} from './elevator.mjs'
 import {createPlayground,stepPlayground,pushSeesaw,pushSwing,swingLaunch,spinnerLaunch,spinFlingFrom,swingAirDrag} from '../shared/playground-motion.mjs'
-import {flightStep,flightTap,fallFromFlight,flightGrounded,canToggleFlight,flightMode,flightProfiles,bambooCharge,bambooCapacity} from '../shared/flight.mjs'
+import {stepFall,resetFall,pushed} from './falls.mjs'
+import {flightStep,flightTap,flightGrounded,canToggleFlight,flightMode,flightProfiles,bambooCharge,bambooCapacity} from '../shared/flight.mjs'
 import {paintLife,paintLimit,rollStep,paintStep,tools,gadgets} from '../shared/equipment.mjs'
 import {createGadgets} from './gadgets.mjs'
 import {createAssistants,assistantMind} from './assistant.mjs'
@@ -117,6 +118,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // 욘두 화살: hits land like any other weapon hit (the client shows and sounds them).
  const arrows=createArrows(players,(attacker,target,damage,time,weapon)=>{
   if(guarded(target,attacker))return
+  pushed(target,attacker,time)
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
  },guarded)
  // 장난감 도구 (gadgets.mjs). A 분신 인형 is a still duck the server plays (npc 'decoy') wearing
@@ -572,6 +574,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const bite=bot.wildlife&&bot.combo===2
   hurt(t,bite?Math.round(bot.def.damage*1.5):custom?bot.def.damage:batonDamage,bot);t.hit++;t.hitWeapon=custom?bot.weapon:'baton';bot.landed++
   if(t.car<0&&t.bus<0){
+   pushed(t,bot,time)
    const force=bite?3:knock
    t.knockX=d>.01?dx/d*force:Math.sin(bot.yaw)*force;t.knockZ=d>.01?dz/d*force:Math.cos(bot.yaw)*force
   }
@@ -710,7 +713,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   reply(player,`[퀘스트] ${job.title} — ${name} ${job.count}마리 잡기 · 보상 ${job.reward}G`)
  }
  // by: whoever dealt it (a 시민봇 goes after them; a 허수아비 just adds it up and never falls).
- function hurt(player,damage,by){
+ function hurt(player,damage,by,ignoreDefense=false){
   if(player.ridingLift)return
   if(player.npc==='decoy'){toys.pop(player,now());return}
   // Remembered for a 비서봇 on 호위; a 비서봇 hits back.
@@ -727,7 +730,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // Admin-made NPCs: 무적 ones take nothing; 중립 and 공격 ones go after whoever hurt them.
   if(player.npc==='custom'&&!player.def.attackable)return
   const before=player.hp
-  player.hp=Math.max(0,player.hp-damageAfterDefense(damage,player.defense));player.hitAt=now()
+  player.hp=Math.max(0,player.hp-damageAfterDefense(damage,ignoreDefense?0:player.defense));player.hitAt=now()
   if(before>0&&!player.hp){player.respawnAt=player.hitAt+10000;player.punchAt=0}
   if(player.wildlife&&before>0&&!player.hp){
    player.respawnAt=player.hitAt+60000
@@ -738,6 +741,18 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(player.monster&&before>0&&player.hp<=0)defeated(player,by)
   if(player.npc==='citizen'&&player.hp>0)provoke(player,by,now())
   if(player.npc==='custom'&&player.hp>0&&player.def.attitude!=='gentle')provoke(player,by,now())
+ }
+ function fallImpact(p,damage,source){
+  if(guarded(p,null))return
+  const by=source&&players.get(source.token)===source?source:null
+  const before=p.hp
+  hurt(p,damage,by,true)
+  if(p.hp===before)return
+  p.hit++;p.hitWeapon='fall'
+  if(!p.hp&&!p.npc&&by&&!by.npc){
+   reply(by,p.name+' 님을 떨어뜨려 처치했어요.')
+   reply(p,by.name+' 님에게 밀려 추락했어요.')
+  }
  }
  function jetCollision(source,from,x,z,time){
   const dx=x-from.x,dy=source.y-from.y,dz=z-from.z
@@ -2248,7 +2263,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    // W raises the nozzle (the stream reaches farther), S lowers it.
    if(active&&gunner.gas)aim.lift=Math.max(-1,Math.min(1,aim.lift+gunner.gas*cannonLift*dt))
    aim.firing=active&&gunner.fire===true
-   if(aim.firing)for(const p of players.values())if(p!==gunner&&soakable(p)&&cannonHits(w,aim.yaw,p,aim.lift)){p.knockX=Math.sin(aim.yaw)*cannonPush;p.knockZ=Math.cos(aim.yaw)*cannonPush}
+   if(aim.firing)for(const p of players.values())if(p!==gunner&&soakable(p)&&cannonHits(w,aim.yaw,p,aim.lift)){pushed(p,gunner,time);p.knockX=Math.sin(aim.yaw)*cannonPush;p.knockZ=Math.cos(aim.yaw)*cannonPush}
   })
   aimCannons(cannonAim.map(a=>a.yaw))
   if(bucketPouring(clock()))for(const p of players.values()){
@@ -2347,12 +2362,15 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(target.respawnAt||target.ridingLift||target.car>=0||target.bus>=0||target.dodgeEnd>time||target.carHitAt>time||target.y>ground+1.6||
      (ground<0||garageGround(target.x,target.z)<0)&&target.y<ground-1.3)continue
     if(!carOverlap(target.x,target.z,car,.25)||guarded(target,null))continue
-    target.carHitAt=time+1000;hurt(target,damage,driverOf(car));target.hit++;target.hitWeapon='car'
+    const driver=driverOf(car)
+    pushed(target,driver,time)
+    target.carHitAt=time+1000;hurt(target,damage,driver);target.hit++;target.hitWeapon='car'
     const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+speed
     target.knockX=v.x/speed*power+Math.sin(away)*8;target.knockZ=v.z/speed*power+Math.cos(away)*8;target.vy=9
    }
   }
   for(const player of players.values()) {
+   if(player.flying||player.ridingLift||player.respawnAt||player.car>=0||player.bus>=0||player.sitting>=0||player.waveRide||player.sliding>=0)resetFall(player)
    if(player.bambooCharge!==undefined||player.tool==='bamboo')bambooCharge(player,player.respawnAt?null:flightMode(player.tool,player.clothing),dt)
    open.barred=barrierFor(player)
    keepOut(player)
@@ -2485,7 +2503,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.surfing=!!surf
    if(surf){Object.assign(player,{x:surf.x,z:surf.z,y:surf.y,vy:0,swimming:false})}
    pushFromCars(player,moving,open)
-   if(!player.flying&&!surf)fallFromFlight(player,dt,open,live&&player.flightDown&&player.frozenUntil<=time,live&&player.umbrella&&player.tool==='umbrella'&&player.frozenUntil<=time)
+   if(surf)resetFall(player)
+   else if(!player.flying){
+    const controls=live&&player.frozenUntil<=time
+    stepFall(player,dt,open,controls&&player.flightDown,controls&&player.umbrella&&player.tool==='umbrella',time,fallImpact)
+    if(player.respawnAt)continue
+   }
    if(player.vy===0||player.flying||player.swimming||surf)player.swingCarry=player.swingCarryX=0
    if(player.diving&&(player.y<=.1||player.vy===0&&onDiveDeck(player)))player.diving=false
    if(player.swimming)player.jetBall=false
@@ -2531,6 +2554,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      target.hit++
      target.hitWeapon=strike.skill
      hurt(target,rule.damage,caster)
+     pushed(target,caster,time)
      target.knockX=dist>.01?dx/dist*rule.knock:0
      target.knockZ=dist>.01?dz/dist*rule.knock:0
      target.vy=Math.max(target.vy,5)
@@ -2547,7 +2571,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const releaseWave=wave=>{
    for(const target of wave.carried)if(target.waveRide===wave){
     target.waveRide=null
-    if(!target.respawnAt){target.knockX=wave.ux*14;target.knockZ=wave.uz*14;target.vy=3.6}
+    if(!target.respawnAt){pushed(target,wave.caster,time);target.knockX=wave.ux*14;target.knockZ=wave.uz*14;target.vy=3.6}
    }
   }
   for(let i=waves.length-1;i>=0;i--){
@@ -2607,7 +2631,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     const knock=charged?22+(w.knock[side]-22)*chargePower:w.knock[side]
     if(charged&&chargePower>.55)target.vy=Math.max(target.vy,2+4*chargePower)
     const ux=dist>.01?dx/dist:Math.sin(attacker.yaw),uz=dist>.01?dz/dist:Math.cos(attacker.yaw)
-    if(knock){target.knockX=ux*knock;target.knockZ=uz*knock}
+    if(knock){pushed(target,attacker,time);target.knockX=ux*knock;target.knockZ=uz*knock}
     if(attacker.punchWeapon==='katana'){
      const look=target.appearance
      const color=target.npc==='dummy'?0xcba976:target.npc==='citizen'?0x9fc4d8:characters[look.animal].colors[look.color].fur
