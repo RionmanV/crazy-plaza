@@ -1,6 +1,6 @@
 import {flightClear} from '../shared/flight.mjs'
 import {repulsor} from '../shared/repulsor.mjs'
-import {weapons,startAttack,rifleMuzzle,bow,bowDraw,ak47Magazine,gunSlow,isCompactGun,compactGuns} from '../shared/weapons.mjs'
+import {weapons,startAttack,rifleMuzzle,bow,bowDraw,magazine,gunSlow,isCompactGun} from '../shared/weapons.mjs'
 
 export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
  const bolts=[],impacts=[],shots=[],beams=new Map(),darts=[]
@@ -61,7 +61,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   if(compact){
    // Keep each slot's magazine across equipment changes.
    const slot=secondary?'secondaryMags':'primaryMags'
-   const mags=p[slot]??={},rule=compactGuns[gun]
+   const mags=p[slot]??={},rule=magazine(gun,secondary?0:p.stars[gun])
    const mag=mags[gun]??={rounds:rule.rounds,until:0,ready:0}
    if(time<mag.until||time<mag.ready)return
    if(!secondary&&startAttack(p,gun,time)<0)return
@@ -72,11 +72,14 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   if(!compact&&startAttack(p,gun,time)<0)return
   p.gunSlowUntil=time+gunSlow.ms
   if(gun==='ak47'){
-   p.akRounds=(p.akRounds??ak47Magazine.rounds)-1
-   if(p.akRounds<=0){p.akRounds=ak47Magazine.rounds;p.akReloadUntil=time+ak47Magazine.reload}
+   const rule=magazine(gun,p.stars.ak47)
+   p.akRounds=(p.akRounds??rule.rounds)-1
+   if(p.akRounds<=0){p.akRounds=rule.rounds;p.akReloadUntil=time+rule.reload}
   }
   const {x,z}=p,y=p.y+rifleMuzzle.height
-  const {range,damage}=weapons[gun]
+  const level=gun==='rifle'?p.stars.rifle??0:0
+  const range=weapons[gun].range+(level>=3?6:level>=1?3:0)
+  const damage=weapons[gun].damage[0]+(level>=3?3:level>=2?2:0)
   const dx=aim?aim[0]-x:0,dz=aim?aim[2]-z:0,aimDistance=Math.hypot(dx,dz)
   const face=aimDistance>.03?Math.atan2(dx,dz):p.yaw
   const sin=Math.sin(face),cos=Math.cos(face)
@@ -90,7 +93,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   const shot=(x,z,tx,tz,impact,ty=y)=>shots.push({id:++nextId,by:p.id,secondary:secondary||undefined,x,y,z,tx,ty,tz,impact,until:time+210})
   if(pre.blocked||pre.victim){
    shot(x,z,x+mx*pre.distance/reach,z+mz*pre.distance/reach,true)
-   if(pre.victim)onHit(p,pre.victim,damage[0],time,gun)
+   if(pre.victim)onHit(p,pre.victim,damage,time,gun)
    return
   }
   const sx=x+mx,sz=z+mz
@@ -101,7 +104,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   const ux=bx/len/norm,uz=bz/len/norm,uy=slope/norm
   const {distance,victim,blocked}=trace({x:sx,y,z:sz,ux,uy,uz},range-reach,p,time,players.values(),.54,target)
   shot(sx,sz,sx+ux*distance,sz+uz*distance,blocked||!!victim,y+uy*distance)
-  if(victim)onHit(p,victim,damage[0],time,gun)
+  if(victim)onHit(p,victim,damage,time,gun)
  }
  // 활: held = left button down. Drawing starts on the press; letting go once fully drawn looses an
  // arrow toward the aim (level in the top view, up or down too in the 3D view).
@@ -119,7 +122,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   const slope=p.repulsorPitch&&aim&&flat>.03?(aim[1]-y)/Math.max(.5,flat):0,norm=Math.hypot(1,slope)
   // Start just in front of the bow, unless a wall is that close.
   const start=trace({x:p.x,y,z:p.z,ux,uz},.55,p,time,[],.5)
-  darts.push({id:++nextId,by:p.id,source:p,x:p.x+ux*start.distance,y,z:p.z+uz*start.distance,ux:ux/norm,uy:slope/norm,uz:uz/norm,travelled:0})
+  darts.push({tracking:p.stars.bow>=3,id:++nextId,by:p.id,source:p,x:p.x+ux*start.distance,y,z:p.z+uz*start.distance,ux:ux/norm,uy:slope/norm,uz:uz/norm,travelled:0})
  }
  function cooldown(p,time,total){
   p.repulsorReady=time+total;p.repulsorTotal=total
@@ -154,6 +157,21 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   item.ux=-item.ux;item.uz=-item.uz;item.uy=-(item.uy??0)
   return true
  }
+ // 3성은 진행 방향 근처의 가장 가까운 대상 쪽으로만 조금씩 휜다.
+ function guideArrow(d,targets,time,dt){
+  let best=14,goal
+  for(const p of targets){
+   if(p===d.source||p.respawnAt||p.dodgeEnd>time)continue
+   const x=p.x-d.x,y=p.y+.82-d.y,z=p.z-d.z,len=Math.hypot(x,y,z)
+   if(len<.1||len>=best||x*d.ux+y*d.uy+z*d.uz<len*.976)continue
+   best=len;goal=[x/len,y/len,z/len]
+  }
+  if(!goal)return
+  const k=1-Math.exp(-dt*6)
+  const x=d.ux+(goal[0]-d.ux)*k,y=d.uy+(goal[1]-d.uy)*k,z=d.uz+(goal[2]-d.uz)*k
+  const n=Math.hypot(x,y,z)
+  d.ux=x/n;d.uy=y/n;d.uz=z/n
+ }
  function tick(time,dt){
   while(impacts.length&&impacts[0].until<=time)impacts.shift()
   while(shots.length&&shots[0].until<=time)shots.shift()
@@ -171,16 +189,17 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
     if(time<p.repulsorReady||p.repulsorPressAt===null||time-p.repulsorPressAt<repulsor.holdTime)continue
     p.repulsorPressAt=null
    }
-   const from=muzzle(p),{distance,victim}=trace(from,repulsor.beam.range,p,time,targets)
+   const from=muzzle(p),{distance,victim}=trace(from,p.stars.repulsor>=2?15:repulsor.beam.range,p,time,targets)
    let next=active?.next??time+repulsor.beam.interval
    if(time>=next){
     next+=repulsor.beam.interval
-    if(victim)onHit(p,victim,repulsor.beam.damage,time)
+    if(victim)onHit(p,victim,p.stars.repulsor>=3?6:repulsor.beam.damage,time)
    }
    beams.set(p,{next,by:p.id,x:from.x,y:from.y,z:from.z,tx:from.x+from.ux*distance,ty:from.y+from.uy*distance,tz:from.z+from.uz*distance})
   }
   for(let i=darts.length-1;i>=0;i--){
    const dart=darts[i],step=Math.min(bow.range-dart.travelled,bow.speed*dt)
+   if(dart.tracking)guideArrow(dart,targets,time,dt)
    const {distance,victim,blocked}=trace(dart,step,dart.source,time,targets,bow.radius)
    dart.travelled+=distance;dart.x+=dart.ux*distance;dart.y+=dart.uy*distance;dart.z+=dart.uz*distance
    if(parry(dart,victim,time))continue

@@ -34,7 +34,7 @@ export class EquipmentFx {
    const left=p.left-elapsed
    if(left<=0||count>=paintLimit)continue
    this.stamp.position.set(p.x,.043+(p.id%31)*.00015,p.z)
-   this.stamp.scale.setScalar(paintRadius*Math.min(1,left/450))
+   this.stamp.scale.setScalar((p.radius??paintRadius)*Math.min(1,left/450))
    this.stamp.updateMatrix()
    this.paint.setMatrixAt(count,this.stamp.matrix)
    this.paint.setColorAt(count++,this.tint.setHSL(p.hue/360,.66,.48+.08*(1-left/paintLife)))

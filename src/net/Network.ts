@@ -92,7 +92,7 @@ export interface PlayerSnapshot {
  rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;hideBag?:{tiger:number;leopard:number};wildlife?:'tiger'|'leopard';lootable?:boolean
  swept?:boolean
  fireFlash?:number;beaming?:boolean;repulsorLeft?:number;repulsorTotal?:number;rifleLeft?:number;sidearm?:'uzi'|'glock';compactReload?:number;haste?:number;akRounds?:number;akReload?:number;bowDraw?:number;bowShots?:number
- baseballDraw?:number;baseballLeft?:number
+ wideRoller?:boolean;baseballDraw?:number;baseballLeft?:number
  maxHp?:number
  sitting?:number
  sittingCannon?:number

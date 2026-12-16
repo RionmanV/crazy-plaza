@@ -23,7 +23,7 @@ import {createElevator} from './elevator.mjs'
 import {createPlayground,stepPlayground,pushSeesaw,pushSwing,swingLaunch,spinnerLaunch,spinFlingFrom,swingAirDrag} from '../shared/playground-motion.mjs'
 import {stepFall,resetFall,pushed} from './falls.mjs'
 import {flightStep,flightTap,flightGrounded,canToggleFlight,flightMode,flightProfiles,bambooCharge,bambooCapacity} from '../shared/flight.mjs'
-import {paintLife,paintLimit,rollStep,paintStep,tools,gadgets} from '../shared/equipment.mjs'
+import {paintLife,paintLimit,paintRadius,rollStep,paintStep,tools,gadgets} from '../shared/equipment.mjs'
 import {createGadgets} from './gadgets.mjs'
 import {createAssistants,assistantMind} from './assistant.mjs'
 import {createTaxis} from './taxi.mjs'
@@ -40,7 +40,7 @@ import {randomBytes} from 'node:crypto'
 import {performance} from 'node:perf_hooks'
 import {clearAt,groundAt,blinkSpot,spawnPoints,halfSize,walkSpeed,footTrust,runSpeed,swimSprint,dodgeTime,dodgeSpeed,dodgeCooldown,jumpSpeed,moveAcross,walkTerrain,maxHealth,healingPerSecond,restAfter,restHealing,doors,firstMansionDoor,firstObservatoryDoor,house,playerRadius,props,houseAt,inDoorway,waterDepth} from '../shared/world.mjs'
 import {doorTop} from '../shared/buildings.mjs'
-import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,ak47Magazine,gunSlow,isCompactGun,toolGun} from '../shared/weapons.mjs'
+import {weapons,katanaFlurry,startAttack,starterWeapons,windupFor,rangeFor,arcFor,bowDraw,baseballCharge,baseballPower,holdMelee,magazine,gunSlow,isCompactGun,toolGun} from '../shared/weapons.mjs'
 import {skills,castTarget} from '../shared/skills.mjs'
 import {springAt,onPath,pathBoost} from '../shared/terrain.mjs'
 import {fireNear,roastTime,snackHeal} from '../shared/marshmallow.mjs'
@@ -912,7 +912,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // Weapon swaps are ignored mid-swing so a queued hit keeps the weapon it started with.
   if(player.owned.has(command.weapon) && !player.punchAt)player.weapon=command.weapon
   if(player.weapon!=='bow')player.bowDrawAt=null
-  if(player.weapon!=='baseball_bat'||player.respawnAt||player.car>=0||player.bus>=0||player.sitting>=0||
+  if(player.weapon!==player.drawWeapon||player.respawnAt||player.car>=0||player.bus>=0||player.sitting>=0||
    player.waveRide||player.ridingLift||player.frozenUntil>time||player.dodgeEnd>time||command.dodge===true||player.snack!=null||player.cocoa)player.baseballDrawAt=null
   player.repulsorHeld=command.beamHeld===true
   const rayAim=command.rayAim
@@ -1029,12 +1029,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(command.attack===true||command.beamHeld===true)rays.rifle(player,time,aim,player.weapon)
    } else if(player.weapon==='bow'){
     rays.bowString(player,time,command.beamHeld===true,aim)
-   } else if(player.weapon==='baseball_bat'&&player.stars.baseball_bat>=2){
-    baseballInput(player,command,time)
+   } else if(holdMelee(player.weapon,player.stars[player.weapon])){
+    heldMeleeInput(player,command,time)
    } else if(!player.jetBall&&player.weapon!=='roller'&&player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
     if(['boomerang','brush','rod'].includes(player.weapon))tricks.attack(player,time,aim)
     else{
-     if(player.weapon==='pan')player.parryUntil=time+280
+     if(player.weapon==='pan')player.parryUntil=time+(player.stars.pan>=3?500:player.stars.pan>=1?380:280)
      beginMelee(player,time)
     }
    }
@@ -1048,22 +1048,35 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   player.punchAt=time+(flurry?katanaFlurry[0].at:windupFor(player.weapon,player.combo))
   player.punchWeapon=player.weapon
  }
- function baseballInput(player,command,time){
+ function heldMeleeInput(player,command,time){
   if(player.car>=0||player.bus>=0||player.jetBall||player.diving||player.frozenUntil>time||
    player.dodgeEnd>time||player.snack!=null||player.cocoa){player.baseballDrawAt=null;return}
-  const held=command.beamHeld===true,pressed=command.attack===true
-  if(player.baseballDrawAt==null&&(!pressed||time+60<player.attackReady))return
-  if(player.baseballDrawAt!=null&&!held&&!command.beamRelease){player.baseballDrawAt=null;return}
-  if(player.baseballDrawAt==null&&held&&!command.beamRelease){player.baseballDrawAt=time;return}
-  if(held&&!command.beamRelease)return
+  const held=command.beamHeld===true&&!command.beamRelease,id=player.weapon
+  if(player.baseballDrawAt==null){
+   if(!command.attack||time+60<player.attackReady)return
+   player.drawWeapon=id;player.spinTicks=0
+   if(held){player.baseballDrawAt=time;return}
+  }else if(!held&&!command.beamRelease){player.baseballDrawAt=null;return}
   const elapsed=time-(player.baseballDrawAt??time)
+  if(id==='hammer'&&elapsed>=baseballCharge.hold){
+   // 한 번 누를 때 0.5초 간격으로 최대 여덟 바퀴. 입력이 끊겨도 밀린 타격은 합산하지 않는다.
+   if(held&&elapsed<=4000&&player.spinTicks<8&&(!player.spinTicks||time>=player.spinNext)){
+    player.spinTicks++;player.spinNext=time+500
+    player.combo=3;player.lastAttackAt=time;player.attackReady=time+weapons.hammer.recover
+    beginMelee(player,time);player.punchAt=time
+   }
+   if(!held)player.baseballDrawAt=null
+   if(player.spinTicks||held)return
+  }
+  if(held)return
   player.baseballDrawAt=null
-  if(elapsed<baseballCharge.hold){
-   if(startAttack(player,'baseball_bat',time,60,2)>=0)beginMelee(player,time)
+  if(elapsed<baseballCharge.hold||id==='hammer'){
+   if(startAttack(player,id,time,60,3)>=0)beginMelee(player,time)
    return
   }
   player.baseballSwingPower=baseballPower(elapsed)
-  player.combo=2;player.lastAttackAt=time;player.attackReady=time+weapons.baseball_bat.recover
+  player.combo=id==='toy_hammer'?2:3
+  player.lastAttackAt=time;player.attackReady=time+weapons[id].recover
   beginMelee(player,time)
  }
  // The whole picture for one player (tests, and pages from before 네트워크 개편 that still poll for it).
@@ -1144,8 +1157,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(toolGun(p.tool)?{sidearm:toolGun(p.tool)}:{}),
    ...(isCompactGun(p.weapon)?{compactReload:Math.max(0,(p.primaryMags?.[p.weapon]?.until??0)-time)}:{}),
    ...(p.hasteUntil>time&&!p.respawnAt?{haste:p.hasteUntil-time}:{}),
-   weapon:p.weapon,fireFlash:p.fireFlash,beaming:rays.active(p),repulsorLeft:Math.max(0,p.repulsorReady-time),repulsorTotal:p.repulsorTotal,rifleLeft:p.weapon==='rifle'?Math.max(0,p.attackReady-time):0,akRounds:p.weapon==='ak47'?p.akRounds??ak47Magazine.rounds:undefined,akReload:p.weapon==='ak47'?Math.max(0,(p.akReloadUntil??0)-time):undefined,bowDraw:p.weapon==='bow'&&p.bowDrawAt!=null?+Math.min(1,(time-p.bowDrawAt)/bowDraw(p.stars.bow)).toFixed(3):0,bowShots:p.bowShots??0,
-   ...(p.weapon==='baseball_bat'?{baseballDraw:p.baseballDrawAt==null||p.hp<=0?0:Math.min(1,(time-p.baseballDrawAt)/baseballCharge.max),baseballLeft:Math.max(0,p.attackReady-time)}:{}),
+   weapon:p.weapon,wideRoller:p.weapon==='roller'&&p.stars?.roller>=1||undefined,fireFlash:p.fireFlash,beaming:rays.active(p),repulsorLeft:Math.max(0,p.repulsorReady-time),repulsorTotal:p.repulsorTotal,rifleLeft:p.weapon==='rifle'?Math.max(0,p.attackReady-time):0,akRounds:p.weapon==='ak47'?p.akRounds??magazine('ak47',p.stars.ak47).rounds:undefined,akReload:p.weapon==='ak47'?Math.max(0,(p.akReloadUntil??0)-time):undefined,bowDraw:p.weapon==='bow'&&p.bowDrawAt!=null?+Math.min(1,(time-p.bowDrawAt)/bowDraw(p.stars.bow)).toFixed(3):0,bowShots:p.bowShots??0,
+   ...(holdMelee(p.weapon,p.stars?.[p.weapon])?{baseballDraw:p.baseballDrawAt==null||p.hp<=0?0:Math.min(1,(time-p.baseballDrawAt)/baseballCharge.max),baseballLeft:Math.max(0,p.attackReady-time)}:{}),
    combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
    phonePose:p.hp>0&&p.car<0&&p.bus<0&&!p.ridingLift&&!p.flying&&!p.diving?p.phonePose:undefined,
    guest:p.guest||undefined,
@@ -2464,11 +2477,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      if(heading!==undefined)player.yaw=heading
     }else player.flying=false
    }else if(player.rolling){
-    const step=rollStep(player.roller,player.gas,player.steer,dt)
+    const step=rollStep(player.roller,player.gas,player.steer,dt,player.stars.roller)
     player.yaw=player.roller.yaw
     walkTerrain(player,step.x,step.z,dt,open)
     if(!player.paintFrom||player.paintFrom.until<=time||Math.hypot(player.x-player.paintFrom.x,player.z-player.paintFrom.z)>.65){
-     const mark={id:++effectId,owner:player.id,hue:player.number*137.5%360,x:player.x,z:player.z,until:time+paintLife}
+     const mark={id:++effectId,owner:player.id,radius:player.stars.roller>=1?paintRadius*1.3:paintRadius,hue:player.number*137.5%360,x:player.x,z:player.z,until:time+paintLife}
      paint.push(mark)
      if(paint.length>paintLimit)paint.shift()
      player.paintFrom=mark
@@ -2613,22 +2626,33 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const attacker of players.values())while(attacker.punchAt&&time>=attacker.punchAt&&!attacker.respawnAt){
    const w=weapons[attacker.punchWeapon]||weapons.fist,side=Math.min(attacker.combo,w.damage.length-1)
    const flurry=attacker.punchWeapon==='katana'&&side===2
-   const baseball=attacker.punchWeapon==='baseball_bat',charged=baseball&&side===2
+   const baseball=attacker.punchWeapon==='baseball_bat',charged=baseball&&attacker.combo===3
+   const spin=attacker.punchWeapon==='hammer'&&attacker.combo===3
+   const toy=attacker.punchWeapon==='toy_hammer',level=attacker.stars?.[attacker.punchWeapon]??0
    const chargePower=charged?attacker.baseballSwingPower:0
    const beat=flurry?katanaFlurry[attacker.punchStage]:undefined
    const next=flurry?katanaFlurry[attacker.punchStage+1]:undefined
    attacker.punchAt=next?attacker.punchAt+next.at-beat.at:0
    if(next)attacker.punchStage++
    for(const target of players.values()) {
-    if(target===attacker || target.respawnAt || target.dodgeEnd>time || ((baseball||target.flying||attacker.flying)&&Math.abs(target.y-attacker.y)>2) || guarded(target,attacker))continue
+    if(target===attacker || target.respawnAt || target.dodgeEnd>time || ((spin||baseball||target.flying||attacker.flying)&&Math.abs(target.y-attacker.y)>2) || guarded(target,attacker))continue
     const dx=target.x-attacker.x,dz=target.z-attacker.z,dist=Math.hypot(dx,dz)
-    if(dist>rangeFor(attacker.punchWeapon,side) || (dist>.01 && (Math.sin(attacker.yaw)*dx+Math.cos(attacker.yaw)*dz)/dist<arcFor(attacker.punchWeapon,side)))continue
+    if(dist>rangeFor(attacker.punchWeapon,side) || (!spin&&dist>.01 && (Math.sin(attacker.yaw)*dx+Math.cos(attacker.yaw)*dz)/dist<arcFor(attacker.punchWeapon,side)))continue
     target.hit++
     attacker.landed++
     target.hitWeapon=attacker.punchWeapon
-    const damage=charged?Math.round(25+(w.damage[side]-25)*chargePower):beat?.damage??w.damage[side]
+    let damage=beat?.damage??w.damage[side]
+    if(charged)damage=Math.round(14+28*chargePower)
+    if(spin)damage=12
+    if(level>=3&&flurry&&!next)damage=13
+    if(level>=3&&attacker.punchWeapon==='baton'&&side===2)damage=26
+    if(level>=2&&attacker.punchWeapon==='pan')damage=29
     hurt(target,attacker.giantUntil>time?Math.round(damage*1.2):damage,attacker)
-    const knock=charged?22+(w.knock[side]-22)*chargePower:w.knock[side]
+    let knock=charged?22+36*chargePower:w.knock[side]
+    if(spin)knock=3
+    if(toy&&level>=2)knock=attacker.combo===2?52+38*attacker.baseballSwingPower:52
+    if(level>=3&&attacker.punchWeapon==='baton'&&side===2)knock=30
+    if(level>=3&&attacker.punchWeapon==='pan')knock=24
     if(charged&&chargePower>.55)target.vy=Math.max(target.vy,2+4*chargePower)
     const ux=dist>.01?dx/dist:Math.sin(attacker.yaw),uz=dist>.01?dz/dist:Math.cos(attacker.yaw)
     if(knock){pushed(target,attacker,time);target.knockX=ux*knock;target.knockZ=uz*knock}

@@ -24,13 +24,13 @@ export const gadgets={
  portal:{range:45,gap:600,width:.7,height:1.05,floorRadius:.7,minOut:6,maxOut:24,cooldown:350},
 }
 
-export function rollStep(state,gas,steer,dt){
+export function rollStep(state,gas,steer,dt,stars=0){
  state.yaw-=steer*2.5*dt
- state.speed+=(gas*10-state.speed)*(1-Math.exp(-8*dt))
+ state.speed+=(gas*(stars>=3?12:stars>=2?11:10)-state.speed)*(1-Math.exp(-8*dt))
  return {x:Math.sin(state.yaw)*state.speed*dt,z:Math.cos(state.yaw)*state.speed*dt}
 }
 export function paintStep(state,patches,id,x,z,dt){
- const slippery=patches.some(p=>p.owner!==id&&Math.hypot(state.x-p.x,state.z-p.z)<paintRadius)
+ const slippery=patches.some(p=>p.owner!==id&&Math.hypot(state.x-p.x,state.z-p.z)<(p.radius??paintRadius))
  const blend=slippery?1-Math.exp(-2.5*dt):1
  state.slipX+=(x-state.slipX)*blend
  state.slipZ+=(z-state.slipZ)*blend

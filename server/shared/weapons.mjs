@@ -31,16 +31,16 @@ export const weapons = {
  bow:{name:'활',damage:[32],knock:[0],windup:0,chain:0,recover:0,window:0,range:32,arc:1,maxStars:3,smash:0},
  repulsor:{name:"리펄서",damage:[25],knock:[0],windup:0,chain:800,recover:800,window:0,range:28,arc:1,maxStars:3,smash:0},
  roller:{name:"페인트 롤러",damage:[0],knock:[0],windup:0,chain:0,recover:0,window:0,range:0,arc:1,maxStars:3,smash:0},
- fist: {name:'주먹', damage:[13,13,20], knock:[8,16,26], windup:110, chain:280, recover:520, window:650,
+ fist: {name:'주먹', damage:[13,13,13], knock:[8,16,26], windup:110, chain:280, recover:560, window:650,
   range:2.35, arc:.43, maxStars:3, smash:0},
- hammer: {name:'망치', damage:[25,25], knock:[34,34], windup:300, chain:720, recover:1080, window:1700,
+ hammer: {name:'망치', damage:[25,25,30], knock:[34,34,39], windup:300, chain:600, recover:1120, window:1700,
   range:3.3, arc:-.2, maxStars:3, smash:1},
- toy_hammer: {name:'뿅망치', damage:[1,1], knock:[40,40], windup:300, chain:720, recover:1080, window:1700,
+ toy_hammer: {name:'뿅망치', damage:[1,1], knock:[40,40], windup:300, chain:600, recover:1120, window:1700,
   range:3.3, arc:-.2, maxStars:3, smash:1},
- baseball_bat:{name:'야구 방망이',damage:[25,25,45],knock:[15,19,58],windup:130,windups:[130,90,55],
-  chain:350,recover:1350,window:720,range:3.65,arc:-.2,maxStars:3,smash:1},
+ baseball_bat:{name:'야구 방망이',damage:[14,14,14],knock:[15,19,22],windup:130,windups:[130,90,130,55],
+  chain:350,recover:1120,window:720,range:3.65,arc:-.2,maxStars:3,smash:1},
  // 경찰봉: the 시민봇's stick (and any duck given one): a quick chop from overhead, two in a row at 1★.
- baton: {name:'경찰봉', damage:[22,22], knock:[7,12], windup:110, chain:420, recover:760, window:800,
+ baton: {name:'경찰봉', damage:[22,22,24], knock:[7,12,16], windup:110, chain:420, recover:760, window:800,
   range:2.5, arc:.3, maxStars:3, smash:0},
  katana: {name:'칼', damage:[15,15,20], knock:[0,0,0], windup:80, windups:[80,80,300], chain:250, recover:670, window:650,
   range:2.9, arc:.15, ranges:[2.9,2.9,3.5], arcs:[.15,.15,.62], maxStars:3, smash:1}
@@ -55,7 +55,7 @@ export const gunSlow={factor:.7,ms:450}
 export const ak47Magazine={rounds:30,reload:5000}
 // 활: ms to draw fully at 0★ / 1★; letting go earlier lowers the bow without a shot. The arrow
 // flies straight (toward the aim, up and down too in the 3D view) at speed m/s for range m.
-export const bow={draw:[1000,500],speed:36,range:32,radius:.5,recover:250,height:.92,slack:90}
+export const bow={draw:[1000,750,500],speed:36,range:32,radius:.5,recover:250,height:.92,slack:90}
 export const bowDraw=stars=>bow.draw[Math.max(0,Math.min(bow.draw.length-1,stars|0))]
 export const baseballCharge={hold:220,max:3000}
 export const baseballPower=elapsed=>Math.max(0,Math.min(1,(elapsed-baseballCharge.hold)/(baseballCharge.max-baseballCharge.hold)))
@@ -73,7 +73,6 @@ export const arcFor = (weapon, hit) => { const w = weapons[weapon] || weapons.fi
 // How many hits the combo has at a star level.
 export function comboHits(weapon, stars = 0) {
  const w = weapons[weapon] || weapons.fist
- if(weapon==='baseball_bat')return stars>=1?2:1
  return Math.min(w.damage.length, 1 + Math.max(0, Math.min(w.maxStars, stars | 0)))
 }
 
@@ -92,3 +91,12 @@ export function startAttack(state, weapon, time, slack = 0, stars = 0) {
  state.attackReady = time + (combo + 1 < hits ? w.chain : w.recover)
  return combo
 }
+
+export function magazine(id,stars=0){
+ if(!stars)return id==='ak47'?ak47Magazine:compactGuns[id]
+ const top=stars>=3,fast=stars>=2
+ if(id==='ak47')return {rounds:top?45:40,reload:fast?4000:5000}
+ if(id==='uzi')return {rounds:top?36:30,reload:fast?2800:3200}
+ return {rounds:top?21:18,reload:fast?1900:2300}
+}
+export const holdMelee=(id,stars)=>stars>=3&&(id==='baseball_bat'||isHammer(id))

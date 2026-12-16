@@ -37,8 +37,8 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
  const visible=(p,q)=>distance(line(p,q.x-p.x,q.z-p.z,distance(p,q)),q)<.1
  const targetable=(p,q,time)=>q!==p&&active(q)&&q.car<0&&q.bus<0&&!q.ridingLift&&q.dodgeEnd<=time&&
   Math.abs(q.y-p.y)<1.7&&!guarded(q,p)
- function hit(p,q,id){
-  hurt(q,weapons[id].damage[0],p)
+ function hit(p,q,id,damage=weapons[id].damage[0]){
+  hurt(q,damage,p)
   q.hit++;q.hitWeapon=id;p.landed++
  }
  function add(p,kind,time,ms,a,b=a){
@@ -47,19 +47,22 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
   return fx
  }
  function attack(p,time,aim){
-  const id=p.weapon,range=weapons[id].range
+  const id=p.weapon,stars=p.stars[id]??0
+  const range=weapons[id].range+(id==='boomerang'?(stars>=3?4:stars>=1?2:0):
+   (id==='brush'&&stars>=1||id==='rod'&&stars>=2)?2:0)
   const end=line(p,aim?aim[0]-p.x:0,aim?aim[2]-p.z:0,range)
   p.attack++
   if(id==='boomerang'){
    const fx=add(p,id,time,1200,p,end)
-   fx.point=fx.a;fx.hits=new Set()
-  }else if(id==='brush')add(p,id,time,900,p,end)
+   fx.returnBonus=stars>=3?8:stars>=2?4:0;fx.point=fx.a;fx.hits=new Set()
+  }else if(id==='brush')add(p,id,time,stars>=3?600:stars>=2?700:900,p,end).bonus=stars>=3?5:0
   else{
    const hook=p.rodHook
    if(hook&&effects.has(hook)&&time<hook.end){
     effects.delete(hook);p.rodHook=null
     const q=hook.target
     if(targetable(p,q,time)&&onFoot(q)&&distance(p,q)<=range*1.5&&visible(p,q)){
+     if(stars>=3)hit(p,q,id,12)
      moveAcross(q,(p.x-q.x)/2,(p.z-q.z)/2,doors)
      q.knockX=q.knockZ=0;q.warped++;pushed(q,p,time)
     }
@@ -72,7 +75,8 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
    }
    if(!target){add(p,'miss',time,250,p,end);return}
    hit(p,target,id)
-   const fx=add(p,id,time,3000,p,target)
+   const fx=add(p,id,time,stars>=1?4000:3000,p,target)
+   fx.range=range
    fx.target=target;p.rodHook=fx
   }
  }
@@ -100,7 +104,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
    const {kind,p,a,b,end,target}=fx
    if(!active(p)){effects.delete(fx);if(p.rodHook===fx)p.rodHook=null;continue}
    if(kind==='rod'){
-    if(!active(target)||p.weapon!=='rod'||!onFoot(p)||!onFoot(target)||distance(p,target)>weapons.rod.range*1.5){
+    if(!active(target)||p.weapon!=='rod'||!onFoot(p)||!onFoot(target)||distance(p,target)>fx.range*1.5){
      effects.delete(fx);if(p.rodHook===fx)p.rodHook=null;continue
     }
     Object.assign(a,{x:p.x,y:p.y,z:p.z});Object.assign(b,{x:target.x,z:target.z})
@@ -112,11 +116,11 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
     if(back&&!fx.back){fx.hits.clear();fx.back=true}
     if(distance(next,fx.point)>2.5||!flightClear(next.x,next.z,a.y+.65,doors)){effects.delete(fx);continue}
     for(const q of players.values())if(!fx.hits.has(q)&&targetable(p,q,time)&&segment(fx.point,next,q)<.8){
-     fx.hits.add(q);hit(p,q,kind)
+     fx.hits.add(q);hit(p,q,kind,weapons[kind].damage[0]+(back?fx.returnBonus:0))
     }
     fx.point=next
    }else if(kind==='brush'&&time>=end){
-    for(const q of players.values())if(targetable(p,q,time)&&Math.abs(a.y-q.y)<1.7&&segment(a,b,q)<1.15)hit(p,q,kind)
+    for(const q of players.values())if(targetable(p,q,time)&&Math.abs(a.y-q.y)<1.7&&segment(a,b,q)<1.15)hit(p,q,kind,weapons[kind].damage[0]+fx.bonus)
     add(p,'ink',time,300,a,b)
    }else if(kind==='spring'&&time>=fx.next){
     fx.next+=1000

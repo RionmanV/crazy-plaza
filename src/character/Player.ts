@@ -809,7 +809,7 @@ export class Player {
   this.hammer.visible=this.katana.visible=this.paintRoller.visible=this.rifle.visible=this.baton.visible=this.bow.visible=false
   this.baseballBat.visible=false
  }
- setRolling(value:boolean){this.rolling=value}
+ setRolling(value:boolean,wide=false){this.rolling=value;this.paintRoller.scale.x=wide?1.3:1}
  setJetBall(value:boolean){
   if(value===this.inJetBall)return false
   this.inJetBall=value
@@ -974,7 +974,16 @@ export class Player {
    foot.position.y=.13+(air?.12:Math.max(0,step*(i?1:-1))*.13+bounce*.09)
   })
 
-  if(hammer)this.poseHammer(s.side,s.charge,s.swing,step)
+  if(this.weapon==='toy_hammer'&&this.baseballDraw>0){
+   this.poseHammer(0,Math.min(1,.25+this.baseballDraw),0,step)
+  }else if(hammer&&s.hit===3&&s.impact>0){
+   this.body.rotation.y+=Math.PI*2*(1-s.impact)
+   this.poseHammer(0,.5,.5,step)
+  }else if(hammer&&s.hit===2&&s.charge+s.swing>0){
+   this.poseHammer(0,s.charge,s.swing,step)
+   this.arm.rotation.y=this.otherArm.rotation.y=0
+   this.arm.rotation.x=this.otherArm.rotation.x=1.2*s.charge-.65*s.swing
+  }else if(hammer)this.poseHammer(s.side,s.charge,s.swing,step)
   else if(isHammer(this.weapon))this.poseHammer(0,0,0,step)
   else if(this.weapon==='katana')this.poseKatana(katana?s:undefined,stab,step)
   else if(this.weapon==='baton'||this.weapon==='pan')this.poseBaton(s.weapon==='baton'?s:undefined,step)
@@ -1251,7 +1260,7 @@ export class Player {
   const stance=Math.max(this.baseballPose,action)
   const direction=s?.side?-1:1,sweep=s?.swing??0
   const turn=direction*lerp(1.25,-1.25,sweep)*stance
-  const release=s?.hit===2?s.impact:0
+  const release=s?.hit===3?s.impact:0
   const [shoulderX,shoulderY,shoulderZ]=avatarFit.shoulder
   this.body.rotation.y+=turn*.23
   this.arm.rotation.order=this.otherArm.rotation.order='YXZ'

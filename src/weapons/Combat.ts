@@ -32,6 +32,10 @@ export class Combat {
   const style=isHammer(weapon)?'hammer':weapon
   const strike=strikeTime[style],hold=holdTime[style],back=returnTime[style]
   const result={weapon,side:this.hit%2,hit:this.hit,charge:0,swing:0,trail:1,impact:0,lead:1,back:0}
+  if(weapon==='hammer'&&this.hit===3){
+   result.impact=Math.max(0,1-t/.5);result.trail=1-result.impact
+   return result
+  }
   if(weapon==='baseball_bat'){
    // Bring the barrel across the target in the first part of the swing. The
    // remaining time is follow-through, with contact at the shared hit time.

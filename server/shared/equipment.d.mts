@@ -8,7 +8,7 @@ export const gadgets:{
  banana:{max:number;life:number;radius:number;slip:number;spin:number;safe:number;cooldown:number}
  portal:{range:number;gap:number;width:number;height:number;floorRadius:number;minOut:number;maxOut:number;cooldown:number}
 }
-export type Paint={id:number;owner:string;x:number;z:number;hue:number;left:number}
+export type Paint={id:number;owner:string;x:number;z:number;hue:number;radius?:number;left:number}
 export type Hook={id:number;x:number;y:number;z:number;tx:number;ty:number;tz:number;target?:string}
-export function rollStep(state:{yaw:number;speed:number},gas:number,steer:number,dt:number):{x:number;z:number}
+export function rollStep(state:{yaw:number;speed:number},gas:number,steer:number,dt:number,stars?:number):{x:number;z:number}
 export function paintStep(state:{x:number;z:number;slipX:number;slipZ:number},patches:readonly Paint[],id:string,x:number,z:number,dt:number):{x:number;z:number}

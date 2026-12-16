@@ -97,7 +97,7 @@ import {villaFixtures} from '../server/shared/villas.mjs'
 import {halls,nearHallKeeper,parkingSpots,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
 import {homeOfHouse} from '../server/shared/homes.mjs'
 import {swampPace} from '../server/shared/swamps.mjs'
-import {weapons,isHammer,isGun,isCompactGun,toolGun,compactGuns,ak47Magazine,gunSlow,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
+import {weapons,isHammer,isGun,isCompactGun,toolGun,magazine,holdMelee,gunSlow,startAttack,comboHits,rifleMuzzle,bow,bowDraw,type WeaponName} from '../server/shared/weapons.mjs'
 
 const canvas=document.querySelector<HTMLCanvasElement>('#game')!
 // Built-in laptop graphics (and phones) get no MSAA smoothing: it is a big share of their work.
@@ -949,13 +949,13 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  }
  remote.avatar.setFlying(!!snapshot.flying,snapshot.flightMode==='iron',snapshot.flightBoost??0)
  if(remote.avatar instanceof Player){remote.avatar.setDiving(!!snapshot.diving,snapshot.vy??0);remote.avatar.setSwimming(!!snapshot.running&&(snapshot.car??-1)<0&&swimmingAt(snapshot.x,snapshot.y??0,snapshot.z));remote.avatar.setSurfing(!!snapshot.surfing||!!snapshot.swept||(snapshot.sliding??-1)>=0);remote.avatar.setRidePitch((snapshot.sliding??-1)>=0?rideAt(snapshot.ride??0,snapshot.sliding!).pitch:0)}
- remote.avatar.setRolling(!!snapshot.rolling)
+ remote.avatar.setRolling(!!snapshot.rolling,!!snapshot.wideRoller)
  if(remote.avatar instanceof Player&&remote.avatar.setJetBall(!!snapshot.jetBall)){
   audio.jetRoll(!!snapshot.jetBall,nearTo(snapshot.x,snapshot.z,30))
  }
  if(snapshot.attack!==remote.attack){
   remote.attack=snapshot.attack;remote.avatar.strike(snapshot.combo)
-  if(snapshot.weapon==='baseball_bat')audio.baseballSwing(snapshot.combo===2,nearTo(snapshot.x,snapshot.z,22))
+  if(snapshot.weapon==='baseball_bat')audio.baseballSwing(snapshot.combo===3,nearTo(snapshot.x,snapshot.z,22))
  }
  if(snapshot.dodges!==remote.dodges){remote.dodges=snapshot.dodges;remote.avatar.roll(snapshot.dodgeYaw)}
  if(snapshot.jumps!==remote.jumps){remote.jumps=snapshot.jumps;remote.avatar.jump()}
@@ -1211,7 +1211,7 @@ renderer.setAnimationLoop((now:number)=>{
  const running=canMove&&input.run, alive=(!self||self.hp>0)
  const rolling=!jetBall&&!swept&&!seat&&!flight.flying&&canAct&&alive&&weapon==='roller'&&input.attackHeld&&(self?.car??-1)<0&&pos.y<.4&&dodgeLeft<=0
  if(rolling&&!roller.active){roller.yaw=player.root.rotation.y;roller.speed=0}
- roller.active=rolling;player.setRolling(rolling)
+ roller.active=rolling;player.setRolling(rolling,arsenal.stars('roller')>=1)
  const space=!swept&&!seat&&canAct&&alive&&!rolling&&(self?.car??-1)<0&&actions.jump
  const rideJump=(seat?.kind==='seesaw'||seat?.kind==='swing'||seat?.kind==='spinner')&&canAct&&alive&&actions.jump
  const mode=flightMode(tool,inventory.clothing)
@@ -1260,17 +1260,17 @@ renderer.setAnimationLoop((now:number)=>{
  const primaryReady=isCompactGun(weapon)||(self?.car??-1)<0
  const auto=weapon==='ak47'||isCompactGun(weapon)
  const reload=isCompactGun(weapon)?self?.compactReload:weapon==='ak47'?self?.akReload:0
- const baseballCharged=weapon==='baseball_bat'&&arsenal.stars(weapon)>=2
+ const baseballCharged=holdMelee(weapon,arsenal.stars(weapon))
  if(!baseballCharged&&!jetBall&&!swept&&!seat&&weapon!=='roller'&&weapon!=='repulsor'&&weapon!=='bow'&&canAct&&!snackHeld&&primaryReady&&!reload&&actions.attack)queuedAttack=now+180
  // AK-47: held down it keeps firing (not while it reloads).
- if(auto&&canAct&&!seat&&!snackHeld&&primaryReady&&input.attackHeld&&!reload)queuedAttack=now+60
+ if((auto||weapon==='fist'&&arsenal.stars(weapon)>=3)&&canAct&&!seat&&!snackHeld&&primaryReady&&input.attackHeld&&!reload)queuedAttack=now+60
  const canAim=canAct&&!jetBall&&!swept&&!seat&&alive&&!dodging&&dodgeLeft<=0
  const aimReady=canAim&&primaryReady
  const aimingSecondary=canAim&&secondary&&(input.toolHeld||actions.tool)
  const rayReady=aimReady&&weapon==='repulsor'
  const baseballReady=baseballCharged&&aimReady&&!inBus&&!snackHeld&&!diving
  const baseballDraw=baseballReady&&input.attackHeld?self?.baseballDraw??0:0
- player.setBaseballDraw(baseballDraw);audio.baseballCharge(baseballDraw)
+ player.setBaseballDraw(baseballDraw);audio.baseballCharge(isHammer(weapon)?0:baseballDraw)
  // In the 3D view the repulsor and the rifle aim up and down too (the server tilts the shot).
  const qAiming=lockedFacing!==null&&!camera.aiming
  const bowReady=aimReady&&weapon==='bow',aimsLikeRifle=aimReady&&(isGun(weapon)||weapon==='bow'||weapon==='rod'||weapon==='brush'||weapon==='boomerang')||!!aimingSecondary
@@ -1440,7 +1440,7 @@ renderer.setAnimationLoop((now:number)=>{
    }else{
     drive.id=-1
     slip.x=pos.x;slip.z=pos.z
-    const step=rolling?rollStep(roller,gas,steer,dt):dodgeLeft>0?{x:direction.x*speed*dt,z:direction.z*speed*dt}:paintStep(slip,pos.y<.4?network.paint:[],network.id,direction.x*speed,direction.z*speed,dt)
+    const step=rolling?rollStep(roller,gas,steer,dt,arsenal.stars("roller")):dodgeLeft>0?{x:direction.x*speed*dt,z:direction.z*speed*dt}:paintStep(slip,pos.y<.4?network.paint:[],network.id,direction.x*speed,direction.z*speed,dt)
     if(rolling)player.root.rotation.y=roller.yaw
     if(sliding>=0){
      // Carried down the slide's tube (the server moves us along the same path).
@@ -1488,8 +1488,8 @@ renderer.setAnimationLoop((now:number)=>{
    const fresh=onlineId!==self.id
    const leftLift=wasInLift&&!estateLift
    wasInLift=!!estateLift
-   if(!fresh&&baseballCharged&&self.weapon==='baseball_bat'&&self.attack!==baseballAttackSeen){
-    player.strike(self.combo);audio.baseballSwing(self.combo===2)
+   if(!fresh&&baseballCharged&&self.weapon===weapon&&self.attack!==baseballAttackSeen){
+    player.strike(self.combo);if(isHammer(weapon))audio.swing(true);else audio.baseballSwing(self.combo===3)
    }
    baseballAttackSeen=self.attack
    if(fresh){
@@ -1565,7 +1565,7 @@ renderer.setAnimationLoop((now:number)=>{
     lastLanded=self.landed
     const landedWeapon=self.weapon,hammer=isHammer(landedWeapon)
     if(landedWeapon==='katana')shake=Math.max(shake,.12)
-    else if(landedWeapon==='baseball_bat'){shake=Math.max(shake,self.combo===2?.6:.27);audio.baseballImpact();hitstop=Math.max(hitstop,.08)}
+    else if(landedWeapon==='baseball_bat'){shake=Math.max(shake,self.combo===3?.6:.27);audio.baseballImpact();hitstop=Math.max(hitstop,.08)}
     else{
      shake=Math.max(shake,hammer?.42:.23);if(hammer)audio.hammerImpact(landedWeapon);else audio.play(true)
      hitstop=Math.max(hitstop,hammer?.11:.07)
@@ -1834,7 +1834,7 @@ renderer.setAnimationLoop((now:number)=>{
   hotbar.skills(loadout.slots,s=>loadout.left(s,now))
   const rayLeft=(self?.repulsorLeft??0)/1000,rayTotal=(self?.repulsorTotal??(arsenal.stars(weapon)?repulsor.beam.cooldown:repulsor.bolt.cooldown))/1000
   const attackLeft=Math.max(0,(attackState.attackReady-now)/1000,weapon==='rifle'?(self?.rifleLeft??0)/1000:auto?(reload??0)/1000:baseballCharged?Math.max(0,(self?.baseballLeft??0)-snapshotElapsed)/1000:0)
-  hotbar.update(weapon,arsenal.stars(weapon),weapon==='repulsor'?rayLeft:attackLeft,weapon==='repulsor'?rayTotal:auto&&reload?(isCompactGun(weapon)?compactGuns[weapon]:ak47Magazine).reload/1000:recover)
+  hotbar.update(weapon,arsenal.stars(weapon),weapon==='repulsor'?rayLeft:attackLeft,weapon==='repulsor'?rayTotal:auto&&reload?magazine(isCompactGun(weapon)?weapon:'ak47',arsenal.stars(weapon)).reload/1000:recover)
   hotbar.jetMode(jet,jetBall,self?.jetLeft??0,cooldown,dodgeCooldown)
   input.showBallToggle(jet,jetBall)
   const liftHint=estateLift?(estateLift.phase==='open'?'문으로 걸어서 하차 · E로 층 선택':'엘리베이터 '+(estateLift.phase==='moving'?'이동 중':estateLift.phase==='opening'?'문 열리는 중':'대기 중')):''

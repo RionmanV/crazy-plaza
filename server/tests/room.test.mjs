@@ -524,37 +524,43 @@ test('fist combos grow with stars: jab, one-two, one-two-three',()=>{
  assert.equal(zero.hp,maxHealth-weapons.fist.damage[0],'only one jab fits in the time')
  assert.deepEqual(one.combos.slice(0,2),[0,1])
  assert.deepEqual(two.combos,[0,1,2])
- assert.ok(weapons.fist.damage[2]>weapons.fist.damage[0],'the third punch is the strongest')
+ assert.deepEqual(weapons.fist.damage,[13,13,13])
 })
-test('baseball bat: 25 damage at extended reach, a quick reverse sweep, and a capped charged launch',()=>{
+test('baseball bat: 14 damage at extended reach, a quick reverse sweep, and a capped charged launch',()=>{
  const weapon='baseball_bat'
  assert.ok(weapons[weapon].range>weapons.toy_hammer.range)
- assert.ok(weapons[weapon].recover>weapons.toy_hammer.recover)
- for(const stars of [0,1,2]){
+ assert.ok(weapons[weapon].recover===1120)
+ for(const stars of [0,1,2,3]){
   const {room,advance,connect}=scenario()
   const a=connect('타자',{owned:[weapon],stars:{[weapon]:stars}}),b=connect('과녁')
   room._place(a.token,60,60);room._place(b.token,60,63.5)
   advance(50);assert.equal(player(a.send({weapon,attack:true}),a.id).combo,0)
   advance(80);assert.equal(player(b.send(),b.id).hp,maxHealth,'first hit is still winding up')
-  advance(50);assert.equal(player(b.send(),b.id).hp,maxHealth-25,'first hit connects at 130 ms')
+  advance(50);assert.equal(player(b.send(),b.id).hp,maxHealth-14,'first hit connects at 130 ms')
   advance(230);room._place(b.token,60,62.3)
   const second=a.send({weapon,attack:true})
   assert.equal(player(second,a.id).combo,stars?1:0)
   assert.equal(player(second,a.id).attack,stars?2:1)
-  if(stars!==2)continue
-  advance(80);assert.equal(player(b.send(),b.id).hp,maxHealth-25,'reverse swing has not hit at 80 ms')
-  advance(10);assert.equal(player(a.send(),b.id).hp,maxHealth-50,'reverse swing hits at 90 ms')
+  if(stars<2)continue
+  advance(80);assert.equal(player(b.send(),b.id).hp,maxHealth-14,'reverse swing has not hit at 80 ms')
+  advance(10);assert.equal(player(a.send(),b.id).hp,maxHealth-28,'reverse swing hits at 90 ms')
+  if(stars===2){
+   advance(270);room._place(b.token,60,62)
+   assert.equal(player(a.send({weapon,attack:true}),a.id).combo,2)
+   advance(140);assert.equal(player(b.send(),b.id).hp,maxHealth-42)
+   continue
+  }
   advance(1310);room._place(b.token,60,63.5)
   a.send({weapon,attack:true,beamHeld:true})
   for(let i=0;i<15;i++){
    advance(240);a.send({weapon,beamHeld:true});b.send()
   }
   advance(50);const charged=a.send({weapon,beamRelease:true})
-  assert.equal(player(charged,a.id).combo,2)
-  assert.equal(player(charged,b.id).hp,maxHealth-50)
-  advance(50);assert.equal(player(b.send(),b.id).hp,maxHealth-50,'charged swing has not hit at 50 ms')
+  assert.equal(player(charged,a.id).combo,3)
+  assert.equal(player(charged,b.id).hp,maxHealth-28)
+  advance(50);assert.equal(player(b.send(),b.id).hp,maxHealth-28,'charged swing has not hit at 50 ms')
   advance(10);const hit=a.send()
-  assert.equal(player(hit,b.id).hp,maxHealth-95)
+  assert.equal(player(hit,b.id).hp,maxHealth-70)
   assert.ok(player(hit,b.id).vy>4)
   advance(100);assert.equal(player(a.send({weapon,attack:true}),a.id).attack,3)
  }
@@ -2295,13 +2301,13 @@ test('bow: hold to draw (1 s at 0★, 0.5 s at 1★), let go fully drawn to loos
  advance(60);a.send({weapon:'bow',beamHeld:true,rayAim:[60,.9,68]});advance(500)
  assert.ok(Math.abs(player(a.send({weapon:'bow',beamHeld:true,rayAim:[60,.9,68]}),a.id).bowDraw-.5)<.08)
  advance(60);a.send({weapon:'bow',beamHeld:false})
- // 1★ draws in half the time.
- advance(60);frame=c.send({weapon:'bow',beamHeld:true,rayAim:[60,.9,68]});for(let t=0;t<500;t+=50)advance(50)
+ // 1★ draws in 750 ms.
+ advance(60);frame=c.send({weapon:'bow',beamHeld:true,rayAim:[60,.9,68]});for(let t=0;t<750;t+=50)advance(50)
  frame=c.send({weapon:'bow',beamHeld:false,rayAim:[60,.9,68]})
  assert.equal(frame.repulsors.darts.length,1)
  for(let t=0;t<600;t+=50)advance(50)
  assert.equal(player(c.send({weapon:'bow'}),b.id).hp,maxHealth-64)
- assert.equal(bow.draw[0],1000);assert.equal(bow.draw[1],500)
+ assert.equal(bow.draw[0],1000);assert.deepEqual(bow.draw,[1000,750,500])
 })
 
 test('rifle tracer and damage follow the cursor even when the body faces another direction',()=>{
@@ -5232,4 +5238,50 @@ test('꿀팁봇은 좌표 없이 모바일 버튼으로 안내하고 전화에�
  a.send({phone:{do:'call',uid:'square-tips',mobile:true}})
  advance(1000)
  assert.ok(a.send().chat.some(m=>m.text==='꿀팁봇 · '+mobileTips[0]))
+})
+
+test('무기 성장표의 17종 68칸과 연타, 탄창, 롤러 속도',async()=>{
+ const {growth}=await import('../shared/growth.mjs')
+ const {magazine,comboHits}=await import('../shared/weapons.mjs')
+ const {rollStep}=await import('../shared/equipment.mjs')
+ assert.deepEqual(Object.keys(growth).sort(),Object.keys(weapons).sort())
+ for(const [id,rows] of Object.entries(growth)){
+  assert.equal(rows.length,4)
+  assert.ok(rows.every(([desc,dmg])=>desc.trim()&&dmg.trim()))
+  assert.equal(rows[0][1].split('+')[0],String(weapons[id].damage[0]))
+ }
+ for(const id of ['hammer','fist','baseball_bat','katana','baton'])
+  assert.deepEqual([0,1,2,3].map(n=>comboHits(id,n)),[1,2,3,3])
+ assert.deepEqual(magazine('ak47',1),{rounds:40,reload:5000})
+ assert.deepEqual(magazine('ak47',2),{rounds:40,reload:4000})
+ assert.deepEqual(magazine('uzi',3),{rounds:36,reload:2800})
+ assert.deepEqual(magazine('glock',3),{rounds:21,reload:1900})
+ const speed=n=>rollStep({yaw:0,speed:0},1,0,.1,n).z
+ assert.deepEqual([0,1,2,3].map(n=>Math.round(speed(n)/speed(0)*100)),[100,100,110,120])
+})
+test('3성 망치는 뒤에도 12 피해를 주고 한 번 누르면 8회까지만 회전한다',()=>{
+ const {room,advance,connect}=scenario(),weapon='hammer'
+ const a=connect('회전',{weapon,owned:[weapon],stars:{hammer:3}}),b=connect('뒤쪽')
+ room._place(a.token,60,60);room._place(b.token,60,58)
+ a.send({weapon,attack:true,beamHeld:true,yaw:0})
+ for(let i=1;i<=45;i++){
+  advance(100)
+  const frame=a.send({weapon,beamHeld:true,yaw:0})
+  assert.equal(player(frame,a.id).attack,Math.min(8,Math.floor((i+2)/5)))
+  if(i===4)assert.equal(player(frame,b.id).hp,maxHealth-12)
+ }
+ advance(60);assert.equal(player(a.send({weapon,beamRelease:true}),a.id).attack,8)
+})
+test('3성 활의 약한 추적은 빗나갈 화살을 근처 대상으로 휘게 한다',()=>{
+ function remaining(stars){
+  const {room,advance,connect}=scenario(),weapon='bow'
+  const a=connect('시위',{weapon,owned:[weapon],stars:{bow:stars}}),b=connect('옆쪽')
+  room._place(a.token,60,60);room._place(b.token,60.85,72)
+  a.send({weapon,beamHeld:true});advance(550)
+  a.send({weapon,beamHeld:false,rayAim:[60,.9,75]})
+  for(let i=0;i<10;i++)advance(50)
+  return player(b.send(),b.id).hp
+ }
+ assert.equal(remaining(2),maxHealth)
+ assert.equal(remaining(3),maxHealth-32)
 })

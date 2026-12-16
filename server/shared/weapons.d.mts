@@ -27,3 +27,6 @@ export function weaponProgress(copies:number):{stars:number;xp:number;needed:num
 export type Stars=Partial<Record<WeaponName,number>>
 export function comboHits(weapon:WeaponName,stars?:number):number
 export function startAttack(state:{attackReady:number;lastAttackAt:number;combo:number},weapon:WeaponName,time:number,slack?:number,stars?:number):number
+
+export function magazine(id:CompactGun|'ak47',stars?:number):{rounds:number;reload:number}
+export function holdMelee(id:WeaponName,stars:number):boolean
