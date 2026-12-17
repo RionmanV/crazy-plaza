@@ -5,3 +5,5 @@ export const blocks:BlockSpot[],garages:Garage[],basement:number,rampLength:numb
 export function rampPoint(g:Garage,u:number,v?:number):{x:number;z:number}
 export function parkingFloor(x:number,z:number):number
 export function inDistrict(x:number,z:number,pad?:number):boolean
+
+export const districtRoads:{width:number;points:number[][];color:string;kind:string;lanes:number}[]

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {box,cylinder} from '../core/shapes'
-import {playground} from '../../server/shared/terrain.mjs'
-import {swingFrame,seesaw,roundabout,swingXs,rideState} from '../../server/shared/plaza-interactions.mjs'
+import {playground,playOffsets} from '../../server/shared/terrain.mjs'
+import {swingFrame,seesaw,roundabout,swingXs,rideStates} from '../../server/shared/plaza-interactions.mjs'
 
 // 꼬마 놀이터: a soft rubber floor, a red-and-yellow swing frame with two swings, a blue seesaw on
 // a yellow pivot and a four-colour 뺑뺑이. The frame, pivot and floor are static (merged); the swings,
@@ -17,7 +17,10 @@ export class Playground{
  private readonly plank=new T.Group()
  private readonly spinner=new T.Group()
  private readonly root=new T.Group()
- constructor(s:T.Group,scene:T.Scene){
+ constructor(parent:T.Group,scene:T.Scene,private site=0){
+  const offset=playOffsets[site],s=new T.Group()
+  s.position.set(offset.x,0,offset.z);parent.add(s)
+  this.root.position.copy(s.position)
   this.root.userData.showOnMap=true
   const {x,z,r}=playground
   // Rubber floor: peach with a mint rim and a few round play spots.
@@ -64,7 +67,8 @@ export class Playground{
   scene.add(this.root)
  }
  update(viewerX:number,viewerZ:number,sees:(x:number,z:number,r:number)=>boolean=(px,pz,r)=>Math.hypot(viewerX-px,viewerZ-pz)<r){
-  const near=sees(playground.x,playground.z,90)
+  const rideState=rideStates[this.site]
+  const near=sees(playground.x+this.root.position.x,playground.z+this.root.position.z,90)
   this.root.visible=near
   if(!near)return
   this.swings.forEach((g,i)=>{g.rotation.x=-rideState.swings[i]})

@@ -5,7 +5,7 @@ import {parkWave,parkSurfStep,wavePeriod,parkCurrent,waveDistance,onDiveDeck,onD
 import {wrapSwing,swingAirDrag} from '../server/shared/playground-motion.mjs'
 /// <reference types="vite/client" />
 import * as T from 'three'
-import {canReachOutdoorParking,chooseInteraction,chooseVehicle,seats,turnCarousel,carouselSpeed,campfires,moveRides,rideState,aimCannons,seatIndexForSnapshot} from '../server/shared/plaza-interactions.mjs'
+import {canReachOutdoorParking,chooseInteraction,chooseVehicle,seats,turnCarousel,carouselSpeed,campfires,moveRides,rideStates,aimCannons,seatIndexForSnapshot} from '../server/shared/plaza-interactions.mjs'
 import {fireNear,snackPop,roastName} from '../server/shared/marshmallow.mjs'
 import {FountainCoins} from './weapons/FountainCoins'
 import {RepulsorFx} from './weapons/RepulsorFx'
@@ -22,7 +22,9 @@ import {MansionControls} from './ui/MansionControls'
 import {Phone} from './ui/Phone'
 import {PhotoCamera} from './ui/PhotoCamera'
 import {savePhoto} from './ui/PhotoAlbum'
-import {estates,estateAt,nearGarageDesk,mansionDoors,garageGround,inMansionGarage,mansion,mansionFixtures,mansionBookcaseDoor,mansionMusic,mansionLift} from '../server/shared/mansion.mjs'
+import {parkingFloor,basement as apartmentBase} from '../server/shared/residential.mjs'
+import {sectorAt} from '../server/shared/apartments.mjs'
+import {estates,estateAt,nearGarageDesk,mansionDoors,carGround,inMansionGarage,mansion,mansionFixtures,mansionBookcaseDoor,mansionMusic,mansionLift} from '../server/shared/mansion.mjs'
 import {apartmentLifts,apartmentOfSite} from '../server/shared/apartments.mjs'
 import {atObservatoryDeck,canSelectObservatoryFloor,observatoryScopeAt,type ObservatoryScope} from '../server/shared/observatory.mjs'
 import {nearCabinPanel} from '../server/shared/lift-cabin.mjs'
@@ -133,6 +135,8 @@ renderer.shadowMap.autoUpdate=false
 // Dev builds expose the renderer for checking draw calls (renderer.info.render.calls).
 // (Dev builds expose the renderer and friends at the end of this file, once the map is loaded.)
 const scene=new T.Scene()
+const garageClip=[new T.Plane(new T.Vector3(0,-1,0),-.08)]
+const garageBackdrop=new T.Color(0x202930)
 const trickFx=new TrickFx(scene)
 scene.background=new T.Color(0x84c6ef)
 // Fog in the sky's own colour (the same Color, so day and night carry it along): only the 3D view
@@ -682,7 +686,7 @@ function removeRemote(id:string,remote:Remote){
 // where the server put us and where we were when that command was sent.
 const history=new Map<number,{x:number;z:number;y:number;flying:boolean;yaw:number;speed:number;vx:number;vz:number}>()
 // The car we drive, predicted like our own position: where it is, its heading and speed.
-const drive={id:-1,kind:'car',x:0,z:0,yaw:0,speed:0,vx:0,vz:0,spin:0,cycle:0,pedaling:false,standing:false,pushCoast:false,backPushing:false,reverseCycle:0,parkSurf:0,course:-1}
+const drive={b1:false,id:-1,kind:'car',x:0,z:0,yaw:0,speed:0,vx:0,vz:0,spin:0,cycle:0,pedaling:false,standing:false,pushCoast:false,backPushing:false,reverseCycle:0,parkSurf:0,course:-1}
 let vy=0,swingCarry=0,swingCarryX=0 // our own vertical speed and momentum (z, x) after leaving a swing or the 뺑뺑이
 let diving=false,surfing=false
 // 크레이지 베이's giant slide: how far down the tube this duck is (-1 = not on it).
@@ -945,7 +949,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  if(remote.avatar instanceof Player){
   remote.avatar.setSpinner(remoteSeat?.kind==='spinner',snapshot.ridePush??0)
   remote.avatar.setCarousel(remoteSeat?.kind==='horse')
-  remote.avatar.setPlaygroundTilt(remoteSeat?.kind==='swing'?rideState.swings[remoteSeat.ride!]:undefined,remoteSeat?.kind==='seesaw'?rideState.tilt*remoteSeat.end!:undefined)
+  remote.avatar.setPlaygroundTilt(remoteSeat?.kind==='swing'?rideStates[remoteSeat.site??0].swings[remoteSeat.ride!]:undefined,remoteSeat?.kind==='seesaw'?rideStates[remoteSeat.site??0].tilt*remoteSeat.end!:undefined)
  }
  remote.avatar.setFlying(!!snapshot.flying,snapshot.flightMode==='iron',snapshot.flightBoost??0)
  if(remote.avatar instanceof Player){remote.avatar.setDiving(!!snapshot.diving,snapshot.vy??0);remote.avatar.setSwimming(!!snapshot.running&&(snapshot.car??-1)<0&&swimmingAt(snapshot.x,snapshot.y??0,snapshot.z));remote.avatar.setSurfing(!!snapshot.surfing||!!snapshot.swept||(snapshot.sliding??-1)>=0);remote.avatar.setRidePitch((snapshot.sliding??-1)>=0?rideAt(snapshot.ride??0,snapshot.sliding!).pitch:0)}
@@ -1084,7 +1088,7 @@ renderer.setAnimationLoop((now:number)=>{
  const estateLift=liftConnected||network.state==='retry'?network.mansion.lift:null
  const observatoryRider=!!estateLift&&network.mansion.liftSite==='observatory'
  const nearLiftPanel=liftConnected&&!!estateLift&&byLiftPanel(self??pos)
- const nearGarage=network.state==='online'&&nearGarageDesk(pos)
+ const nearGarage=network.state==='online'&&(nearGarageDesk(pos)||!!sectorAt(pos))
  mansionControls.update(estateLift===network.mansion.lift?network.mansion:{...network.mansion,lift:null},nearGarage,nearLiftPanel)
  const canMove=playing&&!self?.climbing&&network.state!=='locked'&&network.state!=='replaced'&&!pickerOpen&&!settingsDialog.open&&!map.blocked&&!emoteWheel.isOpen&&!frozen&&!talkDialog.open&&!estateLift&&!mansionControls.garageOpen&&!camera.scoping&&!photoCamera.open&&!phone.typing
  // The phone open (looking at it) still lets the duck do everything: E, F, attacks, skills, jumps.
@@ -1171,6 +1175,10 @@ renderer.setAnimationLoop((now:number)=>{
  turnCarousel(clockAngle)
  const rides=network.rides,snapshotAge=network.ridesAt?Math.max(0,(now-network.ridesAt)/1000):Infinity
  const rideAge=network.ridesAt?Math.min(snapshotAge,.12):0
+ const poses=[rides,...rides.courts??[]]
+ rideStates.forEach((rideState,site)=>{
+ const rides=poses[site]
+ if(!rides)return
  for(let i=0;i<2;i++){
   const swing=rides.swings[i]+rides.swingRates[i]*rideAge
   const error=wrapSwing(swing-rideState.swings[i])
@@ -1181,7 +1189,8 @@ renderer.setAnimationLoop((now:number)=>{
  const predicted=rideState.turn+(snapshotAge<.22?rides.spinRate*dt:0),serverTurn=rides.turn+rides.spinRate*rideAge
  const turnError=Math.atan2(Math.sin(serverTurn-predicted),Math.cos(serverTurn-predicted))
  rideState.turn=(predicted+turnError*(1-Math.exp(-23*dt)))%(Math.PI*2)
- moveRides()
+ moveRides(rideState,site)
+ })
  aimCannons(rides.cannons?.map(c=>c[0])??[]);cannonView.aims=rides.cannons??[]
  const seat=seats[seatIndexForSnapshot(self)]
  const honk=!!(canAct&&riding&&self?.seat===0&&hasHorn(riding)&&self.hp>0)
@@ -1208,7 +1217,7 @@ renderer.setAnimationLoop((now:number)=>{
  player.setSeated(!!seat,seat?.kind==='bed')
  player.setSpinner(seat?.kind==='spinner',steer)
  player.setCarousel(seat?.kind==='horse')
- player.setPlaygroundTilt(seat?.kind==='swing'?rideState.swings[seat.ride!]:undefined,seat?.kind==='seesaw'?rideState.tilt*seat.end!:undefined)
+ player.setPlaygroundTilt(seat?.kind==='swing'?rideStates[seat.site??0].swings[seat.ride!]:undefined,seat?.kind==='seesaw'?rideStates[seat.site??0].tilt*seat.end!:undefined)
  const running=canMove&&input.run, alive=(!self||self.hp>0)
  const rolling=!jetBall&&!swept&&!seat&&!flight.flying&&canAct&&alive&&weapon==='roller'&&input.attackHeld&&(self?.car??-1)<0&&pos.y<.4&&dodgeLeft<=0
  if(rolling&&!roller.active){roller.yaw=player.root.rotation.y;roller.speed=0}
@@ -1346,7 +1355,7 @@ renderer.setAnimationLoop((now:number)=>{
    else if(target?.kind==='clerk'){centerDesk.show(clerks[target.id].id);clerkBots[target.id].bot.emote('wave');interacting=false}
    else if(target?.kind==='dealer'){shop.showDealer(network.gold,network.trade,arsenal.gear);dealerView.bot.emote('wave');interacting=false}
    else if(target?.kind==='hideTrader'){hideShop.show(self?.hideBag??{tiger:0,leopard:0,bear:0});traderView?.duck.emote('wave');interacting=false}
-   else if(target?.kind==='mansionGarage'&&!snackHeld){mansionControls.showGarage();interacting=false}
+   else if(target?.kind==='mansionGarage'&&!snackHeld){mansionControls.showGarage(sectorAt(pos)?.number);interacting=false}
    else if(target?.kind==='aiduck'){
     const duck=network.players.find(p=>p.npc==='aiduck'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)
     if(duck){if(duckMenu.who===duck.id)duckMenu.close();else duckMenu.show(duck.id)}
@@ -1422,7 +1431,7 @@ renderer.setAnimationLoop((now:number)=>{
    // 자율 주행 (the car drives itself): follow the server's car until a key takes over.
    if(inCar&&seat===0&&!riding?.display&&!(riding?.auto&&!gas&&!steer)){
     if(drive.id!==self!.car){
-     drive.id=self!.car!;Object.assign(drive,{kind:riding?.kind??'car',x:riding?.x??pos.x,z:riding?.z??pos.z,yaw:riding?.yaw??0,
+     drive.id=self!.car!;Object.assign(drive,{b1:!!riding?.b1,kind:riding?.kind??'car',x:riding?.x??pos.x,z:riding?.z??pos.z,yaw:riding?.yaw??0,
       speed:riding?.speed??0,vx:riding?.vx??0,vz:riding?.vz??0,spin:riding?.spin??0,cycle:riding?.cycle??0,
       pedaling:!!riding?.pedaling,standing:!!riding?.standing,pushCoast:!!riding?.pushCoast,
       backPushing:!!riding?.backPushing,reverseCycle:riding?.reverseCycle??0,parkSurf:riding?.parkSurf??0,course:riding?.course??-1})
@@ -1433,10 +1442,10 @@ renderer.setAnimationLoop((now:number)=>{
     // Bounce off the others where we last saw them; the server moves them.
     if(isAquatic(drive))surfCraft(drive,waveFront,dt,network.doors)
     else bumpVehicles([drive,...network.cars.filter(c=>c.id!==drive.id&&!isAquatic(c)).map(c=>({...c}))],network.doors)
-    pos.x=drive.x;pos.z=drive.z;pos.y=isAquatic(drive)?aquaticY(drive):garageGround(drive.x,drive.z)
+    pos.x=drive.x;pos.z=drive.z;pos.y=isAquatic(drive)?aquaticY(drive):carGround(drive)
    }else if(inCar){
     drive.id=-1
-    if(riding){pos.x=riding.x;pos.z=riding.z;pos.y=isAquatic(riding)?aquaticY(riding):garageGround(riding.x,riding.z)}
+    if(riding){pos.x=riding.x;pos.z=riding.z;pos.y=isAquatic(riding)?aquaticY(riding):carGround(riding)}
    }else if(inBus){
     drive.id=-1
     const bus=network.cars.find(c=>c.id===busId)
@@ -2039,9 +2048,15 @@ renderer.setAnimationLoop((now:number)=>{
  // A photo is drawn at photoRatio (kept here, whatever resized the screen in between).
  if(photoShot&&renderer.getPixelRatio()!==photoRatio){renderer.setPixelRatio(photoRatio);renderer.setSize(innerWidth,innerHeight,false)}
  warmCells(renderer,scene,camera.focus,now,frameGap,frameLimit?1000/frameLimit:1000/60)
+ const indoorGarage=pos.y<-.48&&parkingFloor(pos.x,pos.z)===apartmentBase
+ const oldPlanes=renderer.clippingPlanes,oldBackground=scene.background
+ if(indoorGarage){renderer.clippingPlanes=garageClip;scene.background=garageBackdrop}
  try{
   stealthFx.render(renderer,stealthRoots,now,()=>renderCulled(renderer,scene,camera.active))
- }finally{pos.sub(walkEase)}
+ }finally{
+  renderer.clippingPlanes=oldPlanes;scene.background=oldBackground
+  pos.sub(walkEase)
+ }
  // The photo is taken straight after the scene is drawn (before anything else draws on top).
  if(photoShot&&--photoFrames<=0){const done=photoShot;photoShot=null;renderer.domElement.toBlob(done,'image/png')}
  gadgetFx.renderViews(renderer,camera.active)

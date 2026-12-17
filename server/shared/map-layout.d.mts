@@ -15,7 +15,7 @@ export type Placement=Point&({id:string;kind:'home'|'mansion';number:number;styl
 export type RoadLayer=-2|-1|0|1|2
 export type RoadPlacement={id:string;kind:RoadType;width:number;lanes?:number;layer?:RoadLayer;curve?:boolean;closed?:boolean;points:[number,number][]}
 export type LandmarkId='observatory'|'stepPiano'|'trampolinePark'|'stage'|'carousel'|'playground'|'maze'|'flowerClock'|'waterGarden'|'starlightLake'|'reedsLake'|'pond'|'camp'|'windmill'|'eastSpring'|'forestSpring'|'botShop'|'dealerShop'|'boardCafe'|'center'|'dungeon'|'napCarpet'|'christmasTree'|'charity'|'market'|'arena'|'fountain'
-export type HomeId='villa1'|'villa2'|'villa3'|'mansion'
+export type HomeId=`park-${number}`|'villa1'|'villa2'|'villa3'|'mansion'
 export type FixedNpcId='bell'|'grandma'
 export const fixedNpcIds:readonly FixedNpcId[]
 export function fixedNpcAt(id:FixedNpcId,layout?:Layout):Point
@@ -62,3 +62,6 @@ export function landmarkPosition(id:LandmarkId,layout?:Layout):Point
 export function sceneryKey(kind:SceneryKind,x:number,z:number):string
 export function sceneryAt(kind:SceneryKind,x:number,z:number,layout?:Layout):(Point&{yaw?:number})|undefined
 export function namedRoad(key:string):{name:string;closed?:boolean;minWidth?:number;maxWidth?:number}|undefined
+
+export const districtLots:(Point&{number:number;kind:'apartmentA'|'apartmentB';id:string})[]
+export function lotPosition(lot:typeof districtLots[number],p:Point):Point

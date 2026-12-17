@@ -19,7 +19,7 @@ import type {PropSnapshot} from '../../server/shared/props.mjs'
 import type {RideMotion} from '../../server/shared/cars.mjs'
 import type {ChiefVisit} from '../../server/shared/chief-gift.mjs'
 import {createMirror,applyFrame,type Frame,type FarMark} from '../../server/shared/netsync.mjs'
-export type CarSnapshot={id:number;kind?:string;display?:boolean;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;horn?:boolean;highBeam?:boolean;cabinLight?:boolean;crashes?:number;crash?:number;heldBy?:string|null
+export type CarSnapshot={b1?:boolean;id:number;kind?:string;display?:boolean;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;horn?:boolean;highBeam?:boolean;cabinLight?:boolean;crashes?:number;crash?:number;heldBy?:string|null
  // 내 차: the owner's duck id and name (public cars: null). auto: where it drives itself to (자율 주행).
  owner?:string|null;ownerName?:string|null;parkedAt?:unknown;frontSeats?:[boolean,boolean];course?:number;auto?:{goal:[number,number];route:[number,number][];at?:number}|null;taxi?:TaxiView
  // 버스 노선 (shared/buses.mjs): its line number and the stop it waits at (null on the way).
@@ -238,7 +238,7 @@ export class PlazaNetwork {
  dayAt=0
  // The carousel's angle in the last snapshot, and when it came (it turns on between them).
  spin=0
- rides={swings:[0,0],swingRates:[0,0],tilt:0,tiltRate:0,turn:0,spinRate:0,cannons:[] as [number,number,number?][]}
+ rides={courts:[] as import('../../server/shared/playground-motion.mjs').PlaygroundPose[],swings:[0,0],swingRates:[0,0],tilt:0,tiltRate:0,turn:0,spinRate:0,cannons:[] as [number,number,number?][]}
  ridesAt=0
  spinAt=0
  parkMs=0

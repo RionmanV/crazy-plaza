@@ -446,6 +446,7 @@ export const stage = {...at('stage'),w:19,d:15}
 export const carousel = {...at('carousel'),r:15}
 // 꼬마 놀이터: just east of the carousel plaza, joined to it by a short path.
 export const playground = {...at('playground'),r:11}
+export const playOffsets=[{x:0,z:0},...courts.map(([x,z])=>({x:centralPark.x+x-playground.x,z:centralPark.z+z-playground.z}))]
 export const swingFrame = {x:playground.x-1,z:playground.z-5.5,half:2.6,top:2.75,rope:2.05}
 export const seesaw = {x:playground.x-2.5,z:playground.z+4.5,half:2,pivot:.5}
 export const roundabout = {x:playground.x+5,z:playground.z+1,r:1.75,ring:1.52,top:.3}
@@ -479,7 +480,7 @@ export const bouncePads = [
  {x:20,z:200,r:3.6,velocity:16.8},
  {x:29.5,z:193,r:2.6,velocity:14.6},{x:10.5,z:193,r:2.6,velocity:14.6},
  {x:29.5,z:208,r:2.6,velocity:15.4},{x:10.5,z:208,r:2.6,velocity:15.4},
- ...courts.flatMap(([x,z])=>[-1,1].map(s=>({x:centralPark.x+x+s*4,z:centralPark.z+z-2,r:2.8,velocity:13}))),
+ ...courts.flatMap(([x,z])=>[[-7,-.6],[6,-6]].map(([u,v])=>({x:centralPark.x+x+u,z:centralPark.z+z+v,r:2.55,velocity:13}))),
 ].map((pad,i)=>i>0&&i<6?{...pad,x:pad.x+trampolinePark.x-20,z:pad.z+trampolinePark.z-200}:pad)
 export const springs = [
  {...at('eastSpring'),r:4.15},

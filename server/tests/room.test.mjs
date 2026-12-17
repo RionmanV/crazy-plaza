@@ -5344,3 +5344,37 @@ test('정글 나무집 사다리 왕복과 침대, 내려갈 때 낙하 피해 �
   assert.equal(fall.hp,maxHealth-5);assert.equal(fall.hit,1);assert.equal(fall.hitWeapon,'fall')
  }
 })
+
+test('별빛마을 단지 소유자만 B1 해당 섹터에서 빈 칸에 보유 차를 소환한다',async()=>{
+ const {sectors,apartmentHomes,apartmentFurniture}=await import('../shared/apartments.mjs')
+ const {homeAt}=await import('../shared/homes.mjs')
+ const {carGround}=await import('../shared/mansion.mjs')
+ const {carBlocked}=await import('../shared/cars.mjs')
+ assert.equal(apartmentHomes.length,114)
+ const {chooseInteraction}=await import('../shared/plaza-interactions.mjs')
+ for(const s of sectors){
+  assert.equal(chooseInteractionForDesk(s)?.kind,'mansionGarage')
+  for(const b of s.bays)assert.ok(!carBlocked({...b,kind:'car'},b.x,b.z,b.yaw,[]))
+ }
+ function chooseInteractionForDesk(s){return chooseInteraction({...s,z:s.z+1},[],[])}
+ for(const f of apartmentFurniture.filter(f=>f.kind==='bed')){
+  const home=homeAt(f.x,f.z,f.y)
+  if(home)assert.ok(apartmentHomes.some(h=>h.id===home))
+ }
+ const {room,advance,connect}=scenario()
+ room.setHomes([{home:'apt201-801',price:35000,owner:'a',guests:[{id:'b'}]},{home:'apt202-101',price:35000,owner:'c'}])
+ const s=sectors.find(s=>s.number===201),other=sectors[0]
+ const summon={mansion:{car:'myCar',bay:0}}
+ const call=(p,desk)=>{
+  room._place(p.token,desk.x,desk.z+1,desk.y);advance(750)
+  p.send(summon);advance(80)
+  return p.send().cars.find(c=>c.owner===p.id)
+ }
+ const [a,b,c]=['a','b','c'].map(uid=>connect(uid,{uid,gear:['myCar']}))
+ assert.ok(!call(b,s),'방문객')
+ assert.ok(!call(a,other),'다른 단지')
+ const car=call(a,s)
+ assert.ok(car&&Math.abs(car.x-s.bays[0].x)<.1)
+ assert.equal(carGround(car),s.y)
+ assert.ok(!call(c,s),'사용 중인 칸')
+})

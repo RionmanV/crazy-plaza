@@ -62,7 +62,9 @@ export class MansionControls{
   if(!this.panelOpen||!button||button.disabled)return
   this.send({floor});this.closePanel()
  }
- showGarage(){this.garage.hidden=false;this.refreshCars();this.picker.focus()}
+ showGarage(sector?:number){
+  this.garage.querySelector('h2')!.textContent=sector?sector+'동 B1 · 입주자 주차장':'지하 주차장'
+  this.garage.hidden=false;this.refreshCars();this.picker.focus()}
  closeGarage(){this.garage.hidden=true}
  private refreshCars(){
   const cars=this.cars(),key=cars.join(',')

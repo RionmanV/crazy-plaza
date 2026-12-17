@@ -14,6 +14,7 @@ import {Shops} from './Shops'
 import {Jungle} from './Jungle'
 import {Swamps} from './Swamps'
 import {Plazas} from './Plazas'
+import {playOffsets} from '../../server/shared/terrain.mjs'
 import {Playground} from './Playground'
 import {StepPiano} from './StepPiano'
 import {buildDungeonYard} from './DungeonYard'
@@ -67,7 +68,7 @@ export class World {
  private city!:City
 
  private plazas!:Plazas
- private playground!:Playground
+ private playground!:Playground[]
  piano!:StepPiano
  winter!:WinterScene
  private christmas!:ChristmasTree
@@ -118,7 +119,7 @@ export class World {
   this.fires=campfires.map(({x,z})=>new Campfire(s,scene,x,z))
   scene.add(this.fireLight)
   this.plazas=new Plazas(s,scene)
-  this.playground=new Playground(s,scene)
+  this.playground=playOffsets.map((_,i)=>new Playground(s,scene,i))
   this.piano=new StepPiano(s,scene)
   buildDungeonYard(s)
   await step(.52,'빌딩을 올리는 중…')
@@ -553,7 +554,7 @@ export class World {
   this.city.update(dt)
 
   this.plazas.update(dt,this.viewerX,this.viewerZ,sees)
-  this.playground.update(this.viewerX,this.viewerZ,sees)
+  for(const yard of this.playground)yard.update(this.viewerX,this.viewerZ,sees)
   this.christmas.update(dt,this.viewerX,this.viewerZ,sees)
   this.shops.update(dt)
   this.waterpark.setSubmerged(submerged)

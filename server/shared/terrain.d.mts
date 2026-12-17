@@ -69,3 +69,5 @@ export const ringRoad:EditableRoad&{closed:true}
 export const defaultPlazaRing:[number,number][]
 export const plazaRing:[number,number][]
 export function closedCurve(points:readonly (readonly number[])[],step?:number):number[][]
+
+export const playOffsets:{x:number;z:number}[]

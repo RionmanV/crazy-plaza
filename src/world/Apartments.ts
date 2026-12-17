@@ -87,7 +87,7 @@ export class Apartments{
   }
   apartmentLevels.forEach((y,floor)=>{
    this.facade(frame[floor],...near[floor],floor,y)
-   this.floors(rooms[floor],y)
+   this.floors(rooms[floor],y,s>1)
    this.lamps(lamps[floor],y)
    this.hallDetails(rooms[floor][1],floor,y)
    this.blocksInPlace(caps[floor],y)
@@ -175,8 +175,18 @@ export class Apartments{
   box(frameGroup,0xb7ae9f,0,.03,0,W*2+1.6,.06,D*2+1.6).castShadow=false
   box(nearGroup,0xc9c1b3,0,.07,D+2.2,7.4,.04,4.4).castShadow=false
   box(nearGroup,0x8c857b,0,.1,D+.6,2.8,.02,1).castShadow=false
+  if(s>1){
+   for(const side of [-1,1]){
+    for(let i=0;i<5;i++)box(nearGroup,0x774d38,side*(2.42+.12*i),1.53,D+2.21,.062,3.04,.14)
+    box(nearGroup,warm,side*2,2.99,D+1.22,.2,.055,1.9)
+    box(nearGroup,0x2b5451,side*2.46,.27,D+.76,.86,.54,1.25)
+    box(nearGroup,0x52905b,side*2.46,.71,D+.76,.76,.46,1.1)
+   }
+   box(nearGroup,0x21494b,0,3.28,D+1.16,6.5,.43,2.36)
+   box(nearGroup,0xd6ad65,0,3.53,D+1.16,6.55,.09,2.4)
+  }
   const sign1=new T.Mesh(new T.PlaneGeometry(4.2,.55),sign('별빛마을 '+label,s>1?'#28514e':'#4d6470','#fff6dc',512,68))
-  sign1.position.set(0,3.18,D+2.31);nearGroup.add(sign1)
+  sign1.position.set(0,3.28,D+2.38);nearGroup.add(sign1)
  }
  // One storey's outside: plinth, the band at its floor, corner pilasters, the hall's warm panel up
  // the front, and windows. Faces: front (z +D) and east (x +W) go with the near walls.
@@ -246,7 +256,22 @@ export class Apartments{
   }else at(0,-h/2-.12,out*(thick/2+.08),w+.3,.06,.18,trim).castShadow=false
  }
  // Wood in the rooms, tile in the 부엌 and 화장실, stone in the hall.
- private floors(rooms:T.Object3D[],y:number){
+ private floors(rooms:T.Object3D[],y:number,suite:boolean){
+  if(suite){
+   for(const flat of [0,1]){
+    const side=flat?1:-1,g=rooms[flat*2]
+    box(g,wood,side*10,y+.012,0,11.68,.024,19.58)
+    box(g,tile,side*11.55,y+.027,.5,8.46,.02,6.65)
+    box(g,0xadc5bc,side*13.8,y+.028,-5.3,4.1,.02,4.35)
+    box(g,0x99b1a2,side*14,y+.032,6.85,3.43,.02,4.82)
+    box(g,0xdac9b0,side*5.53,y+.03,-.42,2.76,.02,4.36)
+    for(let i=0;i<8;i++)box(g,0x995d3a,side*(4.44+i*.3),y+1.49,2.16,.09,2.97,.1)
+    for(const u of [5.55,6.65]){
+     box(g,trim,side*(4+u),y+2.91,.65,.03,1.05,.03)
+     box(g,warm,side*(4+u),y+2.35,.65,.52,.16,.49)
+    }
+   }
+  }else
   for(const flat of [0,1])for(const [name,room] of Object.entries(apartmentRooms)){
    const a=flatToLocal(flat,room.u[0],room.v[0]),b=flatToLocal(flat,room.u[1],room.v[1])
    const tiled=name==='kitchen'||name==='bath'

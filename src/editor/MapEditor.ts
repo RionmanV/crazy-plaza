@@ -9,7 +9,10 @@ import {editRoadSpec,lakeBank,lakeIds,layPlazaRoads,terrainRegions,nearestOnLine
 import {asphaltMarkings,compareSurfaces,inRoadDash,joinsRoad,offsetEdge,roadSurfaces} from '../world/RoadSurfaces'
 import {distanceToLine} from '../../server/shared/curve.mjs'
 import {baseCarSpawns,vehicleName,vehicles} from '../../server/shared/cars.mjs'
-import {baseShops,shopKinds} from '../../server/shared/shops.mjs'
+import {districtLots,lotPosition} from '../../server/shared/map-layout.mjs'
+import {districtRoads,courts,parkTrees,park as centralPark,garages,rampPoint,rampLength,inDistrict} from '../../server/shared/residential.mjs'
+import {halls as allHalls} from '../../server/shared/realty.mjs'
+import {shops as allShops,baseShops,shopKinds} from '../../server/shared/shops.mjs'
 import {baseHalls,homeKinds,villagePlots,parkingOffset,parkingSpace} from '../../server/shared/realty.mjs'
 import {baseVillaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {mansionHome} from '../../server/shared/mansion.mjs'
@@ -184,6 +187,7 @@ function asset(name:string){
 // ---- The layout: as edited, and as last written to the project file ----
 const numbers=new Map(villagePlots.map((plot,i)=>[houseKey(plot),i+1]))
 const baseObjects:MapObject[]=[
+ ...districtLots.map(a=>({...a,label:a.number+'동 · '+(a.number<200?'A':'B'),yaw:0,source:'homes' as const})),
  ...baseHouses.map((home,i):MapObject=>({id:houseKey(home),kind:numbers.has(houseKey(home))?'home':'house',number:numbers.get(houseKey(home)),x:home[0],z:home[1],yaw:0,style:i%4,source:'houses'})),
  ...baseCarSpawns.filter(editableVehicle).map(car=>({...car,id:vehicleKey(car),source:'vehicles' as const})),
  ...shopTemplates.map(shop=>({id:shop.kind,kind:shop.kind,x:shop.x,z:shop.z,yaw:'yaw'in shop?shop.yaw??0:0,source:'shops' as const})),
@@ -575,6 +579,15 @@ function drawLook(object:MapObject,x:number,z:number){
  }
  const kind=object.kind,sprite=asset((kind==='house'||kind==='home'?'house'+(object.style??0):kind)+'-top'),span=spanOf(kind)*scale
  ctx.save();ctx.translate(x,z);ctx.rotate(-object.yaw)
+ if(kind==='apartmentB'&&!sprite){
+  ctx.save();ctx.scale(scale,scale)
+  ctx.fillStyle='#345655';ctx.fillRect(-24,-15,48,30)
+  ctx.fillStyle='#baa990';ctx.fillRect(-22,-14,44,28)
+  ctx.fillStyle='#e8d9b9';ctx.fillRect(-6,-13,12,7)
+  ctx.fillStyle='#28514e';ctx.fillRect(-5,14,10,4)
+  for(const s of [-1,1]){ctx.fillStyle='#e5dfd5';ctx.fillRect(s*16-3,14,6,2)}
+  ctx.restore()
+ }
  if(kind==='fountain'){disc(0,0,5.6*scale,'#d4b792');disc(0,0,5.35*scale,'#f0dbb6')}
  if(kind==='pond')disc(0,0,(pond.r+.7)*scale,'#c6ae83')
  if(kind==='home'){
@@ -637,6 +650,33 @@ function paint(){
  const same=(a:Selection|undefined,b:Selection)=>!!a&&a.type===b.type&&('key'in a?a.key:'id'in a?a.id:'')===('key'in b?b.key:'id'in b?b.id:'')
  const highlighted=(choice:Selection)=>same(selection,choice)?2:same(hover,choice)?1:0
  paintRoads(min,max)
+ // 편집기의 배경 그림이 오래됐어도 고정 도로와 지하 진입로를 같은 좌표에 그린다.
+ if(inDistrict((min.x+max.x)/2,(min.z+max.z)/2,Math.max(max.x-min.x,max.z-min.z)/2+60)){
+  ctx.save()
+  for(const r of districtRoads)styledRoad(r.points,r.width,r.kind,r.color,r.lanes)
+  const {x,z}=centralPark
+  for(const [u,v] of parkTrees)disc(...screen(x+u,z+v),2.3*scale,'#568454')
+  line([[x,z-99],[x,z-44]],6,'#e3d0ad');line([[x,z+44],[x,z+137]],6,'#e3d0ad')
+  for(const [dz,span] of [[-82,105],[92,109],[137,84]])line([[x-span,z+dz],[x+span,z+dz]],4,'#dec59e')
+  for(const [u,v] of courts){
+   disc(...screen(x+u,z+v),11*scale,'#5bb4aa')
+   disc(...screen(x+u,z+v),9.8*scale,'#f6c582')
+   for(const [a,b] of [[-7,0],[6,-6],[5,1]])disc(...screen(x+u+a,z+v+b),2*scale,'#d96849')
+  }
+  disc(...screen(x,z),10*scale,'#f4d7a1')
+  ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle'
+  for(const g of garages.filter(g=>g.side)){
+   const a=rampPoint(g,0),b=rampPoint(g,rampLength)
+   line([[a.x,a.z],[b.x,b.z]],9,'#405468')
+   if(scale>=.65){ctx.fillStyle='white';ctx.fillText('P ↓',...screen((a.x+b.x)/2,a.z))}
+  }
+  for(const h of [...allHalls,...allShops].filter(h=>inDistrict(h.x,h.z))){
+   const [sx,sy]=screen(h.x,h.z)
+   ctx.fillStyle=colors[h.kind]??'#bb9065';ctx.fillRect(sx-scale*5,sy-scale*5,scale*10,scale*10)
+   if(scale>1){ctx.fillStyle='#272727';ctx.fillText(shopLabels.get(h.kind)??h.kind,sx,sy)}
+  }
+  ctx.restore()
+ }
  for(const lake of currentWater.lakes)disc(...screen(lake.x,lake.z),lake.r*scale,'#579ca3')
  line(nextRiver.points,nextRiver.width,'#579ca3')
  ctx.lineCap='butt'
@@ -843,7 +883,8 @@ function showSelection(){
 // ---- Editing ----
 function move(object:MapObject,point:Point,yaw=object.yaw,batch=false){
  if(object.source==='scenery'&&!layout.scenery[object.id]&&Object.keys(layout.scenery).length>=512){status.textContent='한 파일에서 소품은 512개까지 옮길 수 있어요.';return}
- const position=clampPosition(point.x,point.z)
+ const lot=districtLots.find(l=>l.id===object.id)
+ const position=lot?lotPosition(lot,point):clampPosition(point.x,point.z)
  object.x=+position.x.toFixed(2);object.z=+position.z.toFixed(2);object.yaw=+(((yaw%(2*Math.PI))+2*Math.PI)%(2*Math.PI)).toFixed(4)
  const {x,z}=object
  if(object.source==='houses')layout.houses[object.id]={x,z,style:object.style}
@@ -918,7 +959,7 @@ function duplicateSelected(){
  layout.additions.push(copy)
  rebuild();selection={type:'object',key:'additions:'+id};commit(withObjectParticle(fullName(object))+' 복제했어요.')
 }
-const canDelete=(object:MapObject)=>['additions','houses','vehicles','shops','homes','jungle'].includes(object.source)||
+const canDelete=(object:MapObject)=>!districtLots.some(a=>a.id===object.id)&&['additions','houses','vehicles','shops','homes','jungle'].includes(object.source)||
  object.source==='scenery'&&['tree','boulder','bush'].includes(object.kind)
 function removeSelected(){
  const object=selectedObject(),road=selectedRoad(),base=selectedBase()
@@ -1030,7 +1071,7 @@ function addGroup(label:string,tools:readonly (Tool|LandmarkId|'mansion'|'river'
    const swatch=document.createElement('span');swatch.className=kind==='loop'?'swatch loop':'swatch';swatch.style.setProperty('--asset-color',kind==='river'?'#579ca3':kind==='asphalt'?'#4b4d51':roadTypes[kind==='loop'?'paved':kind])
    button.append(swatch);text.textContent=kind==='river'?riverName:kind==='loop'?'둘레길 (호숫길)':roadNames[kind]
   }else{
-   const url=imageUrl((kind==='home'||kind==='house'?'house0':kind)+'-icon')??imageUrl(kind+'-top')
+   const url=imageUrl((kind==='home'||kind==='house'?'house0':kind==='apartmentB'?'apartmentA':kind)+'-icon')??imageUrl(kind+'-top')
    if(url){const image=new Image();image.alt='';image.src=url;button.append(image)}
    else{const block=document.createElement('span');block.className='block';block.style.setProperty('--asset-color',jungleIcons[kind]?.color??colorOf(kind));button.append(block)}
    text.textContent=nameFor(kind as Kind)
@@ -1467,6 +1508,9 @@ roadLayer.onchange=()=>{
 }
 
 // ---- View and files ----
+get('star-town').onclick=()=>{
+ center={...centralPark};scale=Math.min(width/375,height/375);keepView();draw()
+}
 get('home').onclick=()=>{center={x:0,z:0};scale=3;keepView();draw()}
 get('jungle-view').onclick=()=>{
  center={x:jungleArea.x,z:jungleArea.z}

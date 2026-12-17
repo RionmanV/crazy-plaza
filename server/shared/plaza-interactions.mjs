@@ -1,5 +1,5 @@
 import {canReachCar,freeSeat,isTube} from './cars.mjs'
-import {camps,tents,treeHouses,carousel,swingFrame,seesaw,roundabout} from './terrain.mjs'
+import {camps,tents,treeHouses,carousel,playOffsets,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {createPlayground} from './playground-motion.mjs'
 
 import {clearAt,groundAt,houseAt,houses,props,doors,marshmallowBoxes,fountainSite} from './world.mjs'
@@ -14,7 +14,7 @@ import {hideTrader} from './jungle.mjs'
 import {estates,mansionSeats,mansionFurniture,mansionInteractionPoints} from './mansion.mjs'
 import {villaSeats,villaFurniture,villaInteractionPoints} from './villas.mjs'
 import {observatoryInteractionPoints} from './observatory.mjs'
-import {apartmentSeats,apartmentFurniture,apartmentInteractionPoints} from './apartments.mjs'
+import {sectorAt,apartmentSeats,apartmentFurniture,apartmentInteractionPoints} from './apartments.mjs'
 import {napSpots} from './nap.mjs'
 import {nearDealer,dealerBot} from './dealer.mjs'
 import {halls,nearKeeper,hallKeeper,parkingSpots,parkingReach} from './realty.mjs'
@@ -100,14 +100,16 @@ turnCarousel(0)
 // 꼬마 놀이터: turns the simulated equipment angles into seat positions.
 export {swingFrame, seesaw, roundabout}
 export const swingXs = [swingFrame.x - 1.05, swingFrame.x + 1.05]
-export const rideState = createPlayground()
+export const rideStates=playOffsets.map(()=>createPlayground())
+export const rideState=rideStates[0]
 const rideSeats = [
  ...swingXs.map((x, i) => ({x, z: swingFrame.z, y: .7, yaw: 0, reach: 1.7, kind: 'swing', ride: i})),
  ...[-1, 1].map(end => ({x: seesaw.x + end * 1.75, z: seesaw.z, y: .75, yaw: end > 0 ? -Math.PI / 2 : Math.PI / 2, reach: 1.6, kind: 'seesaw', ride: 2, end})),
  ...[0, 1, 2, 3].map(slot => ({x: 0, z: 0, y: roundabout.top + .38, yaw: 0, reach: 1.7, kind: 'spinner', ride: 3, slot}))
 ]
 export const firstRideSeat = seats.length
-seats.push(...rideSeats)
+const rideGroups=playOffsets.map(({x,z},site)=>rideSeats.map(s=>({...s,site,x:s.x+x,z:s.z+z})))
+seats.push(...rideGroups.flat())
 // 워터 놀이터: a stool behind each water cannon. It swings round with the cannon (aimCannons).
 export const firstCannonSeat = seats.length
 seats.push(...waterCannons.map((w, cannon) => ({...cannonSeat(w, w.yaw), y: w.y + .55, yaw: w.yaw, reach: 1.7, kind: 'cannon', cannon, ...(w.y ? {minY: w.y - .3} : {})})))
@@ -147,24 +149,25 @@ export function seatIndexForSnapshot(player) {
  }
  return best
 }
-export function moveRides({swings,tilt,turn}=rideState) {
- for (const seat of rideSeats) {
+export function moveRides({swings,tilt,turn}=rideState,site=0) {
+ const offset=playOffsets[site]
+ for (const seat of rideGroups[site]) {
   if (seat.kind === 'swing') {
    const a = swings[seat.ride]
-   seat.z = swingFrame.z + Math.sin(a) * swingFrame.rope
+   seat.z = offset.z+swingFrame.z + Math.sin(a) * swingFrame.rope
    seat.y = swingFrame.top - Math.cos(a) * swingFrame.rope
   } else if (seat.kind === 'seesaw') {
-   seat.x = seesaw.x + seat.end * 1.75 * Math.cos(tilt)
+   seat.x = offset.x+seesaw.x + seat.end * 1.75 * Math.cos(tilt)
    seat.y = .75 + seat.end * 1.75 * Math.sin(tilt)
   } else {
    const phi = turn + seat.slot * Math.PI / 2 + Math.PI / 4
-   seat.x = roundabout.x + Math.cos(phi) * roundabout.ring
-   seat.z = roundabout.z + Math.sin(phi) * roundabout.ring
+   seat.x = offset.x+roundabout.x + Math.cos(phi) * roundabout.ring
+   seat.z = offset.z+roundabout.z + Math.sin(phi) * roundabout.ring
    seat.yaw = Math.atan2(-Math.cos(phi), -Math.sin(phi))
   }
  }
 }
-moveRides()
+rideStates.forEach((pose,site)=>moveRides(pose,site))
 export function seatAvailable(seat,open){return !!seat&&(seat.prop===undefined||!open?.knocked?.has(seat.prop))}
 function reachableSeats(player,open,taken){
  const result=[]
@@ -242,10 +245,12 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  const active=players.filter(p=>p.hp>0)
  const taken=new Set(active.map(p=>p.sitting))
  const candidates=reachableSeats(player,open,taken)
+ const sector=sectorAt(player)
+ if(sector)candidates.push({kind:'mansionGarage',id:sector.number,x:sector.x,z:sector.z})
  candidates.push(...[...mansionInteractionPoints(player),...observatoryInteractionPoints(player),...villaInteractionPoints(player),...apartmentInteractionPoints(player)].filter(p=>clearAt((player.x+p.x)/2,(player.z+p.z)/2,open,player.y)))
- if(Math.abs(player.x-swingFrame.x)<swingFrame.half&&player.z<swingFrame.z+.2&&Math.abs(player.y-groundAt(player.x,player.z,player.y+.42,open))<.45){
+ for(const [site,offset] of playOffsets.entries())if(Math.abs(player.x-offset.x-swingFrame.x)<swingFrame.half&&player.z-offset.z<swingFrame.z+.2&&Math.abs(player.y-groundAt(player.x,player.z,player.y+.42,open))<.45){
   for(let i=0;i<swingXs.length;i++){
-   const id=firstRideSeat+i,seat=seats[id],behind=seat.z-player.z
+   const id=firstRideSeat+site*rideSeats.length+i,seat=seats[id],behind=seat.z-player.z
    if(taken.has(id)&&Math.abs(seat.x-player.x)<.8&&behind>=.46&&behind<1.85&&Math.abs(seat.y-player.y)<1.35)
     candidates.push({kind:'swingPush',id,x:seat.x,z:seat.z})
   }

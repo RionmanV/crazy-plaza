@@ -7,7 +7,7 @@
 // the 세면대), and an L-shaped 방 with its wardrobe in the corner behind the 화장실.
 // Local coordinates: x across the front, z towards the front (+z), from the middle of the block;
 // it always faces +z (the lift cabin only works that way).
-import {blocks,basement} from './residential.mjs'
+import {blocks,basement,garages} from './residential.mjs'
 import {furnitureSeats} from './furniture.mjs'
 
 export const apartmentSize={w:16,d:10,floor:3.8,floors:5,hall:4}
@@ -156,9 +156,18 @@ function shell(F){
   // Inside each flat.
   for(const flat of [0,1]){
    const {bedroom,bath}=flatDoorsLocal,door=(d,head=L+2.4)=>[(d.along==='u'?d.u:d.v)-d.half,(d.along==='u'?d.u:d.v)+d.half,head]
+   if(F===8){
+    // B형은 바깥 창가에 서재, 안쪽에 신발장과 가림벽. 아일랜드 양옆은 개방한다.
+    flatWall(flat,'v',8,0,6,L,top,k,[[2.1,4.2,L+2.65]])
+    flatWall(flat,'u',6,8,12,L,top,k)
+    flatWall(flat,'u',8,0,2.85,L,top,k)
+    flatWall(flat,'v',3,10.8,13,L,top,k)
+    flatWall(flat,'v',7.6,17.6,20,L,top,k,[[18.1,19.55,L+2.45]])
+   }else{
    flatWall(flat,'u',7,0,3.6,L,top,k,[[.9,2.7,L+2.4]])         // 거실 | 현관 (an opening)
    flatWall(flat,'u',7,3.6,12,L,top,k,[[4.4,11.2,L+2.7]])      // 거실 | 부엌: open under a beam
    flatWall(flat,'v',3.6,7,13,L,top,k)                         // 현관 | 부엌
+   }
    flatWall(flat,'u',13,0,7.6,L,top,k,[door(bedroom)])         // 현관·부엌 | 방
    flatWall(flat,'u',13,7.6,12,L,top,k,[door(bath)])           // 부엌 | 화장실
    flatWall(flat,'v',7.6,13,17.6,L,top,k)                      // 방 | 화장실
@@ -236,14 +245,26 @@ export const flatFurnitureLocal=[
  piece('wardrobe',10.2,19.3,1.3,.38),
 ]
 // Plants in the hall by the entrance, on every floor (local x, z).
+const suiteFurniture=[
+ ...flatFurnitureLocal.filter(f=>f.v>=13||['television','sofa','coffeeTable','rug','fridge','counter'].includes(f.kind)),
+ piece('shoeRack',1.4,8.4,.98,.26),piece('plant',2.6,11.6,.35,.35),
+ piece('table',10,1.7,1.35,.65),piece('chair',10,2.52,.39,.38,'-v',1),
+ piece('wardrobe',10.48,5.5,1.4,.38),piece('plant',11.36,.7,.35,.35),
+ piece('counter',6.1,9.35,1.4,.45),piece('counter',8.55,12.39,1.4,.45),
+ ...[5.6,6.6].map(u=>piece('chair',u,8.61,.39,.38,'v',1)),
+ piece('table',9.84,8.46,1.2,.75),
+ ...[9.38,10.3].flatMap(u=>[piece('chair',u,7.73,.39,.38,'v',1),piece('chair',u,9.19,.39,.38,'-v',1)]),
+ piece('plant',11.45,11.78,.35,.35)
+]
 export const hallFurnitureLocal=[{kind:'plant',x:-3.3,z:9.2,w:.35,d:.35},{kind:'plant',x:3.3,z:9.2,w:.35,d:.35}]
 export const furnitureTop={bed:.63,sofa:.61,chair:.56,wardrobe:2.25,nightstand:.58,counter:1.08,table:.84,coffeeTable:.51,fridge:2.36,
  shoeRack:.9,plant:1.1,bathtub:.62,sink:1.1,toilet:.5,television:2,rug:0}
 export const apartmentFurniture=apartmentSpots.flatMap((a,apartment)=>levelsFor(a).flatMap((y,floor)=>[
- ...[0,1].flatMap(flat=>flatFurnitureLocal.map(f=>{
+ ...[0,1].flatMap(flat=>(a.scale>1?suiteFurniture:flatFurnitureLocal).map(f=>{
   const at=flatToLocal(flat,f.u,f.v)
   return {...f,x:a.x+at.x*a.scale,z:a.z+at.z*a.scale,y,yaw:flatYaw(flat,f.facing),apartment,floor,flat,area:flat*2}
  })),
+ ...(a.scale>1&&floor===0?[piece('sofa',3.04,6,1.86,.8,'-u',3),piece('coffeeTable',1.88,6,.45,.94)].map(f=>({...f,x:a.x+f.u*a.scale,z:a.z+f.v*a.scale,y,yaw:-Math.PI/2,apartment,floor,flat:-1,area:1})):[]),
  ...hallFurnitureLocal.map(f=>({...f,u:0,v:0,facing:'-v',seats:0,x:a.x+f.x*a.scale,z:a.z+f.z*a.scale,y,yaw:0,apartment,floor,flat:-1,area:1})),
 ]))
 export const apartmentSeats=furnitureSeats(apartmentFurniture)
@@ -274,3 +295,16 @@ export const apartmentInteractionPoints=({x,z,y})=>apartmentLifts.flatMap((lift,
 }))
 export const apartmentLiftSite=apartment=>'apartment'+apartment
 export const apartmentOfSite=site=>{const n=/^apartment(\d+)$/.exec(site??'')?.[1];return n===undefined?-1:Number(n)}
+
+// 동별 호출기와 6개 전용 구획. 번호는 엘리베이터에서 바라본 왼쪽부터.
+export const sectors=blocks.flatMap((a,i)=>{
+ if(!a.number)return []
+ const g=garages[a.number<200?0:1],lift=apartmentLifts[i],s=Math.sign(a.z-g.z)
+ const bays=Array.from({length:6},(_,k)=>({x:a.x+9+k*4.6,z:g.z+s*9,y:basement,yaw:s<0?0:Math.PI,b1:true}))
+ return [{number:a.number,x:lift.x+3.5,z:lift.z+3,y:basement,bays}]
+})
+export const sectorAt=p=>Math.abs(p.y-basement)<.6?sectors.find(s=>Math.hypot(p.x-s.x,p.z-s.z)<2.3):undefined
+export const flatId=(a,floor,flat)=>a?.number?'apt'+a.number+'-'+(floor+1)+'0'+(flat+1):null
+export const apartmentHomes=blocks.filter(a=>a.number).flatMap(a=>levelsFor(a).flatMap((_,floor)=>[0,1].map(flat=>({
+ id:flatId(a,floor,flat),label:a.number+'동 '+flatNumber(floor,flat),kind:a.kind,x:a.x,z:a.z,number:a.number
+}))))

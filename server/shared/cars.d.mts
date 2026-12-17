@@ -1,7 +1,7 @@
 import type {ParkWave} from './waterpark.mjs'
 export type VehicleKind='camper'|'bus'|'car'|'taxi'|'bike'|'retona'|'cybertruck'|'bicycle'|'scooter'|'boat'|'tube'|'dolphin'|'raft'
 export type RideMotion={course?:number;cycle?:number;standing?:boolean;pedaling?:boolean;pushCoast?:boolean;backPushing?:boolean;reverseCycle?:number;parkSurf?:number}
-export type Car={kind?:string;display?:boolean;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;heldBy?:string|null}&RideMotion
+export type Car={b1?:boolean;kind?:string;display?:boolean;x:number;z:number;yaw:number;speed?:number;vx?:number;vz?:number;spin?:number;heldBy?:string|null}&RideMotion
 export type VehicleSpec={w:number;l:number;radius:number;offsets:number[];seats:number;mass:number;top:number;reverse:number;accel:number;brake:number;coast:number;turn:number;seatsAt:[number,number][]}
 export const vehicles:Record<VehicleKind,VehicleSpec>;
 export const carSpawns:readonly {kind:VehicleKind;x:number;z:number;yaw:number;display?:boolean}[];

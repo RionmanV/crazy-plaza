@@ -1,3 +1,13 @@
+export const parkCentre={x:530,z:410}
+const cluster=(kind,number,sites)=>sites.map(([dx,dz],i)=>({kind,number:number+i,x:parkCentre.x+dx,z:parkCentre.z+dz,id:'park-'+(number+i)}))
+export const districtLots=[
+ ...cluster('apartmentA',101,[[-89,-102],[0,-111],[85,-104],[-56,-62],[53,-64]]),
+ ...cluster('apartmentB',201,[[-87,68],[86,70],[-40,114],[41,117]])
+]
+export function lotPosition(lot,p){
+ const dx=lot.kind==='apartmentA'?9:6
+ return {x:lot.x+Math.min(dx,Math.max(-dx,p.x-lot.x)),z:lot.z+Math.min(4,Math.max(-4,p.z-lot.z))}
+}
 import storedLayout from './map-layout.json' with {type:'json'}
 
 export const mapHalfSize = 1200
@@ -196,6 +206,11 @@ export function readLayout(input, limit) {
  }
  if(!record(homeEdits))throw new Error('집 배치 형식이 올바르지 않아요.')
  for(const [id,position] of Object.entries(homeEdits)){
+  const lot=districtLots.find(l=>l.id===id)
+  if(lot){
+   if(!point(position)||Object.entries(lotPosition(lot,position)).some(([k,v])=>Math.abs(v-position[k])>.001))throw new Error('아파트 동은 해당 주차장 부지 내에서 옮겨 주세요.')
+   continue
+  }
   const n=/^villa(\d)$/.exec(id)?.[1]
   if(!(id==='mansion'||n&&+n>=1&&+n<=3)||!point(position))throw new Error('중형주택·대저택 배치를 확인해 주세요.')
  }

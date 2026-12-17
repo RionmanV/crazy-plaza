@@ -1,16 +1,12 @@
-import {storedMapLayout,maxApartments} from './map-layout.mjs'
+import {storedMapLayout,maxApartments,districtLots,parkCentre} from './map-layout.mjs'
 
 // 구름 도시 남쪽. 일반 도로는 지하주차장 위를 지나지 않게 배치한다.
-export const park={x:530,z:410}
+export const park=parkCentre
 export const inDistrict=(x,z,pad=0)=>Math.abs(x-park.x)<170+pad&&Math.abs(z-park.z)<168+pad
 export const basement=-4.2
 const placed=storedMapLayout.additions.filter(a=>a.kind==='apartmentA'||a.kind==='apartmentB').slice(0,maxApartments)
 // 안뜰을 사이에 두고 앞뒤 동을 엇갈리게 놓는다. 중앙에는 공원으로 이어지는 보행축을 비운다.
-const cluster=(kind,number,sites)=>sites.map(([dx,dz],i)=>({kind,number:number+i,x:park.x+dx,z:park.z+dz,id:'park-'+(number+i)}))
-export const blocks=[...placed,
- ...cluster('apartmentA',101,[[-89,-102],[0,-111],[85,-104],[-56,-62],[53,-64]]),
- ...cluster('apartmentB',201,[[-87,68],[86,70],[-40,114],[41,117]])
-].map(a=>{
+export const blocks=[...placed,...districtLots.map(a=>({...a,...storedMapLayout.homes[a.id]}))].map(a=>{
  const b=a.kind==='apartmentB',scale=b?1.5:1
  return {...a,scale,floors:b?8:5,w:16*scale,d:10*scale}
 })
@@ -70,6 +66,10 @@ for(const s of [-1,1]){
  for(const [x,z] of [[113,-61],[93,-53],[82,-69],[31,-72],[11,-54],[13,-93],[36,-111],[51,-104],[63,-122],[49,56],[38,60],[46,79],[13,79],[57,87],[83,112],[99,123],[11,112],[75,136],[113,100]])parkTrees.push([s*x,z])
 }
 export const courts=[[-21,-62],[22,67]]
-export const stepping=Array.from({length:9},(_,i)=>({x:(i-4)*1.68,z:4.6+Math.sin(i)*1.1,r:.76,top:.22+Math.min(i,8-i)*.21}))
+// 놀이터 안의 나무는 경계 밖으로 옮긴다.
+for(const tree of parkTrees)for(const [x,z] of courts)if(Math.hypot(tree[0]-x,tree[1]-z)<12){
+ tree[0]=x+Math.sign(tree[0]-x)*13
+}
+export const stepping=Array.from({length:9},(_,i)=>({x:(i-4)*1.68,z:8+Math.sin(i)*.72,r:.76,top:.22+Math.min(i,8-i)*.21}))
 export const gardenBenches=[-1,1].flatMap(s=>[-1,1].flatMap(t=>[[park.x+s*8,park.z+t*8,Math.atan2(-s,-t)],[park.x+s*11,park.z+t*69,-s*Math.PI/2]]))
 export const districtSolids=[...courts.flatMap(([u,v])=>stepping.map(p=>({...p,x:park.x+u+p.x,z:park.z+v+p.z,bottom:0}))),{x:park.x,z:park.z,r:3.2,top:3.8},...parkTrees.map(([x,z])=>({x:park.x+x,z:park.z+z,r:.4,bottom:0,top:5.2}))]

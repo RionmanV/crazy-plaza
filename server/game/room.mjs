@@ -14,9 +14,11 @@ import {clerks} from '../shared/center.mjs'
 import {hidePrices,hideNames,hideTrader,jungleAnimals,inJungle} from '../shared/jungle.mjs'
 import {dungeon,keeper,dungeonMonsters,monsterKinds,hunts,inDungeon,inMonsterRoom} from '../shared/dungeon.mjs'
 import {villaFixtures,villaPoleSpot} from '../shared/villas.mjs'
-import {apartmentLifts,apartmentSpots,liftLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
+import {playOffsets} from '../shared/terrain.mjs'
+import {parkingFloor} from '../shared/residential.mjs'
+import {sectorAt,apartmentHomes,apartmentLifts,apartmentSpots,liftLevels,apartmentDoors,apartmentLiftSite,apartmentTelevisions} from '../shared/apartments.mjs'
 import {firstApartmentDoor} from '../shared/world.mjs'
-import {estates,estateAt,nearGarageDesk,mansionDoors,mansion,mansionBays,mansionFixtures,mansionDesk,mansionLevels,mansionLift,garageGround,inMansionGarage} from '../shared/mansion.mjs'
+import {estates,estateAt,nearGarageDesk,mansionDoors,mansion,mansionBays,mansionFixtures,mansionDesk,mansionLevels,mansionLift,carGround,garageGround,inMansionGarage} from '../shared/mansion.mjs'
 import {observatory,observatoryLevels,canSelectObservatoryFloor} from '../shared/observatory.mjs'
 import {nearCabinPanel,atCabinDoor,moveInCabin} from '../shared/lift-cabin.mjs'
 import {createElevator} from './elevator.mjs'
@@ -71,10 +73,11 @@ import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/n
 // onQuest: {start(uid, npcId), finish(uid, npcId, reward) -> new gold or null, drop(uid, npcId)} for the admin-made NPCs' quests.
 export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, linger = 45000, capacity: maxPlayers = 32, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false, buses: withBuses = false} = {}) {
  const players = new Map()
- const playground=createPlayground()
+ const plays=playOffsets.map(()=>createPlayground()),playground=plays[0]
+ const playFor=seat=>plays[seat.site??0]
  // 워터 놀이터's water cannons: where each points and whether it is firing.
  const cannonAim=waterCannons.map(w=>({yaw:w.yaw,lift:0,firing:false}))
- moveRides(playground)
+ plays.forEach((p,i)=>moveRides(p,i))
  // crashes counts hard hits (crash: how hard the last one was) so clients can play the bang.
  const cars=carSpawns.map((p,id)=>({...p,id,speed:0,vx:0,vz:0,spin:0,crashes:0,crash:0}))
  const crashed=(car,power)=>{car.crashes++;car.crash=Math.round(power*10)/10}
@@ -852,7 +855,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    return quiet?accepted:snapshot(player,time)
   }
   // 내 차 (불러오기), 자율 주행 (map: M + right click), and orders for a 비서봇 (E window).
-  if(nearGarageDesk(player)&&!player.respawnAt&&player.car<0&&player.sitting<0&&(player.callReady??0)<=time&&
+  if((nearGarageDesk(player)||sectorAt(player))&&!(player.bus>=0)&&!player.respawnAt&&player.car<0&&player.sitting<0&&(player.callReady??0)<=time&&
    typeof command.mansion?.car==='string'&&Number.isInteger(command.mansion.bay)&&mansionBays[command.mansion.bay]){
    player.callReady=time+500
    if(ownedCar(player,command.mansion.car,false,command.mansion.bay))reply(player,`${command.mansion.bay+1}번 주차칸에 차를 불렀어요.`)
@@ -936,7 +939,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const jump=command.jump===true&&(jumpId===undefined||Number.isSafeInteger(jumpId)&&jumpId>(player.jumpId??0))
   if(jump&&jumpId!==undefined)player.jumpId=jumpId
   const rideSeat=seats[player.sitting]
-  if(jump&&!player.respawnAt&&rideSeat?.kind==='seesaw')pushSeesaw(playground,rideSeat.end)
+  if(jump&&!player.respawnAt&&rideSeat?.kind==='seesaw')pushSeesaw(playFor(rideSeat),rideSeat.end)
   const jumpingOff=jump&&!player.respawnAt&&(rideSeat?.kind==='swing'||rideSeat?.kind==='spinner')
   if(jumpingOff)jumpFromSwing(player,rideSeat,time)
   const use=command.interact===true&&(interactId===undefined||Number.isSafeInteger(interactId)&&interactId>player.interactId)
@@ -1111,7 +1114,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const elevator=(lifts.mansion??lifts[estates[0]?.id]??lifts.observatory).view(time),observatoryElevator=lifts.observatory.view(time)
   const lift=player.ridingLift==='mansion'?elevator:player.ridingLift==='observatory'?observatoryElevator:player.ridingLift?lifts[player.ridingLift]?.view(time)??null:null
   const apartmentElevators=apartmentLifts.map((_,a)=>lifts[apartmentLiftSite(a)].view(time))
-  const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[],elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators,apartmentTv:[...apartmentTv]}:{}),lift,liftSite:player.ridingLift}
+  const estate={...(estates.some(e=>e.id!=='mansion')?{estateLifts:estates.map(e=>lifts[e.id].view(time))}:{}),water:[...mansionWater],villaWater:[...villaWater],bays:sectorAt(player)?.bays.map(b=>sectorBusy(b))??(inMansionGarage(player)?mansionBays.map((_,id)=>garageBayBusy(player,id)):[]),elevator,observatoryElevator,...(apartmentElevators.length?{apartmentElevators,apartmentTv:[...apartmentTv]}:{}),lift,liftSite:player.ridingLift}
   const quests=[]
   if(player.quests?.size)for(const bot of questGivers()){
    for(const q of bot.questsOffered){
@@ -1140,7 +1143,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   let playerCount=0
   for(const p of players.values())if(!p.npc&&time-p.seen<=linger)playerCount++
   return {playerCount,winterMs:wallTime,parkMs:Math.floor(time%wavePeriod),locked:lockedAccounts!==null||whitelist!==null,day:+timeOfDay(wallTime,timeOffset).toFixed(5),spin:+carouselAngleAt(time).toFixed(4),
-   rides:{swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},
+   rides:{courts:plays.slice(1).map(({swings,swingRates,tilt,tiltRate,turn,spinRate})=>({swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate})),swings:[...swings],swingRates:[...swingRates],tilt,tiltRate,turn,spinRate,cannons:cannonAim.map(a=>[+a.yaw.toFixed(3),a.firing?1:0,+a.lift.toFixed(2)])},
    tricks:tricks.snapshot(time),repulsors:rays.snapshot(time),coins:coins.map(({until,...coin})=>({...coin,left:until-time})),paint:paint.map(({until,...p})=>({...p,left:until-time})),hooks:hooks.snapshot(),arrows:arrows.snapshot(time),
    bladeHits:bladeHits.map(({until,...hit})=>({...hit,left:Math.max(0,until-time)})),drops:drops.map(({at,...drop})=>({...drop,age:time-at})),doors:open,fires:[...fires],props:propSnapshot(knocked,time)}
  }
@@ -1550,7 +1553,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   }
  }
  function placeCar(kind,x,z,yaw){
-  const fresh={kind,x,z,yaw,speed:0,vx:0,vz:0,spin:0,cycle:0,pedaling:false,standing:false,pushCoast:false,backPushing:false,reverseCycle:0,summoned:0,auto:null,owner:null,ownerName:null,item:null,parkedAt:null}
+  const fresh={kind,x,z,yaw,b1:false,speed:0,vx:0,vz:0,spin:0,cycle:0,pedaling:false,standing:false,pushCoast:false,backPushing:false,reverseCycle:0,summoned:0,auto:null,owner:null,ownerName:null,item:null,parkedAt:null}
   const gone=cars.find(c=>c.gone)
   if(gone){Object.assign(gone,fresh,{gone:false,sunk:false,sunkAt:0,heldBy:null,cabinLight:true});return gone}
   const car={...fresh,id:cars.length,crashes:0,crash:0};cars.push(car);return car
@@ -1567,7 +1570,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const freeSpot=(kind,x,z,yaw,mine=null)=>!indoors(x,z)&&!carBlocked({kind},x,z,yaw,open)&&!activeCars().some(c=>c.id!==mine&&Math.hypot(c.x-x,c.z-z)<specOf(c).l+specOf({kind}).l)
  function garageBayBusy(player,index,ignoreId=null){
   const bay=estateAt(player.x,player.z).bays[index]
-  return activeCars().some(car=>car.id!==ignoreId&&garageGround(car.x,car.z)<-1&&
+  return activeCars().some(car=>car.id!==ignoreId&&carGround(car)<-1&&
    Math.abs(car.x-bay.x)<bay.w+specOf(car).w&&Math.abs(car.z-bay.z)<bay.d+specOf(car).l)
  }
  // Calls out one of the player's own cars: just in front of them, or (far: for a 비서봇 to
@@ -1577,6 +1580,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const [carId,owner] of carOwners)if(owner===key&&!cars[carId].gone&&cars[carId].kind===kind)return cars[carId]
   return null
  }
+ function sectorBusy(b,ignore=null){
+  return activeCars().some(c=>c.id!==ignore&&carGround(c)<-2&&Math.abs(c.x-b.x)<3.4&&Math.abs(c.z-b.z)<5.5)||
+   [...players.values()].some(p=>p.y<-2&&Math.abs(p.x-b.x)<1.6&&Math.abs(p.z-b.z)<3&&p.car<0)
+ }
  function ownedCar(player,id,far,bayIndex,place){
   const kind=Object.hasOwn(ownedCars,id)?ownedCars[id]:null
   if(!kind||!player.gear.has(id)){reply(player,'가지고 있는 차가 아니에요.');return null}
@@ -1584,6 +1591,17 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // The one already out goes away, so its place counts as free.
   const old=carOut(player,id)?.id??null
   let spot=null
+  const sector=sectorAt(player)
+  if(player.y<-.6&&parkingFloor(player.x,player.z)<0&&!place){
+   const home=myHome(player),owner=apartmentHomes.find(h=>h.id===home?.home)
+   if(!sector||bayIndex==null||far){reply(player,'동별 지하 호출기에서 주차칸을 선택해 주세요.');return null}
+   if(!owner||Math.floor(owner.number/100)!==Math.floor(sector.number/100)){reply(player,'이 단지의 세대 소유자만 차량을 부를 수 있어요.');return null}
+   const b=sector.bays[bayIndex]
+   if(!b||isBus({kind})||sectorBusy(b,old)||carBlocked({...b,kind},b.x,b.z,b.yaw,open)){
+    reply(player,'이 칸에는 차를 놓을 수 없어요.');return null
+   }
+   spot=b
+  }
   // At your own house's parking space (노을 마을): the car is put in the space.
   if(place){
    if(isBus({kind})||!freeSpot(kind,place.x,place.z,place.yaw,old)){reply(player,'주차칸이 비어 있지 않아요. 칸을 비우고 다시 해 보세요.');return null}
@@ -1616,6 +1634,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // Called out of a parking space: that space is empty from now on.
   if(old!==null){unpark(cars[old]);dropCar(cars[old])}
   const car=placeCar(kind,spot.x,spot.z,spot.yaw)
+  car.b1=!!spot.b1
   car.owner=player.id;car.ownerName=player.name;car.item=id;carOwners.set(car.id,key)
   if(kind==='camper'&&player.uid&&places.get(player.uid)?.camper){places.get(player.uid).camper=null;savePlaces(player.uid)}
   return car
@@ -1773,7 +1792,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(car.parkedAt){if(Math.hypot(car.x-car.parkedAt.x,car.z-car.parkedAt.z)>1.2)unpark(car);continue}
    if(key.startsWith('guest:')||!car.item||hasRiders(car)||Math.abs(car.speed||0)>.3)continue
    const home=[...homeStates.values()].find(h=>h.owner===key)
-   const spot=home?spotOf(home.home,car.x,car.z,car.y??garageGround(car.x,car.z)):null
+   const spot=home?spotOf(home.home,car.x,car.z,car.y??carGround(car)):null
    if(!spot)continue
    const there=parked.get(spotKey(spot.home,spot.slot))
    if(there&&there.item!==car.item&&cars.some(c=>!c.gone&&c.parkedAt?.home===spot.home&&c.parkedAt.slot===spot.slot))continue
@@ -2101,7 +2120,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  function jumpFromSwing(player,seat,time){
   Object.assign(player,{x:seat.x,y:seat.y,z:seat.z,yaw:seat.yaw,sitting:-1,interactReady:time+450,
-   ...(seat.kind==='spinner'?spinnerLaunch(playground,seat,roundabout):swingLaunch(playground,seat.ride,swingFrame.rope))})
+   ...(seat.kind==='spinner'?spinnerLaunch(playFor(seat),seat,{x:roundabout.x+playOffsets[seat.site].x,z:roundabout.z+playOffsets[seat.site].z}):swingLaunch(playFor(seat),seat.ride,swingFrame.rope))})
   player.jumps++;player.swingJump=++player.warped
  }
  function cabinSeatsTaken(car,player){
@@ -2159,7 +2178,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(player.sitting>=0){
    player.interactReady=time+400
    const seat=seats[player.sitting]
-   if(seat.kind==='swing'&&(seat.y>1.35||Math.abs(playground.swingRates[seat.ride])>=2.2)||seat.kind==='spinner'&&Math.abs(playground.spinRate)>=spinFlingFrom){
+   if(seat.kind==='swing'&&(seat.y>1.35||Math.abs(playFor(seat).swingRates[seat.ride])>=2.2)||seat.kind==='spinner'&&Math.abs(playFor(seat).spinRate)>=spinFlingFrom){
     jumpFromSwing(player,seat,time);return
    }
    const spot=standFrom(seat,open)
@@ -2207,7 +2226,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(kind==='mansionLift'||kind==='observatoryLift'){lifts[kind==='mansionLift'?estates[Math.floor(id/10)].id:'observatory'].request(id%10,time);return}
   if(kind==='apartmentLift'){lifts[apartmentLiftSite(Math.floor(id/10))]?.request(id%10,time);return}
   if(kind==='mansionGarage')return
-  if(kind==='swingPush'){pushSwing(playground,seats[id].ride,time);return}
+  if(kind==='swingPush'){pushSwing(playFor(seats[id]),seats[id].ride,time);return}
   if(kind==='tube'){
    const tube=cars[id]
    if(tube.heldBy===player.id){
@@ -2264,8 +2283,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const active=time-p.seen<300
    controls.push({seat,gas:active?p.gas??0:0,steer:active?p.steer??0:0})
   }
-  stepPlayground(playground,dt,controls)
-  moveRides(playground)
+  plays.forEach((state,i)=>{
+   stepPlayground(state,dt,controls.filter(c=>c.seat.site===i))
+   moveRides(state,i)
+  })
   // Water cannons: the one sitting behind a cannon swings it with A/D and fires while holding Space;
   // the stream shoves whoever it hits along it. The bucket's pour knocks everyone under it outwards.
   const soakable=p=>!p.respawnAt&&p.car<0&&p.sitting<0&&!p.flying&&!(p.sliding>=0)
@@ -2323,12 +2344,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     else{
      if(auto.replan&&replanAuto(car,auto)&&car.auto)car.auto.route=auto.route.map(([x,z])=>[r1(x),r1(z)])
      const taxi=car.kind==='taxi'
-     const floor=garageGround(car.x,car.z)
+     const floor=carGround(car)
      const bodies=taxi
       ?open.botTraffic.people.filter(p=>Math.abs(p.y-floor)<1.5&&Math.hypot(p.x-car.x,p.z-car.z)<14)
       :[...players.values()].filter(p=>p.car<0&&!p.respawnAt&&!(p.bus>=0)&&p.y<1.5&&Math.hypot(p.x-car.x,p.z-car.z)<14)
      const others=activeCars().filter(o=>o!==car&&!o.heldBy&&!isAquatic(o)&&Math.hypot(o.x-car.x,o.z-car.z)<32&&
-      (!taxi||!o.display&&!o.sunk&&Math.abs(garageGround(o.x,o.z)-floor)<1.5))
+      (!taxi||!o.display&&!o.sunk&&Math.abs(carGround(o)-floor)<1.5))
      const step=autoSteer(car,auto,dt,bodies,others);gas=step.gas;steer=step.steer
      // How far along the route it is (screens draw only what is still ahead).
      if(car.auto)car.auto.at=auto.i
@@ -2374,7 +2395,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const speedRatio=Math.min(1,(speed-minHitSpeed)/(fullDamageSpeed-minHitSpeed))
    const damage=10+Math.round(30*speedRatio)
    for(const target of players.values()){
-    const ground=garageGround(car.x,car.z)
+    const ground=carGround(car)
     if(target.respawnAt||target.ridingLift||target.car>=0||target.bus>=0||target.dodgeEnd>time||target.carHitAt>time||target.y>ground+1.6||
      (ground<0||garageGround(target.x,target.z)<0)&&target.y<ground-1.3)continue
     if(!carOverlap(target.x,target.z,car,.25)||guarded(target,null))continue
@@ -2434,7 +2455,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const live=time-player.seen<footTrust
    if(live&&player.snack!=null&&player.roasting&&player.car<0&&player.bus<0&&!player.waveRide&&fireNear(player.x,player.z,fires,player.y)>=0)
     player.snack=Math.min(1.1,player.snack+dt/roastTime)
-   if(player.car>=0){player.flying=false;player.rolling=false;player.paintFrom=null;const car=cars[player.car];Object.assign(player,{x:car.x,z:car.z,y:isAquatic(car)?aquaticY(car):(hasCabin(car)?cabinFloor(car):garageGround(car.x,car.z)),vy:0,yaw:car.yaw,moving:Math.hypot(velocityOf(car).x,velocityOf(car).z)>.2});continue}
+   if(player.car>=0){player.flying=false;player.rolling=false;player.paintFrom=null;const car=cars[player.car];Object.assign(player,{x:car.x,z:car.z,y:isAquatic(car)?aquaticY(car):(hasCabin(car)?cabinFloor(car):carGround(car)),vy:0,yaw:car.yaw,moving:Math.hypot(velocityOf(car).x,velocityOf(car).z)>.2});continue}
    // Standing in the bus: walk about inside it and ride along wherever it goes. Moved out by
    // anything else (포탈건, 점멸, an admin) and you are simply no longer in it.
    if(player.bus>=0){

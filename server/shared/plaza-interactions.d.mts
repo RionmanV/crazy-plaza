@@ -3,7 +3,7 @@ import type {PlaygroundPose} from './playground-motion.mjs'
 import type {Building} from './buildings.mjs'
 type Position={x:number;y:number;z:number}
 type Doors=ArrayLike<unknown>&{knocked?:ReadonlySet<number>}
-export type Seat=Position&{yaw:number;reach:number;kind:'bench'|'stool'|'bed'|'horse'|'swing'|'seesaw'|'spinner'|'cafeChair'|'chair'|'cannon'|'wardrobe';cannon?:number;tent?:boolean;treeBed?:boolean;sunbed?:boolean;nap?:boolean;sofa?:boolean;prop?:number;table?:number;horse?:number;ride?:number;end?:number;slot?:number;minY?:number;building?:Building;clearY?:number;clearRun?:number;exitSide?:number;level?:number}
+export type Seat=Position&{yaw:number;reach:number;kind:'bench'|'stool'|'bed'|'horse'|'swing'|'seesaw'|'spinner'|'cafeChair'|'chair'|'cannon'|'wardrobe';cannon?:number;tent?:boolean;treeBed?:boolean;sunbed?:boolean;nap?:boolean;sofa?:boolean;prop?:number;table?:number;horse?:number;site?:number;ride?:number;end?:number;slot?:number;minY?:number;building?:Building;clearY?:number;clearRun?:number;exitSide?:number;level?:number}
 export const carouselSpeed:number
 export const horseRing:number
 export const horseCount:number
@@ -17,9 +17,10 @@ export const swingFrame:{x:number;z:number;half:number;top:number;rope:number}
 export const seesaw:{x:number;z:number;half:number;pivot:number}
 export const roundabout:{x:number;z:number;r:number;ring:number;top:number}
 export const swingXs:number[]
+export const rideStates:PlaygroundPose[]
 export const rideState:PlaygroundPose
 export const firstRideSeat:number
-export function moveRides(pose?:PlaygroundPose):void
+export function moveRides(pose?:PlaygroundPose,site?:number):void
 export type CoinThrow={id:number;player:string;x:number;y:number;z:number;left:number}
 export const seats:Seat[]
 export function buildingSeats(b:Building):Seat[]

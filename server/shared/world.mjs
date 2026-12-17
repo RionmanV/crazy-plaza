@@ -1,6 +1,6 @@
 import {center} from './center.mjs'
 import {dungeon,dungeonYard,dungeonBraziers,dungeonRocks} from './dungeon.mjs'
-import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,camps,treeHouses,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,swingFrame,seesaw,roundabout} from './terrain.mjs'
+import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,camps,treeHouses,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,playOffsets,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {baseCityScenery,cityObstacles,cityRegions,buildings,inCity,parkBenches,parkLamps} from './city.mjs'
 import {baseGiantTrees,giantTrees,jungleTrees,jungleArea,jungleDepth,inJungle} from './jungle.mjs'
 import {buildingParts,toWorld,doorHalf,wall as buildingWall} from './buildings.mjs'
@@ -155,12 +155,13 @@ export const carouselBody = {x:carousel.x,z:carousel.z,r:5.6,top:.42}
 export const carouselPole = {x:carousel.x,z:carousel.z,r:.55}
 // 놀이터: the swing frame's splayed legs, the seesaw's pivot block, and the roundabout's low deck
 // (a step you can walk onto) with its handle post in the middle.
-export const playgroundSolids = [
+const playParts = [
  ...[-1,1].flatMap(side=>[-1,1].map(end=>({x:swingFrame.x+side*(swingFrame.half+.1),z:swingFrame.z+end*.85,r:.14}))),
  {x:seesaw.x,z:seesaw.z,w:.3,d:.35,top:seesaw.pivot},
  {x:roundabout.x,z:roundabout.z,r:roundabout.r,top:roundabout.top},
  {x:roundabout.x,z:roundabout.z,r:.16}
 ]
+export const playgroundSolids=playOffsets.flatMap(({x,z},i)=>playParts.map(p=>i?{...p,x:p.x+x,z:p.z+z,bottom:0,top:p.top??3}:p))
 export const clockPost = {x:flowerClock.x,z:flowerClock.z,r:.7}
 export const gardenPool = {x:waterGarden.x,z:waterGarden.z,w:14,d:4.6}
 export const stageWall = {x:stage.x,z:stage.z-9.4,w:9.5,d:.35}
@@ -612,7 +613,7 @@ export function circleBlocked(x,z,radius,open,onProp,y=0) {
  for(let ix=cellIndex(x-radius);ix<=cellIndex(x+radius);ix++)
   for(let iz=cellIndex(z-radius);iz<=cellIndex(z+radius);iz++)
    for(const o of cells.get(cellKey(ix,iz))??noObstacles){
-    if(ignored(o,open)||o.bottom>y+1.2||o.bridge||o.top!==undefined&&o.top<=y-.02)continue
+    if(y>=0&&o.top===0&&o.bottom<0||ignored(o,open)||o.bottom>y+1.2||o.bridge||o.top!==undefined&&o.top<=y-.02)continue
     if(overlaps(o,x,z,radius)&&!(o.prop!==undefined&&onProp?.(o.prop)))return true
    }
  return false

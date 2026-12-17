@@ -3,7 +3,7 @@ import {box,cylinder,oval,blob,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
 import {merge} from './merge'
 import {blocks,courts,stepping,basement,garages,park,parkTrees,parkingFloor,rampPoint,rampHalf,rampLength,type Garage,type BlockSpot} from '../../server/shared/residential.mjs'
-import {apartmentLifts,apartmentParts} from '../../server/shared/apartments.mjs'
+import {sectors,apartmentLifts,apartmentParts} from '../../server/shared/apartments.mjs'
 
 const cream=0xfff4dc,slate=0x344556,gold=0xe5ac56,teal=0x22615e,wood=0x976041
 function baked(scene:T.Scene,g:T.Group){
@@ -61,7 +61,10 @@ function garage(scene:T.Scene,g:Garage){
  const area=new T.Group(),deck=new T.Group(),entry=new T.Group()
  const {x,z,w,d,side}=g
  const accent=side<0?0x337c82:0xb27341
- box(deck,0xaac386,x,-.03,z,w*2,.06,d*2)
+ box(deck,0xb4cb82,x,-.045,z,w*2,.06,d*2)
+ // 아래에서만 보이는 천장. 내려다보는 카메라는 지붕을 통과한다.
+ const ceiling=new T.Mesh(new T.PlaneGeometry(w*2,d*2),new T.MeshStandardMaterial({color:0x616b72}))
+ ceiling.rotation.x=Math.PI/2;ceiling.position.set(x,-.24,z);area.add(ceiling)
  box(area,0x93999b,x,basement-.085,z,w*2,.17,d*2)
  // 주차열 사이의 통로는 경사로와 일직선이다.
  for(const s of [-1,1]){
@@ -78,12 +81,29 @@ function garage(scene:T.Scene,g:Garage){
   }
   if(side)for(const offset of [9,16]){
    for(let i=-w+10;i<w-12;i+=3.5){
+    if(sectors.some(sec=>sec.bays.some(b=>Math.abs(b.x-x-i)<4&&Math.abs(b.z-z-s*offset)<4)))continue
     if(blocks.some(a=>Math.abs(a.z-z)<d&&Math.abs(x+i-a.x)<8))continue
     box(area,cream,x+i,basement+.018,z+s*offset,.09,.026,6)
     box(area,accent,x+i+1.75,basement+.02,z+s*12.5,3.5,.03,.38)
    }
   }
   for(let i=-w+7;i<w-3;i+=8)box(area,cream,x+i,basement+.019,z+s*3.6,4,.029,.11)
+ }
+ for(const sec of sectors){
+  if(!side||Math.abs(sec.z-z)>d)continue
+  const {x:cx,z:cz}=sec
+  box(area,slate,cx,basement+.79,cz,1.25,1.58,.45)
+  box(area,0xc5eee4,cx,basement+1.16,cz+.24,1.08,.58,.04)
+  plaque(area,'E · 내 차 호출',cx,basement+1.17,cz+.28,1.08,.41)
+  plaque(area,sec.number+'동',cx,basement+2.09,cz+.16,1.9,.58)
+  for(const [index,b] of sec.bays.entries()){
+   const dir=Math.sign(b.z-z)
+   box(area,0x536266,b.x,basement+.017,b.z,4.48,.03,6.8)
+   for(const edge of [-1,1])box(area,cream,b.x+edge*2.18,basement+.04,b.z,.1,.02,6.8)
+   box(area,gold,b.x,basement+.09,b.z+dir*2.68,2.28,.18,.19)
+   const p=plaque(area,sec.number+' · '+(index+1),b.x,basement+.07,b.z-dir*2.6,3.5,.84)
+   p.rotation.x=-Math.PI/2
+  }
  }
  blocks.forEach((a,i)=>{
   if(Math.abs(a.z-z)>d||Math.abs(a.x-x)>w)return
@@ -100,6 +120,17 @@ function garage(scene:T.Scene,g:Garage){
   plaque(area,label+' · B1',lift.x-3.6,basement+1.8,lift.z+1.65,3.8,1.12)
   box(area,accent,lift.x-3.6,basement+1.5,lift.z+1.53,4,3,.14)
  })
+ if(side){
+  // 벽을 따라 유도등과 섹터별 표지판을 둔다.
+  for(const dir of [-1,1]){
+   for(let j=-w+6;j<w;j+=10){
+    box(area,slate,x+j,-.85,z+dir*(d-.32),4.5,.31,.16)
+    box(area,cream,x+j,-.85,z+dir*(d-.45),4.31,.17,.12)
+   }
+   for(const sec of sectors.filter(s=>Math.abs(s.z-z)<d))
+    plaque(area,sec.number+'동   ·   B1',sec.x,-1.94,z+dir*(d-.42),6,1.2,'#224c52',dir>0?Math.PI:0)
+  }
+ }
  const mouth=rampPoint(g,rampLength)
  const length=Math.hypot(rampLength,basement),pitch=Math.atan2(-basement,rampLength)
  function slope(c:number,v:number,width:number,offset:number){
@@ -164,14 +195,22 @@ function boulevard(scene:T.Scene){
  for(const side of [-1,1]){
   pathLine(side*104,-82,side*82,-46)
   pathLine(side*108,92,side*83,137)
+  // 외곽 가로수 밑 작은 관목 군락과 산책로
+  for(const t of [-1,1]){
+   if(side>0&&t<0)pathLine(-123,-134,123,-134,2.4,0xcab891)
+   for(let j=0;j<19;j++){
+    const x=side*(8+j*6.4),z=t*(144+Math.sin(j*.56)*2)
+    for(let k=0;k<3;k++)blob(gardens,[0x86ac56,0x72984e,0x9bbc69][k],x+Math.sin(j+k)*2,.61,z+k,2.4,.9,1.8)
+   }
+  }
   pathLine(side*23,-81,side*23,-73,3)
   pathLine(side*23,91,side*23,77,3)
   for(const [x,z] of [[21,66],[21,-62]]){
    const cx=x*side
    pathLine(0,z,cx,z,3)
-   cylinder(gardens,0xd9c4a0,cx,.03,z,11.5,11.5,.06,40)
+   cylinder(gardens,0xd9c4a0,cx,.005,z,11.5,11.5,.022,40)
    const play=courts.some(([u,v])=>Math.abs(u-cx)<3&&Math.abs(v-z)<3)
-   cylinder(gardens,play?0x75c8b6:0x86b661,cx,.06,z,10,10,.04,40)
+   if(!play)cylinder(gardens,0x86b661,cx,.06,z,10,10,.04,40)
    if(!play){
     for(let i=0;i<12;i++){
      const ang=i*Math.PI/6

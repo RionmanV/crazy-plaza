@@ -2,7 +2,7 @@ import {clearAt,houseAt,circleBlocked,playerRadius,waterDepth,waterSurface,runSp
 import {onBridge,onPath,pathBoost,lakeDocks} from './terrain.mjs'
 import {parkCurrent,tubeStations,dolphinStation,parkSurfStep,tubeRental,raftAt,raftDuration,raftStart} from './waterpark.mjs'
 import {parkingSpots} from './city.mjs'
-import {garageGround} from './mansion.mjs'
+import {garageGround,carGround} from './mansion.mjs'
 import {displayCars} from './dealer.mjs'
 import {swampDepth,swampCarTop,bogsDown} from './swamps.mjs'
 import {applyVehicles,storedMapLayout} from './map-layout.mjs'
@@ -196,22 +196,22 @@ export function carBlocked(car,x=car.x,z=car.z,yaw=car.yaw,open,onProp){
  const spec=specOf(car)
  const hull=circles(spec,x,z,yaw)
  if(car.kind==='boat'&&(waterDepth(x,z)<.65||hull.some(c=>waterDepth(c.x,c.z)<.35)))return true
- const y=garageGround(x,z),previous=garageGround(car.x,car.z)
+ const y=carGround(car,x,z),previous=carGround(car)
  if(Math.abs(y-previous)>.65&&Number.isFinite(car.x))return true
- if(hasCabin(car)&&(y<-.035||hull.some(c=>garageGround(c.x,c.z)<-.035)))return true
+ if(hasCabin(car)&&(y<-.035||hull.some(c=>carGround(car,c.x,c.z)<-.035)))return true
  // A boat sits down on the water: it slips under the bridges (and their railings) over the river.
- return hull.some(c=>circleBlocked(c.x,c.z,spec.radius,open,onProp,car.kind==='boat'?Math.min(0,waterSurface(c.x,c.z)):y<0?garageGround(c.x,c.z):0))
+ return hull.some(c=>circleBlocked(c.x,c.z,spec.radius,open,onProp,car.kind==='boat'?Math.min(0,waterSurface(c.x,c.z)):y<0?carGround(car,c.x,c.z):0))
 }
 export function canReachCar(player,car,doors){
  if(hasCabin(car))return false
  if(car.heldBy||isTube(car)&&waterDepth(car.x,car.z)<.65)return false
- const floor=garageGround(car.x,car.z)
+ const floor=carGround(car)
  if(player.y>.4||floor<0&&Math.abs(player.y-garageGround(player.x,player.z))>.58||
   floor===0&&player.y<-.75&&garageGround(player.x,player.z)<0||Math.hypot(car.x-player.x,car.z-player.z)>3.2||houseAt(player.x,player.z)!==houseAt(car.x,car.z))return false
  const steps=Math.max(1,Math.ceil(Math.hypot(car.x-player.x,car.z-player.z)/.1))
  for(let i=0;i<=steps;i++){
   const x=player.x+(car.x-player.x)*i/steps,z=player.z+(car.z-player.z)*i/steps
-  const y=isAquatic(car)&&waterDepth(x,z)>.65?waterSurface(x,z)-.28:floor<0?garageGround(x,z):0
+  const y=isAquatic(car)&&waterDepth(x,z)>.65?waterSurface(x,z)-.28:floor<0?carGround(car,x,z):0
   if(!clearAt(x,z,doors,y))return false
  }
  return true
@@ -222,7 +222,7 @@ export function* carAccessPoints(car,doors,seat=0){
  for(const angle of [side,-side,Math.PI,0]){
   const yaw=car.yaw+angle,away=angle===0||angle===Math.PI?spec.l+.62:spec.w+.88
   const x=car.x+Math.sin(yaw)*away,z=car.z+Math.cos(yaw)*away
-  const y=garageGround(x,z)
+  const y=carGround(car,x,z)
   if(canReachCar({x,z,y},car,doors))yield {x,z,y:isAquatic(car)?aquaticY({x,z})-.24:y}
  }
 }
@@ -349,6 +349,7 @@ export function driveCar(car,gas,steer,dt,open,parked=false,hitProp,sprint=false
  const onProp=hitProp?id=>hitProp(id,mx/dt,mz/dt):undefined
  for(let i=0;i<steps;i++){
   const dx=mx/steps,dz=mz/steps
+  car.b1=carGround(car)<0
   if(!blocked(car.x+dx,car.z+dz,car.yaw,dt>0?onProp:undefined)){car.x+=dx;car.z+=dz;continue}
   impact=Math.max(Math.abs(speed),Math.hypot(vx,vz))
   // Scrape along a wall at a glancing angle; a head-on hit stops it dead (a small kick back).
@@ -383,6 +384,7 @@ export function bumpVehicles(cars,open){
  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
   const a=cars[i],b=cars[j],sa=specOf(a),sb=specOf(b)
   if(Math.hypot(a.x-b.x,a.z-b.z)>sa.l+sb.l+sa.radius+sb.radius)continue
+  if(Math.abs(carGround(a)-carGround(b))>1.8)continue
   let depth=0,nx=0,nz=0,cx=0,cz=0
   for(const p of circles(sa,a.x,a.z,a.yaw))for(const q of circles(sb,b.x,b.z,b.yaw)){
    const dx=p.x-q.x,dz=p.z-q.z,d=Math.hypot(dx,dz),overlap=sa.radius+sb.radius-d
@@ -432,7 +434,7 @@ export function carOverlap(x,z,car,margin=0){
 export function pushFromCars(position,cars,open){
  if((position.y||0)>1.6)return
  for(const car of cars){
-  const floor=garageGround(car.x,car.z)
+  const floor=carGround(car)
   if((floor<0||garageGround(position.x,position.z)<0)&&Math.abs((position.y??0)-floor)>1.6)continue
   const push=carOverlap(position.x,position.z,car)
   if(!push)continue

@@ -1,7 +1,8 @@
 // Who may go into a home that has an owner (부동산, shared/realty.mjs): the owner and the guests
 // set in the 내 집 app. Everyone else is kept out of its private ground (barrier) on the server
 // and on their own screen alike; a home nobody owns yet is open to all.
-import {houses,house,firstVillaDoor} from './world.mjs'
+import {apartmentSpots,apartmentAt,apartmentDoors,apartmentSize,flatId,apartmentHomes} from './apartments.mjs'
+import {houses,house,firstVillaDoor,firstApartmentDoor} from './world.mjs'
 import {villageHomes,homes,parkingSpots} from './realty.mjs'
 import {estates,mansion,mansionRamp,insideMansion,mansionBays} from './mansion.mjs'
 import {villaHomes,villaDoorsLocal,villaSize,insideVilla} from './villas.mjs'
@@ -11,6 +12,8 @@ export const homeHouse = Object.fromEntries(villageHomes.map(h => [h.id, houses.
 export const homeOfHouse = index => villageHomes.find(h => homeHouse[h.id] === index)?.id ?? null
 // The home a door (index in world.doors) belongs to: a village house's, or a 솔바람 저택's.
 export function homeOfDoor(index) {
+ const d=apartmentDoors[index-firstApartmentDoor]
+ if(d)return d.flat==null?null:flatId(apartmentSpots[d.apartment],d.floor,d.flat)
  const village = homeOfHouse(index)
  if (village) return village
  const v = Math.floor((index - firstVillaDoor) / villaDoorsLocal.length)
@@ -19,6 +22,9 @@ export function homeOfDoor(index) {
 const facade = mansion.z + mansion.d
 // The private ground (x,z) is in, at height y, or null. Over a roof is not inside.
 export function homeAt(x, z, y = 0) {
+ const a=apartmentSpots[apartmentAt(x,z)]
+ if(a?.number&&y>=0&&y<a.floors*apartmentSize.floor&&Math.abs(x-a.x)>apartmentSize.hall*a.scale)
+  return flatId(a,Math.floor(y/apartmentSize.floor+1e-6),x<a.x?0:1)
  for (const h of villageHomes)
   if (y < house.wallTop + .2 && Math.abs(x - h.x) < house.w && z < h.z + house.d - .02 && z > h.z - house.d) return h.id
  for (const v of villaHomes) if (y < villaSize.roof + villaSize.attic + .5 && insideVilla(v, x, z, .05)) return v.id
@@ -29,6 +35,8 @@ export function homeAt(x, z, y = 0) {
 }
 // Where someone found inside a home they may not be in is put: just outside its front.
 export function homeExit(id) {
+ const flat=apartmentHomes.find(h=>h.id===id)
+ if(flat)return {x:flat.x,z:flat.z+(flat.kind==='apartmentB'?17:12)}
  const h = villageHomes.find(v => v.id === id)
  if (h) return {x: h.x + house.doorX, z: h.z + house.d + 1.3}
  const v = villaHomes.find(v => v.id === id)

@@ -42,3 +42,7 @@ export const apartmentSolids:object[]
 export function apartmentInteractionPoints(player:{x:number;y:number;z:number}):{x:number;z:number;y:number;kind:'apartmentLift'|'apartmentTv';id:number;reach:number}[]
 export function apartmentLiftSite(apartment:number):string
 export function apartmentOfSite(site:string|null|undefined):number
+
+export type Sector={number:number;x:number;z:number;y:number;bays:{x:number;z:number;y:number;yaw:number;b1:boolean}[]}
+export const sectors:Sector[]
+export function sectorAt(p:{x:number;y:number;z:number}):Sector|undefined

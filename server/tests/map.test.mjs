@@ -577,3 +577,13 @@ test('아파트 단지 B동 엘리베이터 1층 → 지하주차장 → 8층',(
   assert.equal(state.y,liftLevels(blocks[i])[floor])
  }
 })
+
+test('별빛마을 지상 진입은 평지로, 차로 경사로를 통과할 때만 지하로 내려간다',async()=>{
+ const {driveCar}=await import('../shared/cars.mjs'),{carGround}=await import('../shared/mansion.mjs')
+ for(const [x,z,yaw,end] of [[530,365,Math.PI,0],[530,455,0,0],[379,325,Math.PI/2,basement],[681,503,-Math.PI/2,basement]]){
+  const car={kind:'car',x,z,yaw,speed:5}
+  for(let n=0;n<165;n++)driveCar(car,1,0,1/60,[])
+  assert.ok(Math.hypot(car.x-x,car.z-z)>40)
+  assert.equal(carGround(car),end)
+ }
+})

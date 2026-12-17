@@ -2,6 +2,7 @@
 // the 부동산 sells (노을 마을 1~10번지, each with one parking space beside it, and the 대저택).
 // A home with an owner can be entered only by the owner and the guests they let in (내 집 app).
 // Also 솔바람 저택 1~3호 (shared/villas.mjs), three parking spaces each.
+import {apartmentHomes} from './apartments.mjs'
 import {villaHomes} from './villas.mjs'
 import {mansion} from './mansion.mjs'
 import {applyShops,storedMapLayout,houseKey,objectRemoved} from './map-layout.mjs'
@@ -26,22 +27,22 @@ export const villageHomes=villagePlots.map((plot,i)=>{
 }).filter(Boolean)
 for(const a of storedMapLayout.additions)if(a.kind==='home')villageHomes.push(cottage(a.x,a.z,a.number))
 export const mansionHome = {id: 'mansion', label: '대저택', kind: 'mansion'}
-export const homes = [...villageHomes, ...villaHomes, ...(objectRemoved(storedMapLayout,'homes','mansion')?[]:[mansionHome]),...storedMapLayout.additions.filter(a=>a.kind==='mansion').map(a=>({id:'mansion'+a.number,kind:'mansion',label:'대저택 '+a.number+'호',x:a.x,z:a.z}))]
+export const homes = [...apartmentHomes,...villageHomes, ...villaHomes, ...(objectRemoved(storedMapLayout,'homes','mansion')?[]:[mansionHome]),...storedMapLayout.additions.filter(a=>a.kind==='mansion').map(a=>({id:'mansion'+a.number,kind:'mansion',label:'대저택 '+a.number+'호',x:a.x,z:a.z}))]
 export const homeIds = homes.map(h => h.id)
 export const homeLabel = id => storedMapLayout.homeInfo?.[id]?.name ?? homes.find(h => h.id === id)?.label ?? id
 // The 부동산 list and the map: each home by its size (소형주택 3호), in that size's colour.
-export const homeKinds = {house: {name: '소형주택', color: '#35a865'}, villa: {name: '중형주택', color: '#3b82f6'}, mansion: {name: '대저택', color: '#a35fd6'}}
+export const homeKinds = {apartmentA:{name:'아파트 A',color:'#30758d'},apartmentB:{name:'아파트 B',color:'#aa7736'},house: {name: '소형주택', color: '#35a865'}, villa: {name: '중형주택', color: '#3b82f6'}, mansion: {name: '대저택', color: '#a35fd6'}}
 export const homeKindOf = id => homes.find(h => h.id === id)?.kind ?? null
 export const homeShortName = id => {
  const h = homes.find(home => home.id === id)
- return storedMapLayout.homeInfo?.[id]?.name ?? (!h ? id : h.kind === 'mansion' ? h.label : homeKinds[h.kind].name + ' ' + h.number + '호')
+ return storedMapLayout.homeInfo?.[id]?.name ?? (!h ? id : h.kind === 'mansion'||h.kind.startsWith('apartment') ? h.label : homeKinds[h.kind].name + ' ' + h.number + '호')
 }
 // Where a home stands (its middle), for the map.
 export const homeSpot = id => {
  const h = homes.find(home => home.id === id)
  return !h ? null : h.id === 'mansion' ? {x: mansion.x, z: mansion.z} : {x: h.x, z: h.z}
 }
-export const defaultHomePrice = {house: 10000, villa: 40000, mansion: 100000}
+export const defaultHomePrice = {apartmentA:20000,apartmentB:35000,house: 10000, villa: 40000, mansion: 100000}
 export const maxGuests = 30
 // How near a parking space you stand to take your car out there.
 export const parkingReach = 3.4
@@ -67,10 +68,11 @@ export const baseHalls = [
   keeper: {name: '마법사 오리', color: 0, clothing: {hat: 'wizardHat', top: 'wizardCloak'}}, wall: '#e4e0f4', trim: '#4b3f86', roof: '#5b4ba5'},
 ]
 export const halls = applyShops(baseHalls,storedMapLayout,true).concat([
+ {...baseHalls[0],id:'starRealty',x:433,z:410,yaw:Math.PI/2},
  {...baseHalls[1],x:454,z:426,yaw:Math.PI/2},{...baseHalls[2],x:606,z:426,yaw:-Math.PI/2}
 ])
 export const realtyId=hall=>hall.id??'realty'
-export const listingRealty=home=>storedMapLayout.homeInfo?.[home]?.realty??'realty'
+export const listingRealty=home=>home.startsWith('apt')?'starRealty':storedMapLayout.homeInfo?.[home]?.realty??'realty'
 export const hallOf = kind => halls.findIndex(h => h.kind === kind)
 export const nearHallKeeper = (kind,x,z,y) => halls.some(hall=>hall.kind===kind&&nearKeeper(hall,x,z,y))
 // A hall's local point (x across the front, z towards the front) in world coordinates.

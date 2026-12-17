@@ -1,4 +1,4 @@
-import {parkingFloor} from './residential.mjs'
+import {parkingFloor,basement as apartmentBase} from './residential.mjs'
 import {cabinPanel} from './lift-cabin.mjs'
 import {storedMapLayout} from './map-layout.mjs'
 import {furnitureSeats} from './furniture.mjs'
@@ -81,6 +81,15 @@ export const estates=[...(storedMapLayout.removed?.includes('homes:mansion')?[]:
 export const estateAt=(x,z,grow=0)=>estates.find(e=>Math.abs(x-e.x)<mansion.w+grow&&Math.abs(z-e.z)<mansion.d+grow)
 export const nearGarageDesk=p=>inMansionGarage(p)&&estates.some(e=>Math.hypot(p.x-e.desk.x,p.z-e.desk.z)<2.3)
 export const insideMansion=(x,z,grow=0)=>Math.abs(x-mansion.x)<mansion.w+grow&&Math.abs(z-mansion.z)<mansion.d+grow
+// 마당과 B1은 같은 좌표를 쓴다. 경사로를 거친 차만 아래층에 남는다.
+export function carGround(car,x=car.x,z=car.z){
+ const y=parkingFloor(x,z)
+ if(y===apartmentBase&&!car.b1){
+  const before=parkingFloor(car.x,car.z)
+  if(before===apartmentBase||!before)return 0
+ }
+ return y||garageGround(x,z)
+}
 export function garageGround(x,z){
  const garage=parkingFloor(x,z)
  if(garage<0)return garage

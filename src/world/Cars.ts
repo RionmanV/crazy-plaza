@@ -3,7 +3,7 @@ import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import {waterDepth} from '../../server/shared/world.mjs'
 import {carSpawns,vehicles,isAquatic,aquaticY,busInside,camperInside,camperLightSwitch,camperRestSeat,camperBedSeat,hasCabin,cabinFloor,busDoorOutside,busStandFrom,velocityOf,type RideMotion} from '../../server/shared/cars.mjs'
-import {garageGround} from '../../server/shared/mansion.mjs'
+import {carGround} from '../../server/shared/mansion.mjs'
 import {onBridge} from '../../server/shared/terrain.mjs'
 import {buildAvatar,coatMaterial,type WearMounts} from '../character/AvatarModel'
 import {animateFashion} from '../character/FashionModels'
@@ -860,7 +860,7 @@ export class Cars{
    // A vehicle driven into deep water sinks up to its windows.
    const clock=performance.now()*.004
    const wet=waterDepth(root.position.x,root.position.z)
-   if(!carrier&&!isAquatic(c))root.position.y=onBridge(root.position.x,root.position.z)?.086:garageGround(root.position.x,root.position.z)-Math.min(1.1,wet*.6)
+   if(!carrier&&!isAquatic(c))root.position.y=onBridge(root.position.x,root.position.z)?.086:carGround(c,root.position.x,root.position.z)-Math.min(1.1,wet*.6)
    const angle=Math.atan2(Math.sin(yaw-root.rotation.y),Math.cos(yaw-root.rotation.y))
    root.rotation.y+=angle*(own?1:1-Math.exp(-14*dt))
    const turned=angle*(own?1:1-Math.exp(-14*dt))
@@ -937,8 +937,8 @@ export class Cars{
    // One lurch and back, not a rattle.
    const shake=Math.sin(model.jolt*Math.PI)*model.jolt
    const fx=Math.sin(root.rotation.y)*1.2,fz=Math.cos(root.rotation.y)*1.2
-   const slope=!carrier&&!isAquatic(c)&&garageGround(root.position.x,root.position.z)<0
-    ?Math.atan2(garageGround(root.position.x-fx,root.position.z-fz)-garageGround(root.position.x+fx,root.position.z+fz),2.4):0
+   const slope=!carrier&&!isAquatic(c)&&carGround(c,root.position.x,root.position.z)<0
+    ?Math.atan2(carGround(c,root.position.x-fx,root.position.z-fz)-carGround(c,root.position.x+fx,root.position.z+fz),2.4):0
    model.body.rotation.x=carrier?-.83:isAquatic(c)&&wet>.25?Math.sin(clock+c.id)*.024:shake*.09+slope
    model.body.position.y=Math.abs(shake)*.06+(isAquatic(c)&&wet>.25&&!carrier?Math.sin(clock+c.id)*.035:0)
    // A bike leans into its turns.

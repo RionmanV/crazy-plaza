@@ -1,6 +1,6 @@
 export type Parking={x:number;z:number;yaw:number;w:number;d:number}
 export type VillageHome={id:string;number:number;label:string;kind:'house';x:number;z:number;parking:Parking}
-export type HomeDef=VillageHome|import('./villas.mjs').VillaHome|{id:'mansion';label:string;kind:'mansion'}
+export type HomeDef={id:string;number:number;x:number;z:number;kind:'apartmentA'|'apartmentB';label:string}|VillageHome|import('./villas.mjs').VillaHome|{id:'mansion';label:string;kind:'mansion'}
 export type ParkingSpot=Parking&{home:string;slot:number;label:string}
 export const parkingSpots:ParkingSpot[]
 export function realtyId(hall:Hall):string
@@ -18,11 +18,11 @@ export const mansionHome:{id:'mansion';label:string;kind:'mansion'}
 export const homes:HomeDef[]
 export const homeIds:string[]
 export function homeLabel(id:string):string
-export const homeKinds:Record<'house'|'villa'|'mansion',{name:string;color:string}>
-export function homeKindOf(id:string):'house'|'villa'|'mansion'|null
+export const homeKinds:Record<'house'|'villa'|'mansion'|'apartmentA'|'apartmentB',{name:string;color:string}>
+export function homeKindOf(id:string):'house'|'villa'|'mansion'|'apartmentA'|'apartmentB'|null
 export function homeShortName(id:string):string
 export function homeSpot(id:string):{x:number;z:number}|null
-export const defaultHomePrice:{house:number;villa:number;mansion:number}
+export const defaultHomePrice:{apartmentA:number;apartmentB:number;house:number;villa:number;mansion:number}
 export const maxGuests:number
 export const parkingReach:number
 export function parkingAt(x:number,z:number):number

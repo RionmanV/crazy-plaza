@@ -12,7 +12,7 @@
 import {taxiRules,taxiFare,taxiStarts,nearestOnLoop} from '../shared/taxi.mjs'
 import {approachCar,clearPath,head,stop,face} from './bots.mjs'
 import {carBlocked,hasCabin,specOf,velocityOf} from '../shared/cars.mjs'
-import {garageGround} from '../shared/mansion.mjs'
+import {carGround} from '../shared/mansion.mjs'
 import {waterDepth} from '../shared/world.mjs'
 import {createFollower} from './follow.mjs'
 import {taxiLines as L} from './taxi-lines.mjs'
@@ -302,7 +302,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
   const speed=t.car.speed??0
   if(speed>5){t.blocker=null;return false}
   const {car}=t,fx=Math.sin(car.yaw),fz=Math.cos(car.yaw)
-  const taxi=specOf(car),floor=garageGround(car.x,car.z)
+  const taxi=specOf(car),floor=carGround(car)
   let who=null,nearest=Infinity
   for(const p of players.values()){
    const other=cars[p.car]
@@ -313,7 +313,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    const spec=specOf(other),angle=other.yaw-car.yaw
    const width=spec.w*Math.abs(Math.cos(angle))+spec.l*Math.abs(Math.sin(angle))
    if(ahead<=0||ahead>taxi.l+spec.l+5||Math.abs(dx*fz-dz*fx)>taxi.w+width+.35||ahead>=nearest)continue
-   if(Math.abs(garageGround(other.x,other.z)-floor)>1.5||!clearPath(car.x,car.z,other.x,other.z,open,false,floor))continue
+   if(Math.abs(carGround(other)-floor)>1.5||!clearPath(car.x,car.z,other.x,other.z,open,false,floor))continue
    who=p;nearest=ahead
   }
   if(!who){if(time-(t.blockSeenAt??0)>2300)t.blocker=null;return false}
@@ -515,7 +515,7 @@ export function createTaxis({players,cars,open,addNpc,placeCar,driveTo,follow,st
    if(t.mode==='chase'){
     // Straight at them, flat out: a miss is passing close and coming out the other side. A house
     // (or anything solid) in between: drive round it on a route first, then ram.
-    const floor=garageGround(car.x,car.z),side=specOf(car).w*.45,sx=Math.cos(car.yaw)*side,sz=-Math.sin(car.yaw)*side
+    const floor=carGround(car),side=specOf(car).w*.45,sx=Math.cos(car.yaw)*side,sz=-Math.sin(car.yaw)*side
     const seen=[0,1,-1].every(k=>clearPath(car.x+sx*k,car.z+sz*k,passenger.x+sx*k,passenger.z+sz*k,open,false,floor))
     if(!seen&&d>6){
      driver.gas=0;driver.steer=0;t.close=false

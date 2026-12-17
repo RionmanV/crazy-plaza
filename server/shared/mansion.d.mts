@@ -34,3 +34,5 @@ export function mansionClearance(x:number,z:number,grow?:number):boolean
 export const mansionGroundHole:number[][]
 export function mansionInteractionPoints(player:{x:number;y:number;z:number}):{x:number;z:number;y:number;kind:'mansionLift'|'mansionGarage'|'mansionFixture';id:number;reach:number}[]
 export function mansionLiftExit(level:number):{x:number;y:number;z:number}
+
+export function carGround(car:{x:number;z:number;b1?:boolean},x?:number,z?:number):number
