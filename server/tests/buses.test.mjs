@@ -45,7 +45,7 @@ test('정류장에 선 버스는 문으로 타면 5G를 내고, 달릴 때는 �
  assert.equal(charges.length,1)
 })
 
-test('운행 중 F5와 배포 재시작은 이전 저장보다 최신 버스 하차 위치를 복구한다',async()=>{
+test('버스 운행 중에는 주기 저장 없이 F5와 배포 종료 때 최신 하차 위치를 저장한다',async()=>{
  let now=1000,release,saved,writes=0
  const slow=new Promise(resolve=>{release=resolve})
  const uid='rider',phoneStore={spendGold:()=> '995'}
@@ -64,7 +64,7 @@ test('운행 중 F5와 배포 재시작은 이전 저장보다 최신 버스 하
  assert.equal(me.bus,bus.id)
  for(let i=0;i<240;i++){now+=50;room.tick()}
  await new Promise(r=>setImmediate(r))
- assert.equal(writes,1)
+ assert.equal(writes,0,'12초 운행 중 위치 저장 없음')
  const end=busDoorOutside(bus)
  assert.ok(Math.hypot(end.x-door.x,end.z-door.z)>10)
  assert.equal(me.bus,bus.id)
@@ -72,7 +72,7 @@ test('운행 중 F5와 배포 재시작은 이전 저장보다 최신 버스 하
  await new Promise(r=>setImmediate(r))
  assert.equal(writes,1)
  release();await flushing
- assert.equal(writes,2)
+ assert.equal(writes,1)
  const near=p=>Math.hypot(p.x-end.x,p.z-end.z)<.1
  assert.ok(near(saved.last))
  const fresh=createPlaza(()=>now,{buses:true})
@@ -84,5 +84,12 @@ test('운행 중 F5와 배포 재시작은 이전 저장보다 최신 버스 하
  const reload=room.join('승객',{uid,places:saved}),p=room._find(reload.id)
  assert.ok(Math.hypot(p.x-current.x,p.z-current.z)<.1)
  assert.equal(p.bus,-1)
- await room.flushPlaces()
+ await new Promise(r=>setImmediate(r))
+ assert.equal(writes,2)
+ assert.ok(Math.hypot(saved.last.x-current.x,saved.last.z-current.z)<.1)
+ room._place(reload.token,1,20)
+ room.leave(reload.token)
+ await new Promise(r=>setImmediate(r))
+ assert.equal(writes,3)
+ assert.equal(saved.last.z,20)
 })

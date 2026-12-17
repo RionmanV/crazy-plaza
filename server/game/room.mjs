@@ -1666,7 +1666,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // camper: where its 캠핑카 stood when it left (the camper goes with it and comes back there).
  const places=new Map()
  const placeOf=uid=>{let p=places.get(uid);if(!p){p={bed:null,camper:null,last:null};places.set(uid,p)}return p}
- // One writer per account. A slow checkpoint must never overwrite a later departure.
+ // One writer per account. A slow write must never overwrite a later departure.
  const writing=new Map(),dirty=new Set()
  function savePlaces(uid){
   if(!onPlaces)return
@@ -1686,13 +1686,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   })
   writing.set(uid,task)
  }
- let nextCheckpoint=now()+5000
- function checkpoint(){
+ async function flushPlaces(){
   for(const uid of dirty)savePlaces(uid)
   for(const p of players.values())if(p.uid&&!p.npc)rememberSpot(p)
- }
- async function flushPlaces(){
-  checkpoint()
   // A camper can move independently of its owner's last saved position.
   for(const [id,uid] of carOwners)if(cars[id].kind==='camper'&&!uid.startsWith('guest:'))savePlaces(uid)
   await Promise.all(writing.values())
@@ -1758,7 +1754,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    else last={x:player.x,y:player.y,z:player.z,yaw:player.yaw}
    if(!last.camper)for(const k of ['x','y','z','yaw'])last[k]=Math.round(last[k]*100)/100
   }
-  if(JSON.stringify(p.last)===JSON.stringify(last)&&!last?.camper)return
+  if(JSON.stringify(p.last)===JSON.stringify(last)&&!last?.camper&&!dirty.has(player.uid))return
   p.last=last;savePlaces(player.uid)
  }
  // Back where it left: that spot (or the nearest free one within a few metres), or its 캠핑카.
@@ -2357,7 +2353,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   while(paint.length&&paint[0].until<=time)paint.shift()
   while(coins.length&&coins[0].until<=time)coins.shift()
   while(bladeHits.length&&bladeHits[0].until<=time)bladeHits.shift()
-  if(onPlaces&&time>=nextCheckpoint){nextCheckpoint=time+5000;checkpoint()}
   for(const player of players.values())if(time-player.savedAt>1500){player.savedAt=time;save(player)}
   restoreProps(knocked,open,time,[
    ...[...players.values()].filter(p=>!p.respawnAt&&p.car<0&&!(p.bus>=0)),
