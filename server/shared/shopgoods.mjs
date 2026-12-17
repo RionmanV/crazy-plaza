@@ -20,8 +20,20 @@ export function sellable(shop, kind, id) {
 }
 export const shopCatalog = shop => gachaCatalog().filter(c => sellable(shop, c.kind, c.id))
 const dojoGoods=[['weapon','fist'],['skill','carry'],['skill','toss'],['skill','kick'],['gear','dobok'],['gear','mongkhon']]
- .map(([kind,item])=>({shop:'dojo',kind,item,price:500}))
-export const defaultShopGoods = [...dojoGoods,{shop: 'mart', kind: 'weapon', item: 'hammer', price: 500}]
+ .map(([kind,item])=>({shop:'dojo',kind,item,price:kind==='gear'?1500:500}))
+// 의상 가격은 외형과 연출을 기준으로 정한다. AI 안경에는 정보 표시 기능이 포함된다.
+const clothingPrices={
+ straw:500, roundGlasses:500, moonPin:500, greenhouseApron:500, sunglasses:600,
+ scarf:600, berryBeret:600, berryCardigan:600, tangerineBeanie:700, catToastHat:700,
+ sailorKnit:700, headset:800, fireflyBand:800, yellowRaincoat:800, cloudVest:800,
+ leather:900, frogHood:900, mushroomHat:900, pinwheelCap:900, trailVest:900,
+ stadiumJacket:900, sunsetWindbreaker:900, padding:1000, dandelionHat:1000, aviatorHat:1000,
+ jellyHat:1100, starWitchHat:1100, starCape:1100, pilotJacket:1100, furCoat:1200,
+ fireflyPoncho:1200, pearlWetsuit:1200, diveHelmet:1300, wizardHat:1300, auroraHanbok:1300,
+ cloudCrown:1400, galaxyPuffer:1400, wizardCloak:1400, aiGlasses:5000,
+}
+const clothingGoods=Object.entries(clothingPrices).map(([item,price])=>({shop:'apparel',kind:'gear',item,price}))
+export const defaultShopGoods = [...dojoGoods,...clothingGoods,{shop: 'mart', kind: 'weapon', item: 'hammer', price: 500}]
 // An admin edit of one shop's list, or null if anything in it is wrong.
 export function normalizeShopGoods(shop, list) {
  if (!shopIds.includes(shop) || !Array.isArray(list) || list.length > 64) return null

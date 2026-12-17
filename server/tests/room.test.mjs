@@ -434,8 +434,8 @@ test('the full fashion collection uses the right bag slots and grants small cumu
    defense:fashion[hat].stats.defense+fashion[top].stats.defense,
    health:fashion[hat].stats.health+fashion[top].stats.health,
   }
-  assert.ok(expected.defense>=4&&expected.defense<=12)
-  assert.ok(expected.health>=15&&expected.health<=37)
+  assert.ok(expected.defense>=0&&expected.defense<=4)
+  assert.ok(expected.health>=4&&expected.health<=11)
   assert.deepEqual(apparelStats(look.clothing),expected)
   assert.equal(look.maxHp,maxHealth+expected.health)
   const guest=player(b.send({clothing:{hat,top}}),b.id)
@@ -2015,17 +2015,17 @@ test('hat and jacket add defense and health, validate slots and keep health perc
  const caster=connect('공격자',{skills:['lightning']}),a=connect(undefined,{gear:['straw','leather']}),b=connect(undefined,{gear:['leather']})
  room._place(caster.token,60,64);room._place(a.token,60,60);room._place(b.token,61,60)
  let frame=a.send({clothing:{hat:'straw',top:'leather',defense:100}})
- assert.equal(player(frame,a.id).maxHp,maxHealth+70)
- assert.equal(player(frame,a.id).hp,maxHealth+70)
+ assert.equal(player(frame,a.id).maxHp,maxHealth+8)
+ assert.equal(player(frame,a.id).hp,maxHealth+8)
  frame=b.send({clothing:{hat:'leather',top:'leather'}})
  assert.deepEqual(player(frame,b.id).clothing,{hat:null,top:'leather',face:null,neck:null})
- assert.equal(player(frame,b.id).hp,maxHealth+40)
+ assert.equal(player(frame,b.id).hp,maxHealth+5)
  caster.send({cast:'lightning',tx:60,tz:60})
  advance(skills.lightning.delay+50)
  frame=a.send()
  const damaged=player(frame,a.id)
- assert.equal(damaged.hp,maxHealth+70-40)
- assert.equal(player(frame,b.id).hp,maxHealth+40-45)
+ assert.equal(damaged.hp,maxHealth+8-49.5)
+ assert.equal(player(frame,b.id).hp,maxHealth+5-49.5)
  advance(50)
  frame=a.send({clothing:{hat:null,top:null}})
  assert.equal(player(frame,a.id).maxHp,maxHealth)
@@ -2060,7 +2060,7 @@ test('Glasses and a scarf share the hat slot: one head piece at a time, added to
  const a=connect(undefined,{gear:['padding','sunglasses','roundGlasses','scarf','straw']})
  let frame=a.send({clothing:{top:'padding',face:'sunglasses',neck:'scarf'}})
  assert.deepEqual(player(frame,a.id).clothing,{hat:null,top:'padding',face:'sunglasses',neck:null})
- assert.equal(player(frame,a.id).maxHp,maxHealth+50+15)
+ assert.equal(player(frame,a.id).maxHp,maxHealth+4+3)
  advance(50)
  frame=a.send({clothing:{hat:'straw',face:'sunglasses',neck:'scarf'}})
  assert.deepEqual(player(frame,a.id).clothing,{hat:'straw',top:null,face:null,neck:null})
@@ -2070,7 +2070,7 @@ test('Glasses and a scarf share the hat slot: one head piece at a time, added to
  assert.deepEqual(player(frame,a.id).clothing,{hat:null,top:null,face:null,neck:'scarf'})
  advance(50)
  frame=a.send({clothing:{face:'roundGlasses'}})
- assert.equal(player(frame,a.id).maxHp,maxHealth+20)
+ assert.equal(player(frame,a.id).maxHp,maxHealth+2)
 })
 
 test('Jet Runner needs both owned pieces to boost movement and roll, with higher jumps and one contact hit per cooldown',()=>{
@@ -5394,13 +5394,13 @@ async function training(){
  const cast=(skill,x=ring.x,z=ring.z+2)=>{const [tx,tz]=point(x,z);return a.send({cast:skill,tx,tz,yaw:hall.yaw})}
  return {...state,hall,point,ring,bag,calls,a,b,put,get,cast}
 }
-test('무술도장 · 곰 사범의 500G 상품과 3성 수련 상한',async()=>{
+test('무술도장 · 곰 사범의 수련 및 장비 가격과 3성 수련 상한',async()=>{
  const {room,advance,a,calls,put,hall}=await training()
  const {defaultShopGoods}=await import('../shared/shopgoods.mjs')
  room.setShopGoods(defaultShopGoods)
  const list=room.shopGoodsList().filter(g=>g.shop==='dojo')
  assert.deepEqual(list.map(g=>g.item),['fist','carry','toss','kick','dobok','mongkhon'])
- assert.ok(list.every(g=>g.price===500))
+ assert.deepEqual(list.map(g=>g.price),[500,500,500,500,1500,1500])
  const buy=async()=>{advance(800);a.send({buy:'shop:dojo:weapon:fist'});await settle()}
  await buy();assert.equal(calls.length,0)
  put(a,0,-hall.d+3);await buy();assert.deepEqual(calls,[['a','dojo','weapon','fist']])
@@ -5473,5 +5473,21 @@ test('산타 모자와 복장은 착용과 선물만 가능하고 옷가게 상�
   assert.ok(!defaultShopGoods.some(g=>g.item===item))
   assert.equal(normalizeShopGoods('apparel',[{kind:'gear',item,price:0}]),null)
  }
- assert.deepEqual(apparelStats({hat:'santaHat',top:'santaSuit'}),{defense:20,health:80})
+ assert.deepEqual(apparelStats({hat:'santaHat',top:'santaSuit'}),{defense:3,health:9})
+})
+
+test('장식 의상은 조합해도 방어 4%와 체력 11 이내이고 도장 세트가 최고다',async()=>{
+ const {apparel,apparelStats,bagSlot}=await import('../shared/apparel.mjs')
+ const {defaultShopGoods}=await import('../shared/shopgoods.mjs')
+ const equipment=Object.keys(apparel).filter(id=>!['ironHelmet','ironSuit','jetHelmet','jetSuit'].includes(id))
+ const price=id=>defaultShopGoods.find(g=>g.kind==='gear'&&g.item===id)?.price
+ for(const id of equipment){
+  const {defense,health}=apparel[id].stats
+  assert.ok(defense>=0&&defense<=2,id)
+  assert.ok(health>=2&&health<=(bagSlot(id)==='top'?6:5),id)
+  if(id==='aiGlasses')assert.equal(price(id),5000)
+  else if(!['santaHat','santaSuit'].includes(id))assert.ok(price(id)>=500&&price(id)<=1500,id)
+ }
+ assert.deepEqual(apparelStats({top:'dobok',hat:'mongkhon'}),{defense:4,health:11})
+ assert.equal(price('dobok'),1500);assert.equal(price('mongkhon'),1500)
 })
