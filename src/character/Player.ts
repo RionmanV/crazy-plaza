@@ -242,6 +242,7 @@ export class Player {
  private fashionYaw=0
  private fashionY=0
  private bounceTimer=0
+ get currentAppearance(){return this.appearance??normalizeAppearance(null)}
  private appearance?:Appearance
  private hammerGrip:T.Mesh
  private readonly trailMaterial=new T.MeshBasicMaterial({color:0xfff3bd,transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide})

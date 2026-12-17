@@ -242,11 +242,11 @@ export class Inventory {
   const next=item.skills[owned.stars+1]
   const rows=el('dl','info-rows')
   const row=(name:string,value:string)=>{const d=el('div','');d.append(el('dt','',name),el('dd','',value));rows.append(d)}
-  row('무기 경험치',needed?xp+' / '+needed:'최대 단계')
+  row('레벨 경험치',needed?xp+' / '+needed:'최대 단계')
   if(needed){
    const progress=document.createElement('progress')
    progress.className='weapon-xp';progress.max=needed;progress.value=xp
-   progress.setAttribute('aria-label','다음 별까지 무기 경험치')
+   progress.setAttribute('aria-label','다음 별까지 레벨 경험치')
    rows.lastElementChild?.querySelector('dd')?.append(progress)
   }
   row('지금',skill??'')

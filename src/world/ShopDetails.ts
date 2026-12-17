@@ -130,8 +130,8 @@ export function hallFinish(g:T.Group,h:Hall){
   // A map table motif, with an avenue and a pair of planted courtyards.
   for(const [i,color] of [0x6d503b,0xe3c18a,0x6a9386].entries())box(g,color,0,.08+i*.01,z,4.1-i*.19,.009,3-i*.19).castShadow=false
   for(const s of [-1,1]){
-   box(g,ivory,s*1.68,.11,z,.035,.01,2.22).castShadow=false
-   box(g,ivory,0,.11,z+s*1.11,3.38,.01,.035).castShadow=false
+   box(g,ivory,s*1.68,.11,z,.035,.01,2.185).castShadow=false
+   box(g,ivory,0,.11,z+s*1.11,3.395,.01,.035).castShadow=false
    for(let i=0;i<3;i++)box(g,i===1?0xf6dba7:ivory,s*(.51+i*.38),.115,z,.27,.012,.5+i*.2).castShadow=false
   }
   for(let i=0;i<3;i++)box(g,i===2?ivory:0x495965,.03,1.124+i*.017,c.z,.54,.016,.41).rotation.y=.18*i

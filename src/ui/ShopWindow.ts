@@ -10,7 +10,7 @@ import {skills} from '../../server/shared/skills.mjs'
 import {weaponProgress} from '../../server/shared/weapons.mjs'
 type Owned={fist?:{copies:number};gear:ReadonlySet<string>;skills:ReadonlySet<string>}
 type HomeRow={home:string;price:number;forSale:boolean;ownerName:string|null}
-const wear=apparel as Record<string,{icon:string;slot:string}|undefined>
+const wear=apparel as Record<string,{slot:string}|undefined>
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='')=>{const node=document.createElement(tag);node.textContent=text;return node}
 
 export type ShopTrade={id:number;ok:boolean;text:string;machine?:GachaSide;reload?:boolean;capsule?:boolean}
@@ -90,7 +90,7 @@ export class ShopWindow{
   this.list.replaceChildren();this.root.hidden=false
  }
  // What the admin program lists for a shop, with a buy button each. At the 옷가게 every piece can
- // be tried on first: it shows on your own duck until you take it off or leave.
+ // be tried on first: the fitting room uses a separate copy of the current avatar.
  refreshDojo(owned:Owned){if(this.open&&this.listed==='dojo'){this.revision++;void this.loadListed('dojo',owned)}}
  showListed(shop:ShopId,gold:string|null,trade:{id:number}|null,owned:Owned){
   this.listed=shop;this.reset(shopTitles[shop],gold,trade)
@@ -109,7 +109,7 @@ export class ShopWindow{
     shop==='dojo'?'곰 사범 · 주먹은 수련마다 경험치 +1. 기술은 K에서 장착하고 링 안에서만 대련하세요.':
     shop==='apparel'?keeper+': 어서 오세요! 마음에 드는 옷은 입어 보고 사세요.':shop==='skills'?keeper+': 어서 오게. 배우고 싶은 마법을 골라 보게나.':keeper+': 어서 오세요! 무엇을 드릴까요?'
    this.list.replaceChildren(...list.map(({kind,item,price})=>{
-    const entry=el('li'),name=el('b',(kind==='gear'&&wear[item]?wear[item].icon+' ':'')+goodName(kind,item)),cost=el('span',price.toLocaleString('ko-KR')+' G'),buy=el('button')
+    const entry=el('li'),name=el('b',goodName(kind,item)),cost=el('span',price.toLocaleString('ko-KR')+' G'),buy=el('button')
     const training=shop==='dojo'&&item==='fist',progress=weaponProgress(owned.fist?.copies??1)
     if(training)name.textContent='주먹 수련 · '+progress.stars+'성'+(progress.needed?' ('+progress.xp+'/'+progress.needed+')':'')
     if(shop==='dojo'&&kind==='skill'){
@@ -127,7 +127,7 @@ export class ShopWindow{
       this.trying=this.trying===item?null:item;this.onTry(this.trying)
       this.list.querySelectorAll<HTMLButtonElement>('.try-on').forEach(other=>{other.textContent='입어 보기'})
       tryOn.textContent=this.trying?'벗기':'입어 보기'
-      this.status.textContent=this.trying?`${goodName(kind,item)}을(를) 입어 봤어요. 화면에서 내 오리를 확인해 보세요.`:'원래 옷으로 돌아왔어요.';this.status.dataset.ok=''
+      this.status.textContent=this.trying?`${goodName(kind,item)}을(를) 입어 봤어요. 미리보기에서 돌려 보세요.`:'미리보기를 닫았어요.';this.status.dataset.ok=''
      }
      entry.append(name,cost,tryOn,buy)
     }else entry.append(name,cost,buy)

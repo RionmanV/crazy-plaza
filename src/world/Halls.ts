@@ -3,7 +3,7 @@ import {box,cylinder,oval} from '../core/shapes'
 import {ceilingFixtures,hallFixtures} from './InteriorLighting'
 import {Dojo} from './Dojo'
 import {hallFinish} from './ShopDetails'
-import {queueInterior} from './cull'
+import {buildBuilding} from './Ghost'
 import {sign} from '../core/textures'
 import {halls,hallAt,hallWall,hallHeight,hallDoorHalf,hallCounter,hallKeeper,villageHomes,type Hall} from '../../server/shared/realty.mjs'
 import {Player} from '../character/Player'
@@ -23,7 +23,7 @@ export class Halls{
  private keepers:Player[]=[]
  private roofs:T.Mesh[]=[]
  constructor(s:T.Group,scene:T.Scene){
-  for(const hall of halls)this.build(s,scene,hall)
+  for(const hall of halls)buildBuilding(scene,{...hall,top:hallHeight+.3},parts=>this.build(parts,scene,hall))
   this.parking(s)
  }
  setViewer(x:number,y:number,z:number,cutaway:boolean){
@@ -33,13 +33,12 @@ export class Halls{
  private build(s:T.Group,scene:T.Scene,hall:Hall){
   const g=new T.Group();g.position.set(hall.x,0,hall.z);g.rotation.y=hall.yaw;s.add(g)
   const see=new T.Group();see.position.set(hall.x,0,hall.z);see.rotation.y=hall.yaw;scene.add(see)
-  queueInterior([g,see],hall.x,hall.z)
   const {w,d}=hall,t=hallWall,h=hallHeight,wall=hex(hall.wall),trim=hex(hall.trim),roof=hex(hall.roof)
   // (No two faces share a plane: the floor stands a little proud of the paving, the trim bands
   // rise just past the wall tops, the corner posts stop short of the side walls' faces.)
   const floor=box(g,hall.kind==='skills'?0x433b6e:0xf0e5d2,0,.035,0,w*2,.07,d*2);floor.castShadow=false
   box(g,wall,0,h/2,-d+t/2,w*2,h,t)
-  for(const side of [-1,1])box(g,wall,side*(w-t/2),h/2,0,t,h,d*2)
+  for(const side of [-1,1])box(g,wall,side*(w-t/2),h/2,0,t,h,d*2-2*t)
   // The front: wall either side of the doorway with a shop window in each, the band over the door.
   const part=(w-hallDoorHalf)/2
   for(const side of [-1,1]){
@@ -55,7 +54,7 @@ export class Halls{
   for(const side of [-1,1]){box(g,trim,0,h-.115,side*(d-t/2),w*2+.06,.25,t+.06);box(g,trim,side*(w-t/2),h-.11,0,t+.08,.26,d*2+.08)}
   // The name board over the doorway, and a striped awning across the front.
   const board=new T.Mesh(new T.PlaneGeometry(3.2,.78),sign(hall.label,hall.trim,'#fff6dc',640,156))
-  board.position.set(0,3.34,d+.03);g.add(board)
+  board.position.set(0,3.34,d+.065);g.add(board)
   if(hall.kind==='dojo'){
    for(let i=0;i<3;i++)box(g,i===1?0xa26034:roof,0,3.84+i*.16,d+.46-i*.14,6.6-i*.45,.16,1.44-i*.14)
   }else for(let i=0;i<8;i++){
@@ -83,7 +82,7 @@ export class Halls{
   if(hall.kind==='dojo')duck.root.scale.multiplyScalar(1.2)
   duck.root.position.set(at.x,0,at.z);duck.root.rotation.y=hall.yaw
   if(hall.keeper.clothing)duck.setClothing({hat:hall.keeper.clothing.hat??null,top:hall.keeper.clothing.top??null,face:null,neck:null})
-  scene.add(duck.root);this.keepers.push(duck)
+  duck.root.userData.ghostActor=true;scene.add(duck.root);this.keepers.push(duck)
   const label=new T.Sprite(new T.SpriteMaterial({map:(sign(hall.keeper.name,'#3c5a48','#fff3d6',256,64).map as T.Texture),depthTest:true}))
   label.scale.set(1.6,.4,1);label.position.set(0,2.05/.8+(hall.keeper.clothing?.hat?.45:0),0);label.renderOrder=3;duck.root.add(label)
  }
@@ -94,8 +93,8 @@ export class Halls{
    const x=-w+1.4+i*(w*2-2.8)/4
    box(g,0x886243,x,2.25,-d+hallWall+.012,1.12,.92,.023)
    box(g,0xfff7e6,x,2.25,-d+hallWall+.03,1,.8,.04)
-   box(g,0xd77a5a,x,2.3,-d+hallWall+.06,.42,.26,.03)
-   const peak=box(g,0x8c4a3a,x,2.5,-d+hallWall+.06,.36,.36,.03);peak.rotation.z=Math.PI/4
+   box(g,0xd77a5a,x,2.3,-d+hallWall+.094,.42,.26,.03)
+   const peak=box(g,0x8c4a3a,x,2.5,-d+hallWall+.068,.36,.36,.03);peak.rotation.z=Math.PI/4
    box(g,0x6f8f5a,x,1.98,-d+hallWall+.06,.8,.06,.03)
   }
   const plate=new T.Mesh(new T.PlaneGeometry(1.6,.3),sign('부동산 오리 · E로 집 계약','#7c5a3c','#fff6dc',512,96))

@@ -1,0 +1,33 @@
+#shop-window.wide-shop.fitting-open,#fitting-room{
+ position:fixed;box-sizing:border-box;top:50%;transform:translate(-50%,-50%);
+ max-height:calc(100dvh - 24px);overflow:auto
+}
+#shop-window.wide-shop.fitting-open{left:calc(50% - 128px);width:420px}
+#shop-window.wide-shop.fitting-open header{position:sticky;top:0;background:#fff0ce;z-index:1}
+#fitting-room{
+ left:calc(50% + 218px);width:240px;z-index:6;pointer-events:auto;
+ display:grid;justify-items:center;gap:8px;padding:14px 10px;
+ border:3px solid #594830;border-radius:18px;background:#fff0ce;
+ box-shadow:0 5px #594830;color:#334c3c;text-align:center;user-select:none
+}
+#fitting-room canvas{
+ width:auto;max-width:100%;height:min(268px,calc(100dvh - 132px));aspect-ratio:4/5;
+ background:radial-gradient(ellipse at 50% 70%,#fff9df,#d5e8d4);
+ border-radius:12px;touch-action:none;cursor:grab
+}
+#fitting-room canvas:active{cursor:grabbing}
+#fitting-room small{font-size:12px}
+@media(max-width:709px){
+ #shop-window.wide-shop.fitting-open{left:32%;width:calc(64vw - 14px);padding:9px}
+ #fitting-room{left:82%;width:calc(36vw - 14px)}
+ #fitting-room canvas{height:min(37vw,calc(100dvh - 144px))}
+}
+@media(max-width:579px){
+ #shop-window.wide-shop.fitting-open li.with-try{gap:4px;font-size:12px;padding-inline:6px}
+ #shop-window.wide-shop.fitting-open .with-try button{padding:4px 6px;font-size:12px}
+ #fitting-room{top:9px;left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 18px));grid-template-columns:42% 1fr;grid-template-rows:1fr 1fr;padding:6px;gap:4px}
+ #fitting-room canvas{grid-row:1/3;height:min(31dvh,38vw)}
+ #fitting-room strong{align-self:end}
+ #fitting-room small{align-self:start}
+ #shop-window.wide-shop.fitting-open{top:calc(min(31dvh,38vw) + 40px);left:50%;transform:translateX(-50%);width:min(420px,calc(100vw - 18px));max-height:calc(100dvh - min(31dvh,38vw) - 54px)}
+}

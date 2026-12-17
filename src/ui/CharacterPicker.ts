@@ -80,11 +80,11 @@ export function mountCharacterPicker(
  return ()=>preview?.dispose()
 }
 
-function createPreview(canvas:HTMLCanvasElement,clothing?:Apparel){
+export function createPreview(canvas:HTMLCanvasElement,clothing?:Apparel,fitting=false){
  let renderer:T.WebGLRenderer
  try{renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})}
  catch{return undefined}
- renderer.setSize(540,300,false)
+ renderer.setSize(fitting?480:540,fitting?600:300,false)
  const scene=new T.Scene()
  scene.add(new T.HemisphereLight(0xfff2df,0xcec1b5,2.3))
  const key=new T.DirectionalLight(0xffe5cb,2.1)
@@ -93,15 +93,16 @@ function createPreview(canvas:HTMLCanvasElement,clothing?:Apparel){
  fill.position.set(4,3,-4);scene.add(fill)
  const footlight=new T.Mesh(new T.CircleGeometry(.74,48),new T.MeshBasicMaterial({color:0x9a8066,transparent:true,opacity:.21,depthWrite:false}))
  footlight.rotation.x=-Math.PI/2;footlight.scale.set(1,.72,1);scene.add(footlight)
- const camera=new T.OrthographicCamera(-2.15,2.15,1.195,-1.195,.1,30)
- camera.position.set(2.65,2.08,6);camera.lookAt(0,1.04,0)
+ const camera=fitting?new T.OrthographicCamera(-1.18,1.18,1.475,-1.475,.1,30):new T.OrthographicCamera(-2.15,2.15,1.195,-1.195,.1,30)
+ camera.position.set(fitting?0:2.65,2.08,6);camera.lookAt(0,fitting?1.23:1.04,0)
  const body=new T.Group();scene.add(body)
  const wear=createWearMounts()
  return {
-  show(appearance:Appearance){
+  rotate(angle:number){body.rotation.y=angle;renderer.render(scene,camera)},
+  show(appearance:Appearance,outfit=clothing){
    body.clear()
    buildAvatar(body,new T.Group(),[new T.Group(),new T.Group()],appearance,wear)
-   setWearMeshes(wear,clothing)
+   setWearMeshes(wear,outfit)
    renderer.render(scene,camera)
   },
   dispose(){footlight.geometry.dispose();footlight.material.dispose();renderer.dispose();renderer.forceContextLoss()},

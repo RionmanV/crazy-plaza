@@ -9,7 +9,9 @@ import {addMover,showAllCells} from './cull'
 import {bench,campBench,lamp} from './Furniture'
 import {City} from './City'
 import {Buildings,updateCutaway} from './Buildings'
-import {addGhost,fadeOccludingWall,updateGhosts} from './Ghost'
+import {botShop} from '../../server/shared/botshop.mjs'
+import {dealerShop} from '../../server/shared/dealer.mjs'
+import {buildBuilding,protectView,addGhost,fadeOccludingWall,updateGhosts} from './Ghost'
 import {Shops} from './Shops'
 import {Jungle} from './Jungle'
 import {Swamps} from './Swamps'
@@ -129,8 +131,8 @@ export class World {
   this.observatory=new Observatory(scene)
   this.shops=new Shops(scene)
   new BoardCafe(s)
-  new BotShop(s,scene)
-  this.dealerShop=new DealerShop(s,scene)
+  buildBuilding(scene,{...botShop,yaw:0,top:botShop.height+.3},parts=>new BotShop(parts,scene))
+  this.dealerShop=buildBuilding(scene,{...dealerShop,yaw:0,top:dealerShop.height+.3},parts=>new DealerShop(parts,scene))
   this.napCarpet=new NapCarpet(s,scene)
   this.halls=new Halls(s,scene)
   this.villas=new Villas(scene)
@@ -146,6 +148,7 @@ export class World {
   await step(.9,'눈을 덮는 중…')
   this.mapObjects=scene.children.slice(sceneStart).filter(object=>!(object instanceof T.Light)&&object!==this.fountainWater)
   for(const object of this.mapObjects)if(object!==this.christmas.root)snowCoat(object)
+  for(const object of this.mapObjects)if(!object.userData.ghostActor)protectView(object)
   this.winter=new WinterScene(scene)
   this.interiorLights=new InteriorLighting(scene)
   await step(1,'맵 완성')

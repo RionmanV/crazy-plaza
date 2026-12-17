@@ -31,6 +31,7 @@ import {nearCabinPanel} from '../server/shared/lift-cabin.mjs'
 import {ArrowFx} from './weapons/ArrowFx'
 import {arrowRange} from '../server/shared/arrow.mjs'
 import './style.css'
+import {FittingRoom} from './ui/FittingRoom'
 import {mountPlazaUI} from './ui/Lobby'
 import {World} from './world/World'
 import {cannonView} from './world/WaterPark'
@@ -94,7 +95,7 @@ import {PlazaMusic} from './core/PlazaMusic'
 import {renderCulled,addMover,warmCells,onWarm,warmRush,warmedNear} from './world/cull'
 import {loadingProgress,loadingDone,nextPaint} from './ui/Loading'
 import type {FloorMarker} from './world/CutawayActors'
-import {hasJetSet,jetSet,apparel,headSlots} from '../server/shared/apparel.mjs'
+import {hasJetSet,jetSet} from '../server/shared/apparel.mjs'
 import {villaFixtures} from '../server/shared/villas.mjs'
 import {halls,nearHallKeeper,parkingSpots,homeLabel,homeKinds,homeKindOf,homeShortName,homeSpot} from '../server/shared/realty.mjs'
 import {homeOfHouse} from '../server/shared/homes.mjs'
@@ -531,17 +532,8 @@ const clockLabel=document.querySelector<HTMLElement>('#hud-clock')!
 let shownClock=''
 // The plaza's time of day: the server's clock carried on between snapshots.
 const dayTime=(now:number)=>network.state==='online'&&network.dayAt?network.day+(now-network.dayAt)/dayLength:timeOfDay(Date.now())
-// 옷가게's 입어 보기: the piece shows on your own duck only (nothing is sent), until taken off.
-const tryOn=(id:string|null)=>{
- const worn=inventory.clothing
- if(!id){player.setClothing(worn);return}
- const slot=(apparel as Record<string,{slot:string}|undefined>)[id]?.slot
- if(!slot)return
- const next:Record<string,string|null>={...worn}
- if(headSlots.includes(slot as typeof headSlots[number]))for(const s of headSlots)next[s]=null
- next[slot]=id
- player.setClothing(next as unknown as typeof worn)
-}
+const fittingRoom=new FittingRoom()
+const tryOn=(id:string|null)=>fittingRoom.show(id,player.currentAppearance,inventory.clothing)
 // The parking space whose car list is open (the car chosen goes there).
 let parkingSpot=-1
 // A home on the map, in its size's colour (the 부동산 list and 내 집).

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {merge} from './merge'
 import {xray} from '../core/shapes'
 import {queueInterior} from './cull'
 
@@ -10,7 +11,7 @@ import {queueInterior} from './cull'
 // separate meshes (아파트A, 솔바람 저택, 대저택, 전망대); the city's merged buildings do the same in
 // their shader (shapes.ts, cutaway).
 export type GhostBox={x:number;z:number;w:number;d:number;yaw:number;top:number;house?:number}
-type Entry={objects:T.Object3D[];box:GhostBox;meshes?:T.Mesh[];twins?:(T.Mesh|null)[];on:boolean}
+type Entry={hidden?:T.Object3D[];objects:T.Object3D[];box:GhostBox;meshes?:T.Mesh[];twins?:(T.Mesh|null)[];on:boolean}
 const entries:Entry[]=[]
 export const ghostOpacity=.2
 // After everything solid (both are in the transparent queue), the depth twins before the faint copy.
@@ -95,6 +96,7 @@ function collect(e:Entry){
  }
  const visit=(object:T.Object3D,inner:boolean,shell:boolean)=>{
   if(object.userData.ghostTwin)return
+  if(object.userData.ghostActor){(e.hidden??=[]).push(object);return}
   inner||=object.userData.ghostInner===true
   shell||=object.userData.ghostShell===true
   if(object instanceof T.Mesh&&object.material instanceof T.Material){
@@ -122,21 +124,70 @@ function apply(e:Entry,on:boolean){
   // A mesh hidden (another storey, a closed door) keeps its twin hidden with it: the twin is its child.
   if(twin)twin.visible=on
  })
+ for(const actor of e.hidden??[])actor.visible=!on
  e.on=on
 }
 const ray=new T.Ray(),local=new T.Vector3(),dir=new T.Vector3(),hit=new T.Vector3(),area=new T.Box3()
-// Every frame (World.setViewer): which registered building, if any, stands in front of the duck.
+function blocksView(box:GhostBox,x:number,y:number,z:number,toCamera:T.Vector3){
+ const {w,d,yaw,top}=box,dx=x-box.x,dz=z-box.z
+ if(Math.abs(dx)>40+w+d||Math.abs(dz)>40+w+d||y>=top)return false
+ const c=Math.cos(yaw),s=Math.sin(yaw),lx=dx*c-dz*s,lz=dx*s+dz*c
+ if(Math.abs(lx)<w&&Math.abs(lz)<d)return false
+ dir.set(toCamera.x*c-toCamera.z*s,toCamera.y,toCamera.x*s+toCamera.z*c)
+ area.min.set(-w,0,-d);area.max.set(w,top+.25,d)
+ for(const height of avatarSamples){
+  local.set(lx,y+height,lz);ray.set(local,dir)
+  if(ray.intersectBox(area,hit)&&hit.distanceToSquared(local)<1600)return true
+ }
+ return false
+}
 export function updateGhosts(x:number,y:number,z:number,toCamera:T.Vector3,enabled:boolean){
- let best=-1,nearest=Infinity
- if(enabled)entries.forEach((e,i)=>{
-  const {w,d,yaw,top}=e.box,dx=x-e.box.x,dz=z-e.box.z
-  if(Math.abs(dx)>60||Math.abs(dz)>60)return
-  const c=Math.cos(yaw),s=Math.sin(yaw),lx=dx*c-dz*s,lz=dx*s+dz*c
-  if(Math.abs(lx)<w&&Math.abs(lz)<d&&y<top)return
-  local.set(lx,y+1,lz);dir.set(toCamera.x*c-toCamera.z*s,toCamera.y,toCamera.x*s+toCamera.z*c)
-  ray.set(local,dir);area.min.set(-w,0,-d);area.max.set(w,top+1,d)
-  if(ray.intersectBox(area,hit)){const t=hit.distanceTo(local);if(t<nearest&&t<40){nearest=t;best=i}}
+ let house=-1
+ for(const e of entries){
+  const on=enabled&&blocksView(e.box,x,y,z,toCamera)
+  if(on!==e.on)apply(e,on)
+  if(on&&e.box.house!==undefined)house=e.box.house
+ }
+ return house
+}
+
+// 정적 부분은 건물 단위로 합쳐서 인접한 건물까지 함께 투명해지지 않도록 한다.
+export function buildBuilding<R>(scene:T.Scene,box:GhostBox,build:(parts:T.Group)=>R){
+ const parts=new T.Group(),start=scene.children.length
+ const result=build(parts)
+ const live=scene.children.slice(start)
+ const baked=merge(parts,10000)
+ scene.add(baked)
+ addGhost([baked,...live],box)
+ return result
+}
+
+// 여러 구조물이 한 메시로 합쳐지거나 별도의 건물 경계가 없는 경우도 시야를 확보한다.
+// 카메라 공간에서 플레이어보다 앞에 있는 부분만 흐리게 하고 발밑 바닥은 유지한다.
+const patched=new WeakSet<T.Material>()
+export function protectView(root:T.Object3D){
+ root.traverse(o=>{
+  if(!(o instanceof T.Mesh))return
+  for(const m of Array.isArray(o.material)?o.material:[o.material]){
+   if(!(m instanceof T.MeshStandardMaterial||m instanceof T.MeshBasicMaterial)||m.transparent||patched.has(m))continue
+   patched.add(m)
+   const previous=m.onBeforeCompile.bind(m),key=m.customProgramCacheKey()
+   m.customProgramCacheKey=()=>key+'|playerView'
+   m.onBeforeCompile=(shader,renderer)=>{
+    previous(shader,renderer)
+    shader.uniforms.viewPlayer=xray.player
+    shader.vertexShader='uniform vec3 viewPlayer; varying vec3 vToSurface;\n'+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+      vec3 focus=(viewMatrix*vec4(viewPlayer+vec3(0.,.95,0.),1.)).xyz;
+      vToSurface=viewPlayer.y > -999. ? mvPosition.xyz-focus : vec3(0.);`)
+    shader.fragmentShader='varying vec3 vToSurface;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      #ifdef OPAQUE
+      float r2=dot(vToSurface.xy,vToSurface.xy);
+      if(vToSurface.z>1.1 && r2<4. && dot(viewMatrix[1].xyz,vToSurface)>-.75){
+       float pattern=mod(floor(gl_FragCoord.x)+2.*floor(gl_FragCoord.y),5.);
+       if(pattern>4.*smoothstep(1.7,4.,r2))discard;
+      }
+      #endif`)
+   }
+  }
  })
- entries.forEach((e,i)=>{if((i===best)!==e.on)apply(e,i===best)})
- return entries[best]?.box.house??-1
 }

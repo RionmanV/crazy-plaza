@@ -43,15 +43,15 @@ export class Dojo{
   plaque(g,'무술 수련',c.x,.46,c.z+.45,1.86,.38)
   for(let i=0;i<3;i++)box(g,[red,navy,cream][i],c.x+.44,c.top+.11+i*.095,c.z,.72,.09,.54)
   const {x,z,half:r}=ring
-  for(const [i,c] of [navy,cream,0x497993].entries()){
-   const size=2*r-i*.2
-   box(g,c,x,.097+i*.012,z,size,.018,size).castShadow=false
-  }
-  for(const [i,c] of [cream,0x497993,cream].entries()){
-   const radius=[1.32,1.22,.55][i]
-   cylinder(g,c,x,.14+i*.01,z,radius,radius,.012,48).castShadow=false
-  }
+  // 한 장의 매트 위에 테두리와 중앙 문양을 인쇄한다.
+  box(g,0x497993,x,.106,z,2*r,.052,2*r).castShadow=false
+  cylinder(g,cream,x,.141,z,1.22,1.22,.014,48).castShadow=false
   for(const a of [-1,1]){
+   box(g,cream,x+a*(r-.14),.141,z,.08,.014,2*r-.2).castShadow=false
+   box(g,cream,x,.141,z+a*(r-.14),2*r-.36,.014,.08).castShadow=false
+   const mark=box(g,a===1?red:blue,x+a*.52,.155,z,.72,.014,.72)
+   mark.rotation.y=Math.PI/4;mark.castShadow=false
+
    const color=a===1?red:blue
    box(g,color,x+a*2,.14,z,.83,.02,.83).rotation.y=Math.PI/4
    for(const b of [-1,1]){
@@ -62,10 +62,8 @@ export class Dojo{
    }
    for(let i=0;i<3;i++){
     const y=.5+i*.42,c=[blue,cream,red][i]
-    // 입구 쪽과 양옆은 가운데를 열어 둔다.
-    for(const b of [-1,1])box(g,c,x+a*r,y,z+b*(r+1)/2,.047,.047,r-1)
-    if(a<0)box(g,c,x,y,z-r,r*2,.047,.047)
-    else for(const b of [-1,1])box(g,c,x+b*(r+1.24)/2,y,z+r,r-1.24,.047,.047)
+    box(g,c,x+a*r,y,z,.047,.047,2*r)
+    box(g,c,x,y,z+a*r,2*r,.047,.047)
    }
   }
   const [wx,wz]=hallPoint(hall,bag.x,bag.z)
