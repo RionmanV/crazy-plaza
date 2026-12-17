@@ -7,7 +7,7 @@ import {defaultChiefGift} from '../shared/chief-gift.mjs'
 import {questId,questRef} from '../shared/npcs.mjs'
 import {defaultDealer} from '../shared/dealer.mjs'
 import {napDay,napGold,napDailyMinutes} from '../shared/nap.mjs'
-import {defaultShopGoods} from '../shared/shopgoods.mjs'
+import {defaultShopGoods,sellable} from '../shared/shopgoods.mjs'
 import {homes as homeDefs,defaultHomePrice,maxGuests} from '../shared/realty.mjs'
 export async function createPostgresStore(connectionString) {
  if (!connectionString) throw new Error('DATABASE_URL is required')
@@ -141,9 +141,12 @@ export function postgresStore(pool) {
   async napPay(uid){return (await pool.query('SELECT plaza.nap_pay($1) AS result',[uid])).rows[0].result},
   async napToday(uid){return (await pool.query('SELECT plaza.nap_today($1) AS minutes',[uid])).rows[0].minutes},
   // 오리 상점 / 옷가게 / 스킬 가게 (DB 048): [{shop, kind, item, price}]; a purchase {status, gold, price}.
-  async shopGoods(){return (await pool.query('SELECT shop,kind,item,price::text AS price FROM plaza.shop_goods_list()')).rows.map(r=>({...r,price:Number(r.price)}))},
+  async shopGoods(){return (await pool.query('SELECT shop,kind,item,price::text AS price FROM plaza.shop_goods_list()')).rows.filter(g=>sellable(g.shop,g.kind,g.item)).map(r=>({...r,price:Number(r.price)}))},
   async setShopGoods(shop,list){await pool.query('SELECT plaza.shop_goods_set($1,$2)',[shop,JSON.stringify(list)]);return this.shopGoods()},
-  async buyShopGood(uid,shop,kind,item){return (await pool.query('SELECT plaza.buy_shop_good($1,$2,$3,$4) AS result',[uid,shop,kind,item])).rows[0].result},
+  async buyShopGood(uid,shop,kind,item){
+   if(!sellable(shop,kind,item))return {status:'closed'}
+   return (await pool.query('SELECT plaza.buy_shop_good($1,$2,$3,$4) AS result',[uid,shop,kind,item])).rows[0].result
+  },
   // 부동산 (DB 048): every home {home, price, forSale, owner, ownerName, guests:[{id, name}]}.
   async homeList(){
    return (await pool.query('SELECT home,price::text AS price,for_sale,owner::text AS owner,owner_name,guests,paid::text AS paid FROM plaza.home_list()')).rows
@@ -419,6 +422,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
   async shopGoods(){return structuredClone(shopGoods)},
   async setShopGoods(shop,list){shopGoods=[...shopGoods.filter(g=>g.shop!==shop),...list.map(g=>({shop,...g}))];return this.shopGoods()},
   async buyShopGood(uid,shop,kind,item){
+   if(!sellable(shop,kind,item))return {status:'closed'}
    const users=[...sessions.values()].filter(u=>u.id===uid),good=shopGoods.find(g=>g.shop===shop&&g.kind===kind&&g.item===item)
    if(!users.length)return {status:'account'}
    if(!good)return {status:'closed'}

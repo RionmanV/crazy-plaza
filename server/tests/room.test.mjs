@@ -5464,3 +5464,14 @@ test('무술도장 · 바깥에서 링 안을 조준한 번개도 차단한다',
  cast('lightning',ring.x,ring.z+1.4);advance(1500)
  assert.equal(get(b).hp,hp)
 })
+
+test('산타 모자와 복장은 착용과 선물만 가능하고 옷가게 상품으로 등록할 수 없다',async()=>{
+ const {shopCatalog,defaultShopGoods,normalizeShopGoods}=await import('../shared/shopgoods.mjs')
+ const {apparelStats}=await import('../shared/apparel.mjs')
+ for(const item of ['santaHat','santaSuit']){
+  assert.ok(!shopCatalog('apparel').some(g=>g.id===item))
+  assert.ok(!defaultShopGoods.some(g=>g.item===item))
+  assert.equal(normalizeShopGoods('apparel',[{kind:'gear',item,price:0}]),null)
+ }
+ assert.deepEqual(apparelStats({hat:'santaHat',top:'santaSuit'}),{defense:20,health:80})
+})

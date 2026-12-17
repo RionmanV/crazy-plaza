@@ -10,6 +10,7 @@ export const shopTitles = {dojo:'무술도장', mart: '오리 상점', apparel: 
 export const shopKeepers = {dojo:'곰 사범', mart: '상인 오리', apparel: '옷가게 오리', skills: '마법사 오리'}
 export function sellable(shop, kind, id) {
  if (kind === 'gold' || typeof id !== 'string' || !prizeName(kind, id)) return false
+ if(kind==='gear'&&(id==='santaHat'||id==='santaSuit'))return false
  if(shop==='dojo')return dojoGoods.some(g=>g.kind===kind&&g.item===id)
  if(dojoGoods.some(g=>g.item===id&&g.item!=='fist'))return false
  if (shop === 'mart') return kind === 'weapon' || kind === 'gear' && !apparel[id] && !Object.hasOwn(ownedCars, id)
