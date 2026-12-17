@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export const sillHeight=.7
+export const sillHeight=.7,suiteSill=1.15
 export const cutKey='cut3'
 export const cut={
  a:{value:0},progress:{value:0},floorA:{value:0},ceiling:{value:0},
@@ -10,6 +10,7 @@ export const cut={
 }
 export type Section={
  // floor, ceiling, exterior cut amount, interior cut amount
+ sill:{value:number}
  levels:{value:T.Vector4}
  bounds:{value:T.Vector4}
  rotation:{value:T.Vector2}
@@ -24,7 +25,7 @@ export function sectionShader(m:T.Material,section?:Section,wall=false){
  m.onBeforeCompile=(shader,renderer)=>{
   before(shader,renderer)
   Object.assign(shader.uniforms,{cutPlayer:cut.player,cutDir:cut.dir})
-  if(section)Object.assign(shader.uniforms,{sectionLevels:section.levels,sectionBounds:section.bounds,sectionRotation:section.rotation})
+  if(section)Object.assign(shader.uniforms,{sectionSill:section.sill,sectionLevels:section.levels,sectionBounds:section.bounds,sectionRotation:section.rotation})
   else Object.assign(shader.uniforms,{cutA:cut.a,cutProgress:cut.progress,cutFloor:cut.floorA,cutCeiling:cut.ceiling,cutOutside:cut.outside})
   shader.vertexShader=`varying vec3 sectionAt;
    ${section?'':'attribute vec2 cutInfo; varying vec3 vCut; uniform float cutA; uniform vec2 cutOutside[8];'}
@@ -45,7 +46,7 @@ export function sectionShader(m:T.Material,section?:Section,wall=false){
   shader.fragmentShader=`varying vec3 sectionAt;
    uniform vec3 cutPlayer;
    uniform vec2 cutDir;
-   ${section?'uniform vec4 sectionLevels,sectionBounds; uniform vec2 sectionRotation;':
+   ${section?'uniform float sectionSill; uniform vec4 sectionLevels,sectionBounds; uniform vec2 sectionRotation;':
     'varying vec3 vCut; uniform float cutProgress,cutFloor,cutCeiling;'}
    `+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     ${section?`
@@ -56,7 +57,7 @@ export function sectionShader(m:T.Material,section?:Section,wall=false){
      bool isWall=${wall?'true':'min(edge.x,edge.y)<.46'};`:`
      vec4 levels=vec4(cutFloor,cutCeiling,vCut.z,vCut.x*cutProgress);
      bool isWall=vCut.y<.5;`}
-    float sill=${sillHeight};
+    float sill=${section?'sectionSill':sillHeight};
     if(levels.z>0.){
      if(sectionAt.y>mix(3.8,sill,levels.z))discard;
     }else if(levels.w>0.){
@@ -65,8 +66,8 @@ export function sectionShader(m:T.Material,section?:Section,wall=false){
      if(isWall&&sideDistance>.06&&sectionAt.y>mix(levels.y,levels.x+sill,levels.w))discard;
     }`)
    .replace('#include <dithering_fragment>',`#include <dithering_fragment>
-    if(levels.z>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.21,.225,.24),.86*levels.z);
-    else if(levels.w>0.&&!gl_FrontFacing)gl_FragColor.rgb=vec3(.23,.22,.20);`)
+    if(levels.z>0.)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.29,.30,.295),.8*levels.z);
+    else if(levels.w>0.&&!gl_FrontFacing)gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.28,.235,.19),.78);`)
  }
 }
 export function cutaway<M extends T.Material>(m:M):M{

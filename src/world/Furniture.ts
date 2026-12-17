@@ -31,7 +31,7 @@ export function modernBed(parent:T.Object3D,x:number,y:number,z:number,yaw:numbe
  box(g,0x8f755d,0,.91,-d-.04,w*2+.12,1.82,.22)
  box(g,0xf9f0dc,0,.52,0,w*2-.14,.24,d*2-.16)
  box(g,0x426b70,0,.655,.26,w*2-.04,.105,d*1.55)
- box(g,0xb99172,0,.718,d*.7,w*2-.04,.05,.39)
+ box(g,0xb99172,0,.732,d*.7,w*2-.018,.048,.39)
  for(let i=0;i<sleepers;i++){
   const px=(i-(sleepers-1)/2)*w*.93
   box(g,0xfff8eb,px,.714,-d+.37,w*.77,.14,.52)
@@ -42,7 +42,7 @@ export function diningChair(parent:T.Object3D,x:number,y:number,z:number,yaw:num
  const g=place(parent,x,y,z,yaw)
  for(const side of [-1,1])for(const end of [-1,1])box(g,0x443e37,side*.29,.265,end*.28,.085,.53,.085)
  box(g,0xb29173,0,.54,.01,.78,.12,.76)
- box(g,0xa17d5d,0,.875,-.34,.78,.68,.14)
+ box(g,0xa17d5d,0,.875,-.34,.748,.68,.14)
  for(const side of [-1,1])box(g,0x5a4c3e,side*.32,.84,-.34,.055,.69,.15)
  return g
 }

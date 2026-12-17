@@ -35,7 +35,8 @@ export const hallFurnitureLocal:{kind:string;x:number;z:number;w:number;d:number
 export const furnitureTop:Record<string,number>
 export const apartmentFurniture:ApartmentFurniture[]
 export const apartmentTelevisions:ApartmentFurniture[]
-export function apartmentWindows(floor:number):{x:number;z:number;y:number;w:number;h:number;axis:'x'|'z';out:number;face:string;hall?:boolean;balcony?:boolean}[]
+export function openingHalf(room:'entrance'|keyof typeof flatDoorsLocal,suite:boolean):number
+export function apartmentWindows(floor:number,suite?:boolean):{x:number;z:number;y:number;w:number;h:number;axis:'x'|'z';out:number;face:string;hall?:boolean;balcony?:boolean}[]
 export const apartmentSeats:object[]
 export const apartmentDoors:ApartmentDoor[]
 export const apartmentSolids:object[]

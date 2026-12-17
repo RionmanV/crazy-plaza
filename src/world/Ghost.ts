@@ -1,12 +1,12 @@
 import * as T from 'three'
-import {cut,sectionShader,type Section} from '../core/BuildingCut'
+import {cut,sillHeight,sectionShader,type Section} from '../core/BuildingCut'
 import {queueInterior} from './cull'
 import {merge} from './merge'
 
 type Site={
  x:number;z:number;w:number;d:number;yaw:number;top:number
  // Floors are world heights. The final height is the roof.
- clearance?:number;floors?:number[];floorAt?:(y:number)=>number;house?:number;cutId?:number;round?:boolean
+ sill?:number;clearance?:number;floors?:number[];floorAt?:(y:number)=>number;house?:number;cutId?:number;round?:boolean
  inside?:(x:number,y:number,z:number)=>boolean
 }
 type Piece={mesh:T.Mesh;normal:T.Material;clipped:T.Material}
@@ -17,7 +17,7 @@ type Building={
 const buildings:Building[]=[]
 export function registerBuilding(roots:T.Object3D[],box:Site){
  const {x,z,w,d,yaw}=box
- const section={levels:{value:new T.Vector4()},bounds:{value:new T.Vector4(x,z,w,d)},
+ const section={sill:{value:box.sill??sillHeight},levels:{value:new T.Vector4()},bounds:{value:new T.Vector4(x,z,w,d)},
   rotation:{value:new T.Vector2(Math.cos(yaw),Math.sin(yaw))}}
  const actors=roots.filter(o=>o.userData.ghostActor)
  const parts=roots.filter(o=>!o.userData.ghostActor)

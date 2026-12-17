@@ -42,6 +42,11 @@ export const flatDoorsLocal={
  bedroom:{u:1.8,v:13,half:.8,along:'u'},
  bath:{u:10.2,v:13,half:.75,along:'u'},
 }
+// B형은 평면이 1.5배지만 문은 사람 크기에 맞춘다. 벽과 문이 같은 로컬 반폭을 사용한다.
+export function openingHalf(room,suite){
+ const half=room==='entrance'?apartmentPlan.entrance:flatDoorsLocal[room].half
+ return suite?(room==='entrance'?1.44:half)/1.5:half
+}
 // Windows on a flat's outside walls: front (v 0), side (u 12) and back (v 20); at: along that wall,
 // y: middle height above the floor. Five a flat, each well apart from the next.
 export const flatWindows=[
@@ -62,12 +67,12 @@ export function flatYaw(flat,facing){
 export const flatNumber=(floor,flat)=>`${floor+1}0${flat+1}호`
 
 // Both collision walls and the renderer use these positions for the same window openings.
-export function apartmentWindows(floor){
+export function apartmentWindows(floor,suite=false){
  const items=[0,1].flatMap(flat=>flatWindows.map(w=>{
   const side=flat?1:-1
   if(w.wall==='side')return {...w,x:side*(W-t),z:D-w.at,axis:'z',out:side,face:side>0?'east':'west'}
   const out=w.wall==='front'?1:-1
-  return {...w,x:flatToLocal(flat,w.at,0).x,z:out*(D-t),axis:'x',out,face:w.wall}
+  return {...w,x:flatToLocal(flat,suite&&w.wall==='front'?6.1:w.at,0).x,z:out*(D-t),axis:'x',out,face:w.wall}
  }))
  const hall=(x,z,y,w,h,out)=>({x,z,y,w,h,axis:'x',out,face:out>0?'front':'back',hall:true})
  if(floor>0)items.push(hall(0,D-t,1.6,2.4,1.6,1))
@@ -87,6 +92,7 @@ export const apartmentFloor=(y,floors=F)=>Math.max(0,Math.min(floors,Math.floor(
 // hall it is inside (-1: the building's frame, seen from everywhere); near: an outside wall between
 // the camera and the inside (front and east), hidden on your own storey when you are in.
 function shell(F){
+ const suite=F===8,entrance=openingHalf('entrance',suite)
  const parts=[]
  const block=(kind,x1,x2,z1,z2,bottom,top,level,area=-1,near=false)=>parts.push({x:(x1+x2)/2,z:(z1+z2)/2,w:(x2-x1)/2,d:(z2-z1)/2,bottom,top,kind,level,area,...(near?{near:true}:{})})
  // A wall along x (at z) or along z (at x), with doorways: gaps [[from,to,doorTop]...] get a header.
@@ -107,10 +113,13 @@ function shell(F){
  // A wall inside a flat, along u at depth v or along v at u (gaps in that wall's own units).
  const flatWall=(flat,along,at,from,to,bottom,top,level,gaps=[])=>{
   const span=(a,b,toX)=>{const p=toX(a),q=toX(b);return [Math.min(p,q),Math.max(p,q)]}
+  // End at the inside face of the shell, not on its outer surface.
   if(along==='u'){
+   from=Math.max(t,from);to=Math.min(W-C-2*t,to)
    const x=u=>flatToLocal(flat,u,at).x,[a,b]=span(from,to,x)
    wall('x',D-at,a,b,bottom,top,level,'partition',flat*2,false,gaps.map(([g1,g2,head])=>[...span(g1,g2,x),head]))
   }else{
+   from=Math.max(2*t,from);to=Math.min(2*D-2*t,to)
    const z=v=>D-v,[a,b]=span(from,to,z)
    wall('z',flatToLocal(flat,at,0).x,a,b,bottom,top,level,'partition',flat*2,false,gaps.map(([g1,g2,head])=>[...span(g1,g2,z),head]))
   }
@@ -133,7 +142,7 @@ function shell(F){
   if(k===F)break
   const top=L+ceilingGap
   // The outside walls: back and west always seen, front and east hidden on your storey inside.
-  const windows=apartmentWindows(k)
+  const windows=apartmentWindows(k,suite)
   const openings=face=>windows.filter(w=>w.face===face).map(w=>{
    const at=w[w.axis]
    return [at-w.w/2,at+w.w/2,L+w.y+w.h/2,L+w.y-w.h/2]
@@ -142,12 +151,12 @@ function shell(F){
   wall('z',-W+t,-D+2*t,D-2*t,L,top,k,'shell',-1,false,openings('west'))
   wall('z',W-t,-D+2*t,D-2*t,L,top,k,'shell',-1,true,openings('east'))
   const front=openings('front')
-  if(k===0)front.push([-P.entrance,P.entrance,L+2.8])
+  if(k===0)front.push([-entrance,entrance,L+2.8])
   wall('x',D-t,-W,W,L,top,k,'shell',-1,true,front)
   // The hall's two walls, each with its flat's front door.
   for(const flat of [0,1]){
-   const d=flatDoorsLocal.entry,z=D-d.v
-   wall('z',flatSides[flat].x0,-D+2*t,D-2*t,L,top,k,'hallWall',-1,false,[[z-d.half,z+d.half,L+2.6]])
+   const d=flatDoorsLocal.entry,z=D-d.v,half=openingHalf('entry',suite)
+   wall('z',flatSides[flat].x0,-D+2*t,D-2*t,L,top,k,'hallWall',-1,false,[[z-half,z+half,L+2.6]])
   }
   // The lift shaft (full storey height) with its landing doorway onto the hall.
   wall('x',stairFront,shaft.left-.11,shaft.right+.11,L,L+H,k,'lift',1,false,[[P.liftX-1.45,P.liftX+1.45,L+3.5]])
@@ -155,7 +164,10 @@ function shell(F){
   for(const x of [shaft.left,shaft.right])wall('z',x,shaft.back,stairFront,L,L+H,k,'lift',1)
   // Inside each flat.
   for(const flat of [0,1]){
-   const {bedroom,bath}=flatDoorsLocal,door=(d,head=L+2.4)=>[(d.along==='u'?d.u:d.v)-d.half,(d.along==='u'?d.u:d.v)+d.half,head]
+   const door=room=>{
+    const d=flatDoorsLocal[room],center=d.along==='u'?d.u:d.v,half=openingHalf(room,suite)
+    return [center-half,center+half,L+2.4]
+   }
    if(F===8){
     // B형은 바깥 창가에 서재, 안쪽에 신발장과 가림벽. 아일랜드 양옆은 개방한다.
     flatWall(flat,'v',8,0,6,L,top,k,[[2.1,4.2,L+2.65]])
@@ -168,8 +180,8 @@ function shell(F){
    flatWall(flat,'u',7,3.6,12,L,top,k,[[4.4,11.2,L+2.7]])      // 거실 | 부엌: open under a beam
    flatWall(flat,'v',3.6,7,13,L,top,k)                         // 현관 | 부엌
    }
-   flatWall(flat,'u',13,0,7.6,L,top,k,[door(bedroom)])         // 현관·부엌 | 방
-   flatWall(flat,'u',13,7.6,12,L,top,k,[door(bath)])           // 부엌 | 화장실
+   flatWall(flat,'u',13,0,7.6,L,top,k,[door('bedroom')])         // 현관·부엌 | 방
+   flatWall(flat,'u',13,7.6,12,L,top,k,[door('bath')])           // 부엌 | 화장실
    flatWall(flat,'v',7.6,13,17.6,L,top,k)                      // 방 | 화장실
    flatWall(flat,'u',17.6,7.6,12,L,top,k)                      // 화장실 | 방 (its corner)
   }
@@ -274,10 +286,10 @@ export const apartmentTelevisions=apartmentFurniture.filter(f=>f.kind==='televis
 // flat's front, 방 and 화장실 doors.
 export const apartmentDoors=apartmentSpots.flatMap((a,apartment)=>[
  ...liftLevels(a).map((y,floor)=>({x:apartmentLifts[apartment].x,z:a.z+stairFront*a.scale,bottom:y,top:y+3.5,half:1.45,yaw:0,thick:.1,lift:true,apartment,floor})),
- {x:a.x,z:a.z+(D-t)*a.scale,bottom:0,top:2.8,half:P.entrance*a.scale,yaw:0,thick:.12,apartment,floor:0,room:'entrance'},
+ {x:a.x,z:a.z+(D-t)*a.scale,bottom:0,top:2.8,half:openingHalf('entrance',a.scale>1)*a.scale,yaw:0,thick:.12,apartment,floor:0,room:'entrance'},
  ...levelsFor(a).flatMap((y,floor)=>[0,1].flatMap(flat=>Object.entries(flatDoorsLocal).map(([room,d])=>{
   const at=flatToLocal(flat,d.u,d.v)
-  return {x:a.x+at.x*a.scale,z:a.z+at.z*a.scale,bottom:y,top:y+(room==='entry'?2.6:2.4),half:d.half*a.scale,yaw:d.along==='v'?Math.PI/2:0,thick:.1,apartment,floor,flat,room}
+  return {x:a.x+at.x*a.scale,z:a.z+at.z*a.scale,bottom:y,top:y+(room==='entry'?2.6:2.4),half:openingHalf(room,a.scale>1)*a.scale,yaw:d.along==='v'?Math.PI/2:0,thick:.1,apartment,floor,flat,room}
  }))),
 ])
 const solidOf=f=>f.kind==='plant'?{x:f.x,z:f.z,r:.32,bottom:f.y,top:f.y+furnitureTop.plant}:

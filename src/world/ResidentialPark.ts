@@ -1,10 +1,11 @@
+import {suiteSill} from '../core/BuildingCut'
 import {registerBuilding} from './Ghost'
 import * as T from 'three'
 import {box,cylinder,oval,blob,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
 import {merge} from './merge'
 import {blocks,courts,stepping,basement,garages,park,parkTrees,parkingFloor,rampPoint,rampHalf,rampLength,type Garage,type BlockSpot} from '../../server/shared/residential.mjs'
-import {sectors,apartmentLifts,apartmentParts} from '../../server/shared/apartments.mjs'
+import {sectors,apartmentLifts,apartmentParts,openingHalf} from '../../server/shared/apartments.mjs'
 
 const cream=0xfff4dc,slate=0x344556,gold=0xe5ac56,teal=0x22615e,wood=0x976041
 function baked(scene:T.Scene,g:T.Group){
@@ -52,12 +53,12 @@ function exterior(scene:T.Scene,a:BlockSpot){
    if(k>0||side<0)box(g,0x91bbc0,0,y+1.7,side*(d+.19),2.45*s,1.54,.13)
   }
  }
- box(g,slate,0,1.5,d+.16,2.6*s,3,.15)
+ box(g,slate,0,1.5,d+.16,2*openingHalf('entrance',b)*s,3,.15)
  box(g,accent,0,3.1,d+1.2,6.2*s,.3,2.7)
  plaque(g,'별빛마을 '+label,0,3.25,d+2.61,5.4*s,.8)
  plaque(g,label,0,h-1.85,d+.32,4*s,1.88)
  const proxy=baked(scene,g)
- registerBuilding([proxy],{x,z,w,d,yaw:0,top:h+1,floors:[0,h]})
+ registerBuilding([proxy],{x,z,w,d,yaw:0,top:h+1,sill:b?suiteSill:undefined,floors:[0,h]})
  return proxy
 }
 function garage(scene:T.Scene,g:Garage){
@@ -189,12 +190,12 @@ function boulevard(scene:T.Scene){
  }
  baked(scene,g)
  const gardens=new T.Group();gardens.position.set(park.x,0,park.z)
- function pathLine(x:number,z:number,u:number,v:number,w=4,c=0xd9c4a0){
-  const line=box(gardens,c,(x+u)/2,.026,(z+v)/2,w,.055,Math.hypot(u-x,v-z)+.08)
+ function pathLine(x:number,z:number,u:number,v:number,w=4,c=0xd9c4a0,top=.054){
+  const line=box(gardens,c,(x+u)/2,top/2,(z+v)/2,w,top,Math.hypot(u-x,v-z))
   line.rotation.y=Math.atan2(u-x,v-z)
  }
  for(const [a,b] of [[-82,105],[92,109],[137,84]])pathLine(-b,a,b,a)
- pathLine(0,-100,0,-44,6);pathLine(0,44,0,138,6)
+ pathLine(0,-100,0,-44,6,0xd9c4a0,.062);pathLine(0,44,0,138,6)
  for(const side of [-1,1]){
   pathLine(side*104,-82,side*82,-46)
   pathLine(side*108,92,side*83,137)
@@ -233,7 +234,8 @@ function boulevard(scene:T.Scene){
  for(const a of blocks.filter(a=>a.number)){
   const x=a.x-park.x,start=a.z-park.z+a.d
   const stop=start<-80?-82:start<0?-44:start<90?92:137
-  pathLine(x,start,x,stop,5.6,0xd2ccc1)
+  const edge=start+4.4*a.scale
+  if(stop>edge)pathLine(x,edge,x,stop,5.6,0xd2ccc1,.073)
   for(const side of [-1,1])for(let i=0;i<6;i++)blob(gardens,0x568552,x+side*(5+i*1.7),.61,start+2.3,1.14,.73,1.1)
  }
  for(const [i,[x,z]] of parkTrees.entries()){

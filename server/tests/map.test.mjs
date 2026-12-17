@@ -533,6 +533,21 @@ test('정글 늪에서는 일반 차와 걷는 사람이 느려지고 레토나�
  assert.ok(run('retona')>swampCarTop+3,'레토나는 늪에서도 빠르다')
 })
 
+test('아파트 문짝 양끝과 벽 개구부 일치',async()=>{
+ const {apartmentParts}=await import('../shared/apartments.mjs')
+ for(const d of apartmentDoors){
+  if(d.lift)continue
+  const parts=apartmentParts[d.apartment].filter(p=>p.bottom<d.bottom+1&&p.top>d.bottom+1)
+  const blocked=offset=>parts.some(p=>Math.abs(d.x+(d.yaw?0:offset)-p.x)<p.w&&Math.abs(d.z+(d.yaw?offset:0)-p.z)<p.d)
+  const label=blocks[d.apartment].number+'동 '+d.floor+' '+d.room
+  assert.equal(blocked(0),false,label)
+  for(const sign of [-1,1]){
+   assert.equal(blocked(sign*(d.half-.01)),false,label)
+   assert.equal(blocked(sign*(d.half+.01)),true,label)
+  }
+ }
+})
+
 test('아파트 단지의 각 층 두 세대와 지하주차장 진입로',async()=>{
  const {carBlocked}=await import('../shared/cars.mjs'),{garageGround}=await import('../shared/mansion.mjs')
  assert.deepEqual(blocks.filter(a=>a.number).map(a=>a.number),[101,102,103,104,105,201,202,203,204])

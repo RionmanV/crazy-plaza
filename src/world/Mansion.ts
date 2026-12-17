@@ -73,7 +73,7 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
    const seam=1.49,doorWidth=item.w*2-.05,doorZ=item.d-.045
    box(unit,graphite,0,1.18,-.035,item.w*2,2.36,item.d*2-.07)
    box(unit,chrome,0,(seam-.022)/2,doorZ,doorWidth,seam-.022,.09)
-   box(unit,chrome,0,(seam+.022+2.36)/2,doorZ,doorWidth,2.36-seam-.022,.09)
+   box(unit,chrome,0,(seam+.022+2.34)/2,doorZ,doorWidth,2.34-seam-.022,.09)
    for(const height of [1.8,.98])box(unit,graphite,item.w-.17,height,item.d+.027,.07,.36,.057)
   }else{
    box(unit,0x465952,0,.49,0,item.w*2,.97,item.d*2)
