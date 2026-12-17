@@ -77,11 +77,13 @@ function build(kind:TrickEffect['kind']){
 
 export class TrickFx{
  private groups=new Map<number,T.Group>()
- constructor(private scene:T.Scene){}
+ private bags=new Set<number>()
+ constructor(private scene:T.Scene,private hitBag:(fx:TrickEffect)=>void){}
  update(list:TrickEffect[],now:number){
-  const seen=new Set<number>()
+  const seen=new Set<number>(),bags=new Set<number>()
   for(const fx of list){
    const {id,kind,x,y,z,tx,tz,left}=fx
+   if(kind==='bag'){bags.add(id);if(!this.bags.has(id))this.hitBag(fx);continue}
    seen.add(id)
    let g=this.groups.get(id)
    if(!g){g=build(kind);this.groups.set(id,g);this.scene.add(g)}
@@ -109,6 +111,7 @@ export class TrickFx{
     }
    }
   }
+  this.bags=bags
   for(const [id,g] of this.groups)if(!seen.has(id)){this.scene.remove(g);this.groups.delete(id)}
  }
 }

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {box,cylinder,oval} from '../core/shapes'
 import {ceilingFixtures,hallFixtures} from './InteriorLighting'
+import {Dojo} from './Dojo'
 import {hallFinish} from './ShopDetails'
 import {queueInterior} from './cull'
 import {sign} from '../core/textures'
@@ -17,6 +18,8 @@ import {Player} from '../character/Player'
 const glass=new T.MeshStandardMaterial({color:0xcfeaf2,transparent:true,opacity:.35,roughness:.05,metalness:.1,depthWrite:false})
 const hex=(c:string)=>new T.Color(c).getHex()
 export class Halls{
+ private dojos:Dojo[]=[]
+ hitBag(x:number,z:number,tx:number,tz:number){for(const d of this.dojos)d.hit(x,z,tx,tz)}
  private keepers:Player[]=[]
  private roofs:T.Mesh[]=[]
  constructor(s:T.Group,scene:T.Scene){
@@ -53,7 +56,9 @@ export class Halls{
   // The name board over the doorway, and a striped awning across the front.
   const board=new T.Mesh(new T.PlaneGeometry(3.2,.78),sign(hall.label,hall.trim,'#fff6dc',640,156))
   board.position.set(0,3.34,d+.03);g.add(board)
-  for(let i=0;i<8;i++){
+  if(hall.kind==='dojo'){
+   for(let i=0;i<3;i++)box(g,i===1?0xa26034:roof,0,3.84+i*.16,d+.46-i*.14,6.6-i*.45,.16,1.44-i*.14)
+  }else for(let i=0;i<8;i++){
    const stripe=box(g,i%2?0xfff6e6:roof,-w+(i+.5)*w/4,2.98,d+.55,w/4,.07,1.05)
    stripe.rotation.x=.28;stripe.castShadow=false
   }
@@ -65,6 +70,7 @@ export class Halls{
   box(g,trim,c.x,c.top/2,c.z,c.w*2,c.top,c.d*2)
   box(g,0xf7efe0,c.x,c.top+.03,c.z,c.w*2+.12,.06,c.d*2+.12)
   ceilingFixtures(g,hallFixtures(hall))
+  if(hall.kind==='dojo'){this.dojos.push(new Dojo(g,see,hall));this.keeper(scene,hall);return}
   hallFinish(g,hall)
   this.keeper(scene,hall)
   if(hall.kind==='realty')this.realty(g,hall)
@@ -72,8 +78,9 @@ export class Halls{
   else this.skills(g,hall)
  }
  private keeper(scene:T.Scene,hall:Hall){
-  const duck=new Player({animal:'duck',color:hall.keeper.color})
+  const duck=new Player({animal:hall.kind==='dojo'?'bear':'duck',color:hall.keeper.color})
   const at=hallKeeper(hall)
+  if(hall.kind==='dojo')duck.root.scale.multiplyScalar(1.2)
   duck.root.position.set(at.x,0,at.z);duck.root.rotation.y=hall.yaw
   if(hall.keeper.clothing)duck.setClothing({hat:hall.keeper.clothing.hat??null,top:hall.keeper.clothing.top??null,face:null,neck:null})
   scene.add(duck.root);this.keepers.push(duck)
@@ -165,5 +172,5 @@ export class Halls{
    number.rotation.x=-Math.PI/2;number.position.set(p.x,.07,p.z-p.d+.9);s.add(number)
   }
  }
- update(dt:number){for(const k of this.keepers)k.animate(dt,false)}
+ update(dt:number){for(const d of this.dojos)d.update(dt);for(const k of this.keepers)k.animate(dt,false)}
 }

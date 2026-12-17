@@ -423,7 +423,7 @@ test('the full fashion collection uses the right bag slots and grants small cumu
  const {gearNames}=await import('../shared/gear.mjs')
  const {resolveName}=await import('../shared/names.mjs')
  const ids=Object.keys(fashion),hats=ids.filter(id=>fashion[id].slot==='hat'),tops=ids.filter(id=>fashion[id].slot==='top')
- assert.equal(hats.length,15);assert.equal(tops.length,15)
+ assert.equal(hats.length,16);assert.equal(tops.length,16)
  for(const id of ids)assert.equal(resolveName(gearNames,fashion[id].name),id)
  const {advance,connect}=scenario(),a=connect('옷장',{gear:ids}),b=connect('손님')
  for(const [i,hat] of hats.entries()){
@@ -5377,4 +5377,90 @@ test('별빛마을 단지 소유자만 B1 해당 섹터에서 빈 칸에 보유 
  assert.ok(car&&Math.abs(car.x-s.bays[0].x)<.1)
  assert.equal(carGround(car),s.y)
  assert.ok(!call(c,s),'사용 중인 칸')
+})
+
+// 무술도장과 기술 판정은 편집기로 회전시킨 경우에도 같은 로컬 좌표를 사용한다.
+async function training(){
+ const {halls,hallOf,hallPoint,ring,bag}=await import('../shared/realty.mjs')
+ const hall=halls[hallOf('dojo')],point=(x,z)=>hallPoint(hall,x,z)
+ const calls=[]
+ const state=scenario({onShopBuy:async(...args)=>{calls.push(args);return {status:'ok',gold:'500',price:500}}})
+ const {room,advance,connect}=state
+ const a=connect('수련생',{uid:'a',skills:['kick','carry','toss','lightning'],owned:['fist']})
+ const b=connect('상대',{uid:'b',skills:['kick'],owned:['fist']})
+ const put=(who,x,z)=>room._place(who.token,...point(x,z))
+ const get=who=>player(room.view(a.token),who.id)
+ put(a,ring.x,ring.z);put(b,ring.x,ring.z+1.4);advance(60)
+ const cast=(skill,x=ring.x,z=ring.z+2)=>{const [tx,tz]=point(x,z);return a.send({cast:skill,tx,tz,yaw:hall.yaw})}
+ return {...state,hall,point,ring,bag,calls,a,b,put,get,cast}
+}
+test('무술도장 · 곰 사범의 500G 상품과 3성 수련 상한',async()=>{
+ const {room,advance,a,calls,put,hall}=await training()
+ const {defaultShopGoods}=await import('../shared/shopgoods.mjs')
+ room.setShopGoods(defaultShopGoods)
+ const list=room.shopGoodsList().filter(g=>g.shop==='dojo')
+ assert.deepEqual(list.map(g=>g.item),['fist','carry','toss','kick','dobok','mongkhon'])
+ assert.ok(list.every(g=>g.price===500))
+ const buy=async()=>{advance(800);a.send({buy:'shop:dojo:weapon:fist'});await settle()}
+ await buy();assert.equal(calls.length,0)
+ put(a,0,-hall.d+3);await buy();assert.deepEqual(calls,[['a','dojo','weapon','fist']])
+ room.setStars('a','fist',3);await buy();assert.equal(calls.length,1)
+})
+test('무술도장 · 링 경계 양방향 보호, 링에서 발차기 피해와 넉백',async()=>{
+ const {a,b,ring,put,get,cast,advance}=await training()
+ const edge=ring.x+ring.half
+ put(a,edge+.6,ring.z);put(b,edge-.6,ring.z)
+ const hp=get(b).hp
+ cast('kick',edge-1,ring.z);advance(60);assert.equal(get(b).hp,hp)
+ put(b,edge+.6,ring.z);put(a,edge-.6,ring.z)
+ cast('kick',edge+1,ring.z);advance(60);assert.equal(get(b).hp,hp)
+ put(a,ring.x,ring.z);put(b,ring.x,ring.z+1.2)
+ const pos=get(b);cast('kick');advance(100)
+ assert.equal(get(b).hp,hp-35)
+ assert.ok(Math.hypot(get(b).x-pos.x,get(b).z-pos.z)>1)
+})
+test('무술도장 · 들기 이동, 3초 해제, 들린 상대의 입력 차단',async()=>{
+ const {a,b,cast,advance,get}=await training()
+ cast('carry');advance(60);assert.equal(get(b).heldBy,a.id)
+ b.send({attack:true,cast:'kick',tx:get(a).x,tz:get(a).z})
+ a.send({x:1});advance(180)
+ assert.equal(get(b).attack,0);assert.equal(get(b).x,get(a).x);assert.ok(get(b).y>1)
+ a.send();advance(2750);assert.equal(get(b).heldBy,a.id)
+ advance(10);assert.equal(get(b).heldBy,undefined);assert.ok(get(b).y<.25)
+})
+test('무술도장 · 바로 던지거나 들고 던지면 마우스 방향으로 이동',async()=>{
+ for(const held of [false,true]){
+  const {b,cast,advance,get,ring,point}=await training()
+  if(held){cast('carry');advance(80)}
+  const before=get(b),[x,z]=point(ring.x+2,ring.z)
+  cast('toss',ring.x+2,ring.z);advance(100)
+  const after=get(b)
+  assert.equal(after.heldBy,undefined);assert.ok(after.y>.2)
+  assert.ok((after.x-before.x)*(x-before.x)+(after.z-before.z)*(z-before.z)>2)
+ }
+})
+test('무술도장 · 링 밖 샌드백 타격은 두 플레이어에게 전달',async()=>{
+ const {a,b,put,bag,hall,advance,room}=await training()
+ put(a,bag.x,bag.z-1.6)
+ a.send({attack:true,yaw:hall.yaw});advance(160)
+ for(const who of [a,b])assert.ok(room.view(who.token).tricks.some(f=>f.kind==='bag'))
+})
+
+test('무술도장 · 링에서 나가거나 상대가 연결을 끊으면 즉시 내려놓는다',async()=>{
+ for(const leave of [false,true]){
+  const {room,advance,a,b,ring,put,get,cast}=await training()
+  cast('carry');advance(80)
+  if(leave)room.leave(b.token)
+  else put(a,ring.x+ring.half+.5,ring.z)
+  advance(30)
+  assert.equal(get(a).carrying,undefined)
+  if(!leave)assert.equal(get(b).heldBy,undefined)
+ }
+})
+test('무술도장 · 바깥에서 링 안을 조준한 번개도 차단한다',async()=>{
+ const {advance,a,b,ring,put,get,cast}=await training()
+ put(a,ring.x+ring.half+.8,ring.z)
+ const hp=get(b).hp
+ cast('lightning',ring.x,ring.z+1.4);advance(1500)
+ assert.equal(get(b).hp,hp)
 })

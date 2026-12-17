@@ -423,7 +423,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    if(!users.length)return {status:'account'}
    if(!good)return {status:'closed'}
    const balance=BigInt(users[0].gold),price=good.price
-   if(kind==='gear'&&gearOf(uid).has(item)||kind==='skill'&&skillsOf(uid).has(item))return {status:'owned',gold:String(balance),price}
+   if(shop==='dojo'&&item==='fist'&&arsenal(uid).fists?.stars>=3||kind==='gear'&&gearOf(uid).has(item)||kind==='skill'&&skillsOf(uid).has(item))return {status:'owned',gold:String(balance),price}
    if(balance<BigInt(price))return {status:'poor',gold:String(balance),price}
    const gold=String(balance-BigInt(price));users.forEach(u=>u.gold=gold)
    if(kind==='weapon')await this.giveWeapon(uid,item==='fist'?'fists':item,1)

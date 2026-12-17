@@ -19,7 +19,7 @@ export function clampMapPoint(x,z,margin=0){
 export const landVehicles = ['car','retona','bike','cybertruck','bicycle','scooter','bus','camper']
 export const houseStyles = ['붉은 지붕 집','푸른 지붕 집','초록 지붕 집','황토색 지붕 집']
 export const retiredHousingKinds=['townhouse','apartment']
-export const shopTypes = ['mart','gacha','realty','apparel','skills']
+export const shopTypes = ['mart','gacha','realty','apparel','skills','dojo']
 export const roadTypes = {paved:'#d6c2a8',asphalt:'#55575a',trail:'#b49b76'}
 export const maxRoadLanes = 4
 export const asphaltWidthForLanes = lanes=>+(1.6+6.4*lanes).toFixed(1)
@@ -90,7 +90,7 @@ export function namedRoad(key) {
  if(street)return {name:`도시 도로 ${street[1]}`}
  const villa=/^villa([1-9])-(door|parking)$/.exec(key)
  if(villa)return {name:`중형주택 ${villa[1]}호 ${villa[2]==='door'?'현관 길':'주차장'}`}
- if(/^hall-(apparel|skills)(-\d{1,2})?$/.test(key))return {name:key.startsWith('hall-apparel')?'옷가게 앞길':'스킬 가게 앞길'}
+ if(/^hall-(apparel|skills|dojo)(-\d{1,2})?$/.test(key))return {name:key.startsWith('hall-dojo')?'무술도장 앞길':key.startsWith('hall-apparel')?'옷가게 앞길':'스킬 가게 앞길'}
  if(/^jungle-trail-[1-9]\d?$/.test(key))return {name:`정글 흙길 ${key.slice(13)}`}
 }
 // The game's own roads (shared/terrain.mjs) are named by their first and last waypoint, so an edit

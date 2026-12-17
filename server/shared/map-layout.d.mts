@@ -1,6 +1,6 @@
 import type {VehicleKind} from './cars.mjs'
 export type LandVehicle=Exclude<VehicleKind,'boat'|'tube'|'dolphin'|'raft'>
-export type ShopType='mart'|'gacha'|'realty'|'apparel'|'skills'
+export type ShopType='mart'|'gacha'|'realty'|'apparel'|'skills'|'dojo'
 export type RoadType='paved'|'asphalt'|'trail'
 export type Point={x:number;z:number}
 export type VehiclePosition=Point&{yaw:number}

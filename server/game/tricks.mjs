@@ -1,3 +1,4 @@
+import {bag,halls,hallAt,hallPoint,ringAt} from '../shared/realty.mjs'
 import {pushed} from './falls.mjs'
 import {clearAt,moveAcross,groundAt,houseAt} from '../shared/world.mjs'
 import {flightClear} from '../shared/flight.mjs'
@@ -21,7 +22,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
  const effects=new Set()
  let serial=0
  const active=p=>players.get(p.token)===p&&!p.respawnAt
- const free=(p,time)=>active(p)&&onFoot(p)&&!p.npc&&!(p.frozenUntil>time)&&p.dodgeEnd<=time&&
+ const free=(p,time)=>!p.carrying&&!p.heldBy&&active(p)&&onFoot(p)&&!p.npc&&!(p.frozenUntil>time)&&p.dodgeEnd<=time&&
   Math.abs(groundAt(p.x,p.z,p.y+.1,doors)-p.y)<.2
  function line(p,dx,dz,range){
   const len=Math.hypot(dx,dz)
@@ -80,7 +81,71 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
    fx.target=target;p.rodHook=fx
   }
  }
+ // 잡힌 동안만 이동 주도권을 사범 기술에 넘긴다. 놓을 때는 마지막으로 유효했던 발판으로 복귀한다.
+ const holds=new Set()
+ function release(p){
+  const q=p.carrying
+  if(!q)return
+  holds.delete(p);p.carrying=null;q.heldBy=null
+  if(!q.respawnAt){q.y=q.heldFloor;q.vy=0;q.warped++}
+  q.gripImmune=p.holdEnd+1200
+ }
+ function follow(p,time){
+  const q=p.carrying
+  if(!q)return
+  if(time>=p.holdEnd||!active(p)||!active(q)||!onFoot(p)||p.climb||p.frozenUntil>time||p.warped!==p.holdWarp||
+    distance(p,q)>skills.carry.range||guarded(q,p)||havenAt(p.x,p.z)||!flightClear(p.x,p.z,p.y+1.38,doors)){
+   release(p);return
+  }
+  q.heldFloor=p.y
+  Object.assign(q,{x:p.x,z:p.z,y:p.y+1.38,yaw:p.yaw,vy:0,moving:false,knockX:0,knockZ:0})
+ }
+ function hitBag(p,time,range,arc,ux=Math.sin(p.yaw),uz=Math.cos(p.yaw)){
+  if(p.y<-.2||p.y>2)return false
+  const hall=halls[hallAt(p.x,p.z)]
+  if(hall?.kind!=='dojo'||ringAt(p.x,p.z))return false
+  const [x,z]=hallPoint(hall,bag.x,bag.z),dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz)
+  if(d>range+bag.r||dx*ux+dz*uz<d*arc)return false
+  add(p,'bag',time,460,p,{x,z})
+  return true
+ }
+ function martial(p,id,at,time){
+  if(!onFoot(p)||p.climb||p.heldBy||p.dodgeEnd>time||p.carrying&&id!=='toss')return false
+  const rule=skills[id],d=distance(p,at)
+  const ux=d>.01?(at.x-p.x)/d:Math.sin(p.yaw),uz=d>.01?(at.z-p.z)/d:Math.cos(p.yaw)
+  if(id==='kick'&&hitBag(p,time,rule.range,.42,ux,uz))return true
+  if(havenAt(p.x,p.z))return false
+  follow(p,time)
+  let q=p.carrying
+  if(!q)for(const t of players.values()){
+   if(!targetable(p,t,time)||!onFoot(t)||t.climb||t.heldBy||t.carrying||distance(p,t)>rule.range||!visible(p,t))continue
+   if(id==='kick'){
+    if((t.x-p.x)*ux+(t.z-p.z)*uz<.42*distance(p,t))continue
+   }else if(t.npc||t.gripImmune>time)continue
+   if(!q||distance(p,t)<distance(p,q))q=t
+  }
+  if(!q)return false
+  if(id==='carry'){
+   if(!flightClear(p.x,p.z,p.y+1.38,doors))return false
+   p.carrying=q;p.holdEnd=time+rule.duration;p.holdWarp=p.warped;holds.add(p)
+   q.heldBy=p;q.heldFloor=q.y;q.warped++
+   Object.assign(q,{punchAt:0,rolling:false,moveX:0,moveZ:0,running:false,baseballDrawAt:null})
+   follow(p,time)
+   return !!p.carrying
+  }
+  release(p)
+  if(id==='kick'){
+   hurt(q,p.giantUntil>time?Math.round(rule.damage*1.2):rule.damage,p)
+   q.hit++;q.hitWeapon='kick';p.landed++
+  }else q.gripImmune=time+1800
+  if(!q.respawnAt){
+   pushed(q,p,time)
+   Object.assign(q,{knockX:ux*rule.knock,knockZ:uz*rule.knock,vy:id==='toss'?7:4,dodgeEnd:0,punchAt:0})
+  }
+  return true
+ }
  function cast(p,id,at,time){
+  if(id==='carry'||id==='toss'||id==='kick')return martial(p,id,at,time)
   if(id==='spring'){
    if(!visible(p,at))return false
    const fx=add(p,id,time,skills.spring.duration,at)
@@ -100,6 +165,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
   return true
  }
  function tick(time){
+  for(const p of holds)follow(p,time)
   for(const fx of effects){
    const {kind,p,a,b,end,target}=fx
    if(!active(p)){effects.delete(fx);if(p.rodHook===fx)p.rodHook=null;continue}
@@ -158,5 +224,5 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
  function snapshot(time){
   return Array.from(effects,({id,kind,a,b,point,end})=>({id,kind,x:a.x,y:a.y,z:a.z,tx:point?.x??b.x,tz:point?.z??b.z,left:Math.max(0,end-time)}))
  }
- return {attack,cast,tick,bell,snapshot}
+ return {attack,cast,tick,bell,snapshot,hitBag,release}
 }

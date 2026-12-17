@@ -82,9 +82,9 @@ export type MansionState={estateLifts?:MansionElevator[];water:boolean[];villaWa
 export type Toys={portals:ToyPortal[];bananas:ToyBanana[];magnets:{who:string;t:number}[];events:ToyEvent[];rewindPreview?:RewindTarget}
 // channel: 'party' (파티 채팅) or 'friend' (a talk with one friend: peer is their account id, peerName their name).
 export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;npc?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}
-export type TrickEffect={id:number;kind:'boomerang'|'brush'|'ink'|'rod'|'miss'|'spring'|'swap';x:number;y:number;z:number;tx:number;tz:number;left:number}
+export type TrickEffect={id:number;kind:'bag'|'boomerang'|'brush'|'ink'|'rod'|'miss'|'spring'|'swap';x:number;y:number;z:number;tx:number;tz:number;left:number}
 export interface PlayerSnapshot {
- giant?:boolean;umbrella?:boolean;failedCast?:'swap'|'spring';failedSeq?:number
+ giant?:boolean;umbrella?:boolean;heldBy?:string;carrying?:string;failedCast?:'swap'|'spring'|'carry'|'kick'|'toss';failedSeq?:number
  guest?:boolean
  phonePose?:PhonePose
  ridePush?:number
@@ -106,7 +106,7 @@ export interface PlayerSnapshot {
  appearance?:Appearance
  id:string; name:string; x:number; z:number; y:number; yaw:number; hp:number; moving:boolean; running:boolean
  dodging:boolean; dodges:number; dodgeYaw:number; jumps:number; bounces?:number; warped?:number; swingJump?:boolean; swingCarry?:number; swingCarryX?:number; vy?:number; ack:number; weapon:WeaponName; combo:number
- attack:number; hit:number; hitWeapon:WeaponName|'jetBall'|'fall'; landed:number; cooldown:number; respawn:number; jetBall?:boolean; jetLeft?:number
+ attack:number; hit:number; hitWeapon:WeaponName|'kick'|'jetBall'|'fall'; landed:number; cooldown:number; respawn:number; jetBall?:boolean; jetLeft?:number
  // Ducks the server plays itself: 'dummy' (허수아비: dealt = damage taken lately, bonks = torso hits)
  // or 'citizen' (시민봇: angry while chasing someone with its baton).
  npc?:'dummy'|'citizen'|'grandma'|'bell'|'custom'|'assistant'|'aiduck'; assistant?:AssistantView; aiduck?:{no:number;owner:string;mine:boolean;thinking:boolean;canTake:boolean;order:'follow'|'stay'|'busy';used:number}; robot?:'robot'|'attendance'|'chief'|'tips'|null; npcId?:number; monster?:'slime'|'golem'; talk?:boolean; attitude?:'gentle'|'neutral'|'hostile'; invincible?:boolean; size?:number; pose?:'stand'|'crouchCry'; dealt?:number; bonks?:number; bonkX?:number; bonkZ?:number; angry?:boolean

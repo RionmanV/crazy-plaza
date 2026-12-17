@@ -343,6 +343,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   else if(who.uid)taxiNotices.set(who.uid,text)
  }
  function depart(player,time=now()){
+  tricks.release(player.heldBy??player)
   if(player.uid&&player.bambooCharge<bambooCapacity)savedBamboo.set(player.uid,{charge:player.bambooCharge,at:time})
   save(player);rememberSpot(player);players.delete(player.token);closeDialog(player)
   taxis?.left(player,time)
@@ -784,6 +785,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(time-player.lastInput<40)return {limited:true}
   if(!command || ![command.x,command.z,command.yaw].every(Number.isFinite) ||
     !Number.isSafeInteger(command.sequence) || command.sequence<=player.sequence)return {invalid:true}
+  if(player.heldBy){
+   Object.assign(player,{seen:time,lastInput:time,sequence:command.sequence})
+   return quiet?accepted:snapshot(player,time)
+  }
+  if(player.carrying)command={x:command.x,z:command.z,yaw:command.yaw,run:command.run,sequence:command.sequence,
+   cast:command.cast==='toss'?'toss':undefined,tx:command.tx,tz:command.tz,seen:command.seen}
   const equippedTool=typeof command.tool==='string'&&Object.hasOwn(tools,command.tool)&&player.gear.has(command.tool)?command.tool:''
   if(player.portals&&equippedTool!=='portal')toys.clearPortals(player)
   if(command.clothing!==undefined)setApparel(player,command.clothing)
@@ -994,18 +1001,18 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const skill=command.cast
    const secondary=toolGun(player.tool)
    if(secondary&&toolAllowed&&!rolling&&(command.toolUse===true||command.toolHeld===true))rays.rifle(player,time,aim,secondary,true)
-   const selfCast=skill==='giant'||skill==='stealth'||skill==='haste'
+   const selfCast=skill==='carry'||skill==='giant'||skill==='stealth'||skill==='haste'
    if(!player.jetBall&&!rolling&&player.car<0 && typeof skill==='string' && player.skills.has(skill) && Object.hasOwn(skills,skill) &&
      (selfCast||Number.isFinite(command.tx)&&Number.isFinite(command.tz)) && (player.skillReady[skill]??0)<=time+(selfCast?0:60)) {
     const rule=skills[skill],at=castTarget(skill,player.x,player.z,command.tx,command.tz)
     player.skillReady[skill]=time+rule.cooldown
     player.casts++;player.castSkill=skill;player.castAt=time;player.castX=at.x;player.castZ=at.z;player.castFromX=player.x;player.castFromZ=player.z
     // A wave rolls from the caster toward the aim; other skills strike the aimed spot.
-    if(skill==='swap'||skill==='spring'){
+    if(['swap','spring','carry','toss','kick'].includes(skill)){
      if(!tricks.cast(player,skill,at,time)){
       player.skillReady[skill]=time
       player.failedCast=skill;player.failedAt=time;player.failedSequence=player.casts
-      reply(player,skill==='swap'?'바꿀 상대가 가까이 없어요.':'샘을 놓을 수 없는 곳이에요.')
+      reply(player,skill==='spring'?'샘을 놓을 수 없는 곳이에요.':'기술을 쓸 수 있는 상대가 가까이 없어요.')
      }
     }
     else if(skill==='giant')player.giantUntil=time+rule.duration
@@ -1165,6 +1172,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    ...(p.hasteUntil>time&&!p.respawnAt?{haste:p.hasteUntil-time}:{}),
    weapon:p.weapon,climbing:!!p.climb||undefined,wideRoller:p.weapon==='roller'&&p.stars?.roller>=1||undefined,fireFlash:p.fireFlash,beaming:rays.active(p),repulsorLeft:Math.max(0,p.repulsorReady-time),repulsorTotal:p.repulsorTotal,rifleLeft:p.weapon==='rifle'?Math.max(0,p.attackReady-time):0,akRounds:p.weapon==='ak47'?p.akRounds??magazine('ak47',p.stars.ak47).rounds:undefined,akReload:p.weapon==='ak47'?Math.max(0,(p.akReloadUntil??0)-time):undefined,bowDraw:p.weapon==='bow'&&p.bowDrawAt!=null?+Math.min(1,(time-p.bowDrawAt)/bowDraw(p.stars.bow)).toFixed(3):0,bowShots:p.bowShots??0,
    ...(holdMelee(p.weapon,p.stars?.[p.weapon])?{baseballDraw:p.baseballDrawAt==null||p.hp<=0?0:Math.min(1,(time-p.baseballDrawAt)/baseballCharge.max),baseballLeft:Math.max(0,p.attackReady-time)}:{}),
+   ...(p.heldBy?{heldBy:p.heldBy.id}:p.carrying?{carrying:p.carrying.id}:{}),
    combo:p.combo,attack:p.attack,hit:p.hit,hitWeapon:p.hitWeapon,landed:p.landed,
    phonePose:p.hp>0&&p.car<0&&p.bus<0&&!p.ridingLift&&!p.flying&&!p.diving?p.phonePose:undefined,
    guest:p.guest||undefined,
@@ -1900,6 +1908,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const good=shopGoods.find(g=>g.shop===shop&&g.kind===kind&&g.item===item),name=goodName(kind,item)
   if(!good)return trade(false,'지금은 팔지 않는 물건이에요.')
   if(!player.uid||!onShopBuy)return trade(false,'골드를 쓰려면 계정으로 입장해야 해요.')
+  if(shop==='dojo'&&item==='fist'&&player.stars.fist>=3)return trade(false,'주먹은 이미 3성이에요.')
   if(kind==='gear'&&player.gear.has(item)||kind==='skill'&&player.skills.has(item))return trade(false,`이미 ${name}을(를) 가지고 있어요.`)
   if(spending.has(player.uid))return
   spending.add(player.uid)
@@ -1913,6 +1922,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      if(kind==='skill')p.skills.add(item)
      p.grants++
     }
+    if(shop==='dojo'&&item==='fist')return trade(true,`주먹 경험치 +1 · ${player.stars.fist}성 · -${price}G`)
     return trade(true,`${name}을(를) 샀어요! -${price}G${kind==='skill'?' · 스킬(K)에서 쓸 수 있어요.':kind==='gear'?' · 가방(I)에서 쓸 수 있어요.':''}`)
    }
    if(result?.status==='owned')return trade(false,`이미 ${name}을(를) 가지고 있어요.`)
@@ -2407,6 +2417,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    }
   }
   for(const player of players.values()) {
+   if(player.heldBy){resetFall(player);continue}
    if(player.flying||player.ridingLift||player.respawnAt||player.car>=0||player.bus>=0||player.sitting>=0||player.waveRide||player.sliding>=0)resetFall(player)
    if(player.bambooCharge!==undefined||player.tool==='bamboo')bambooCharge(player,player.respawnAt?null:flightMode(player.tool,player.clothing),dt)
    open.barred=barrierFor(player)
@@ -2600,7 +2611,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     // A skill centred on the caster (아이스 에이지) goes off wherever they are by now.
     if(!rule.range&&!caster.respawnAt){strike.x=caster.x;strike.z=caster.z}
     if(rule.freeze)for(const target of players.values()){
-     if(target===caster||target.respawnAt||target.car>=0||target.npc==='dummy'||guarded(target,strike))continue
+     if(target===caster||target.respawnAt||target.car>=0||target.npc==='dummy'||guarded(target,strike)||guarded(target,caster))continue
      if(Math.hypot(target.x-strike.x,target.z-strike.z)>rule.radius+playerRadius||Math.abs(target.y-caster.y)>3)continue
      target.frozenUntil=time+rule.freeze;target.hitAt=time;target.hitWeapon=strike.skill
      Object.assign(target,{dodgeEnd:0,punchAt:0,knockX:0,knockZ:0,rolling:false,jetBall:false,moving:false})
@@ -2608,7 +2619,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     }
     // Harmless skills (the firework) only look and sound.
     if(rule.damage||rule.knock)for(const target of players.values()) {
-     if(target===caster || target.respawnAt || target.dodgeEnd>time || guarded(target,strike))continue
+     if(target===caster || target.respawnAt || target.dodgeEnd>time || guarded(target,strike)||guarded(target,caster))continue
      const dx=target.x-strike.x,dz=target.z-strike.z,dist=Math.hypot(dx,dz)
      if(dist>rule.radius+playerRadius)continue
      target.hit++
@@ -2649,7 +2660,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     return along>-1.4-reach&&along<.8+reach&&Math.abs(side)<rule.radius+reach
    }
    for(const target of players.values()){
-    if(target===wave.caster||target.respawnAt||target.car>=0||target.dodgeEnd>time||target.y>2.4||wave.hit.has(target)||target.waveRide||guarded(target,wave))continue
+    if(target===wave.caster||target.respawnAt||target.car>=0||target.dodgeEnd>time||target.y>2.4||wave.hit.has(target)||target.waveRide||guarded(target,wave)||guarded(target,wave.caster))continue
     if(!inside(target.x,target.z,playerRadius))continue
     wave.hit.add(target);target.hit++;target.hitWeapon=wave.skill
     hurt(target,rule.damage,wave.caster)
@@ -2681,6 +2692,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const next=flurry?katanaFlurry[attacker.punchStage+1]:undefined
    attacker.punchAt=next?attacker.punchAt+next.at-beat.at:0
    if(next)attacker.punchStage++
+   tricks.hitBag(attacker,time,rangeFor(attacker.punchWeapon,side),spin?-1:arcFor(attacker.punchWeapon,side))
    for(const target of players.values()) {
     if(target===attacker || target.respawnAt || target.dodgeEnd>time || ((spin||baseball||target.flying||attacker.flying)&&Math.abs(target.y-attacker.y)>2) || guarded(target,attacker))continue
     const dx=target.x-attacker.x,dz=target.z-attacker.z,dist=Math.hypot(dx,dz)

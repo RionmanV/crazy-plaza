@@ -5,8 +5,10 @@ export type ParkingSpot=Parking&{home:string;slot:number;label:string}
 export const parkingSpots:ParkingSpot[]
 export function realtyId(hall:Hall):string
 export function listingRealty(home:string,layout?:import('./map-layout.mjs').Layout):string
-export type Hall={id?:string;kind:'realty'|'apparel'|'skills';label:string;x:number;z:number;w:number;d:number;yaw:number;
+export type Hall={id?:string;kind:'realty'|'apparel'|'skills'|'dojo';label:string;x:number;z:number;w:number;d:number;yaw:number;
  keeper:{name:string;color:number;clothing?:{hat?:string;top?:string}};wall:string;trim:string;roof:string}
+export const ring:{x:number;z:number;half:number},bag:{x:number;z:number;r:number}
+export function ringAt(x:number,z:number,y?:number):Hall|undefined
 export const villageRow:number[]
 export const villageFrontZ:number,villageBackZ:number,villageLaneZ:number
 export const villageBackHouses:[number,number][]

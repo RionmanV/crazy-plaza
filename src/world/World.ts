@@ -501,6 +501,7 @@ export class World {
   this.buildings.setDoors(open,dt)
  }
  private showCutaway=true
+ hitBag(x:number,z:number,tx:number,tz:number){this.halls.hitBag(x,z,tx,tz)}
  setViewer(x:number,z:number,y:number,showCutaway:boolean,uView=false){
   showFixtures(uView)
   this.viewerX=x;this.viewerY=y;this.viewerZ=z

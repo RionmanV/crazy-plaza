@@ -29,6 +29,7 @@ export const vehicleNames = {
  camper:['camper','캠핑카']
 }
 export const skillAliases = {
+ carry:['들기','carry'],toss:['던지기','toss'],kick:['발차기','kick'],
  swap:['자리바꾸기','swap'],
  giant:['거대화','giant'],
  spring:['회복의샘','spring'],

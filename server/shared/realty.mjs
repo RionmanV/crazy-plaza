@@ -66,8 +66,22 @@ export const baseHalls = [
  // Off the road from the 갈림길 to 바람 전망대 (its west side): 마법사 오리 sells skills.
  {kind: 'skills', label: '스킬 가게', x: -1.4, z: -158.8, w: 6, d: 4.5, yaw: 1.92,
   keeper: {name: '마법사 오리', color: 0, clothing: {hat: 'wizardHat', top: 'wizardCloak'}}, wall: '#e4e0f4', trim: '#4b3f86', roof: '#5b4ba5'},
+ {kind:'dojo',label:'무술도장',x:-62.15,z:13.24,w:8.6,d:7,yaw:-3.13,
+  keeper:{name:'곰 사범',color:0,clothing:{hat:'mongkhon',top:'dobok'}},wall:'#f6e5ca',trim:'#70362b',roof:'#373e50'},
 ]
 export const halls = applyShops(baseHalls,storedMapLayout,true)
+// 도장 바닥과 판정은 동일한 로컬 좌표를 쓴다. 편집기에서 복제하거나 회전해도 함께 이동한다.
+export const ring={x:-2.45,z:1.35,half:3.65}
+export const bag={x:4.9,z:1.35,r:.48}
+const dojos=halls.filter(h=>h.kind==='dojo')
+export function ringAt(x,z,y=0){
+ if(y<-.2||y>=hallHeight)return
+ for(const h of dojos){
+  if(Math.abs(x-h.x)>12||Math.abs(z-h.z)>12)continue
+  const dx=x-h.x,dz=z-h.z,c=Math.cos(h.yaw),s=Math.sin(h.yaw)
+  if(Math.abs(dx*c-dz*s-ring.x)<ring.half&&Math.abs(dx*s+dz*c-ring.z)<ring.half)return h
+ }
+}
 export const realtyId=hall=>hall.id??'realty'
 // 한 동의 모든 호수는 편집기에서 그 동에 지정한 부동산이 맡는다.
 export function listingRealty(home,layout=storedMapLayout){
@@ -82,7 +96,7 @@ export function hallPoint(hall, x, z) {
  return [hall.x + x * c + z * s, hall.z - x * s + z * c]
 }
 // The counter across the back and the keeper behind it (local).
-export const hallCounter = hall => ({x: 0, z: -hall.d + 1.9, w: 1.7, d: .38, top: 1.05})
+export const hallCounter = hall => hall.kind==='dojo'?{x:2.09,z:-hall.d+1.9,w:1.14,d:.38,top:.9}:({x: 0, z: -hall.d + 1.9, w: 1.7, d: .38, top: 1.05})
 export const hallKeeper = hall => {
  const [x, z] = hallPoint(hall, 0, -hall.d + 1.05)
  return {x, z, yaw: hall.yaw}
@@ -114,6 +128,7 @@ export function hallSolids(hall) {
   box(-w + t, 0, t, d, {top: hallHeight}), box(w - t, 0, t, d, {top: hallHeight}),
   box(-(hallDoorHalf + side), d - t, side, t, {top: hallHeight}), box(hallDoorHalf + side, d - t, side, t, {top: hallHeight}),
   box(0, d - t, hallDoorHalf, t, {bottom: 2.7, top: hallHeight}),
+  ...(hall.kind==='dojo'?[box(bag.x,bag.z,bag.r,bag.r,{top:2.15})]:[]),
   box(counter.x, counter.z, counter.w, counter.d, {top: counter.top}),
   {x: keeper.x, z: keeper.z, r: .45, top: 1.6},
   box(0, 0, w + .2, d + .2, {bottom: hallHeight, top: hallHeight + .35}),

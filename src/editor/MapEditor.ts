@@ -82,9 +82,9 @@ const jungleIcons:Partial<Record<Kind,{symbol:string;color:string}>>={
 }
 const fixedFacing:Partial<Record<Kind,string>>={house:'소형주택',home:'소형주택(집)',mart:'오리 상점',gacha:'캡슐 뽑기점',villa:'중형주택',mansion:'대저택',apartmentA:'아파트A',apartmentB:'아파트B'}
 const canTurn=(kind:Kind)=>kind!=='grandma'&&kind!=='bell'&&!jungleIcons[kind]&&!fixedFacing[kind]&&!landmark(kind)&&(!isScenery(kind)||kind==='building'||kind==='bench'||kind==='lamp'||kind==='busStop')
-const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',apartmentB:'#428078',villa:homeKinds.villa.color,mansion:homeKinds.mansion.color,house:'#d6a577',car:'#f19c85',retona:'#a6b979',bike:'#d8aee4',cybertruck:'#b5bfcc',bicycle:'#dbab72',scooter:'#6cc4aa',bus:'#efd070',camper:'#91bedb',mart:'#70c5b8',gacha:'#d88dac',realty:'#b69367',apparel:'#d88da7',skills:'#9c91d0'}
+const colors:Partial<Record<Kind,string>>={apartmentA:'#d9cfbd',apartmentB:'#428078',villa:homeKinds.villa.color,mansion:homeKinds.mansion.color,house:'#d6a577',car:'#f19c85',retona:'#a6b979',bike:'#d8aee4',cybertruck:'#b5bfcc',bicycle:'#dbab72',scooter:'#6cc4aa',bus:'#efd070',camper:'#91bedb',mart:'#70c5b8',gacha:'#d88dac',realty:'#b69367',apparel:'#d88da7',skills:'#9c91d0',dojo:'#b65239'}
 const colorOf=(kind:Kind)=>colors[kind]??'#9fc5a0'
-const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,apartmentB:26,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
+const assetSpan:Partial<Record<Kind,number>>={bench:2,lamp:2,tree:2,boulder:1.54,home:5,apartmentA:18,apartmentB:26,house:5,villa:21,mansion:30,mart:6,gacha:6,realty:7,apparel:7,skills:7,dojo:10,car:2.5,retona:3.2,bike:1.8,cybertruck:4,bicycle:1.8,scooter:1.8,camper:5,bus:5.5,
  botShop:9,boardCafe:18,dealerShop:15,napCarpet:11,christmasTree:9,fountain:7,charity:2.5}
 const roundSize:Partial<Record<Kind,number>>={bell:.72,grandma:.72,bear:1.9,tiger:1.5,leopard:1.5,hideTrader:2,
  carousel:carousel.r,flowerClock:flowerClock.r,playground:playground.r,
@@ -901,7 +901,7 @@ function move(object:MapObject,point:Point,yaw=object.yaw,batch=false){
  }
  if(batch)return
  // Paths that belong to it (villas, mansion, halls, landmarks) follow as it moves.
- if(['villa','mansion','apparel','skills'].includes(object.kind)||object.source==='landmarks'||object.source==='shops')rebuildRoads()
+ if(['villa','mansion','apparel','skills','dojo'].includes(object.kind)||object.source==='landmarks'||object.source==='shops')rebuildRoads()
  refresh()
 }
 function turn(degrees:number){

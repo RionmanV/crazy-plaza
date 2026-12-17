@@ -14,6 +14,8 @@ export const fashion={
  fireflyBand:{slot:'hat',name:'반딧불 헤어밴드',icon:'✨',detail:'짙은 초록 띠의 두 점이 밤에 은은하게 빛나요.',stats:{defense:1,health:6}},
  diveHelmet:{slot:'hat',name:'잠수부 헬멧',icon:'🫧',detail:'표정이 보이는 유리와 황동 테두리. 물속에서는 기포가 올라와요.',stats:{defense:5,health:15}},
  pinwheelCap:{slot:'hat',name:'바람개비 캡',icon:'🌀',detail:'달리거나 움직이는 차량에 타면 바람개비가 더 빨리 돌아요.',stats:{defense:2,health:8}},
+ mongkhon:{slot:'hat',name:'무에타이 머리띠',icon:'🔴',detail:'빨간 끈에 금실을 감고 뒤로 술을 늘어뜨린 몽콘.',stats:{defense:1,health:5}},
+ dobok:{slot:'top',name:'도복',icon:'🥋',detail:'검은 깃과 매듭 띠가 달린 흰 수련복.',stats:{defense:3,health:10}},
  wizardHat:{slot:'hat',name:'마법사 모자',icon:'⭐',detail:'푸른빛과 보랏빛이 도는 비단에 금빛 별을 수놓은 뾰족 모자.',stats:{defense:3,health:12}},
  starCape:{slot:'top',name:'별자리 자수 망토',icon:'🌌',detail:'남색 겉감, 보랏빛 별자리 안감이 걸을 때 움직여요.',stats:{defense:4,health:14}},
  sailorKnit:{slot:'top',name:'세일러 니트',icon:'⚓',detail:'아이보리 니트에 남색 세일러 칼라와 짧은 리본.',stats:{defense:4,health:15}},

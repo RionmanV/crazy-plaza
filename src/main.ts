@@ -137,7 +137,10 @@ renderer.shadowMap.autoUpdate=false
 const scene=new T.Scene()
 const garageClip=[new T.Plane(new T.Vector3(0,-1,0),-.08)]
 const garageBackdrop=new T.Color(0x202930)
-const trickFx=new TrickFx(scene)
+const trickFx=new TrickFx(scene,({x,z,tx,tz})=>{
+ world.hitBag(x,z,tx,tz)
+ if(nearTo(tx,tz,13)>0)audio.boing()
+})
 scene.background=new T.Color(0x84c6ef)
 // Fog in the sky's own colour (the same Color, so day and night carry it along): only the 3D view
 // uses it (see qualitySteps sight); the top view keeps it far beyond what it shows.
@@ -992,7 +995,8 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
   world.bounceAt(snapshot.x,snapshot.z)
  }
  if((snapshot.casts??0)!==remote.casts){remote.casts=snapshot.casts
-  if(snapshot.castSkill!=='stealth'&&snapshot.castSkill!=='haste')remote.avatar.strike(0)
+  if(snapshot.castSkill==='kick'&&remote.avatar instanceof Player)remote.avatar.kick()
+  else if(snapshot.castSkill!=='stealth'&&snapshot.castSkill!=='haste')remote.avatar.strike(0)
   if(snapshot.castSkill==='firework')fireworkFx.cast(snapshot.castX,snapshot.castZ)
   else if(snapshot.castSkill==='iceAge')castIceAge(snapshot.x,snapshot.y??0,snapshot.z)
   else if(snapshot.castSkill==='blink')castBlink(snapshot.castFromX??snapshot.x,snapshot.castFromZ??snapshot.z,snapshot.x,snapshot.z,snapshot.y??0)
@@ -1008,6 +1012,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  const lodRange=remotes.size>30?35:60,me=player.root.position
  remote.lodDt=(remote.lodDt??0)+dt
  if(camera.scoping||Math.hypot(pos.x-me.x,pos.z-me.z)<lodRange||(remote.lodTick=(remote.lodTick??0)+1)%3===0){
+  if(remote.avatar instanceof Player)remote.avatar.carrying=!!snapshot.carrying
   remote.avatar.animate(snapshot.frozen?0:remote.lodDt,snapshot.moving,snapshot.running,snapshot.hp===0);remote.lodDt=0
  }
  if(remote.tally){const text=(snapshot.dealt??0).toLocaleString('ko-KR');if(remote.tally.textContent!==text)remote.tally.textContent=text;remote.tally.classList.toggle('zero',!snapshot.dealt)}
@@ -1090,9 +1095,9 @@ renderer.setAnimationLoop((now:number)=>{
  const nearLiftPanel=liftConnected&&!!estateLift&&byLiftPanel(self??pos)
  const nearGarage=network.state==='online'&&(nearGarageDesk(pos)||!!sectorAt(pos))
  mansionControls.update(estateLift===network.mansion.lift?network.mansion:{...network.mansion,lift:null},nearGarage,nearLiftPanel)
- const canMove=playing&&!self?.climbing&&network.state!=='locked'&&network.state!=='replaced'&&!pickerOpen&&!settingsDialog.open&&!map.blocked&&!emoteWheel.isOpen&&!frozen&&!talkDialog.open&&!estateLift&&!mansionControls.garageOpen&&!camera.scoping&&!photoCamera.open&&!phone.typing
+ const canMove=playing&&!self?.heldBy&&!self?.climbing&&network.state!=='locked'&&network.state!=='replaced'&&!pickerOpen&&!settingsDialog.open&&!map.blocked&&!emoteWheel.isOpen&&!frozen&&!talkDialog.open&&!estateLift&&!mansionControls.garageOpen&&!camera.scoping&&!photoCamera.open&&!phone.typing
  // The phone open (looking at it) still lets the duck do everything: E, F, attacks, skills, jumps.
- const canAct=canMove
+ const canAct=canMove&&!self?.carrying
  // 마시멜로 in hand: weapon and tool put away; right button toasts it over a lit fire, left eats.
  const cocoaHeld=!!(self&&(self.cocoa??0)>0&&self.hp>0)
  snackHeld=!!(self&&self.snack!=null&&self.hp>0)||cocoaHeld;wield()
@@ -1330,7 +1335,7 @@ renderer.setAnimationLoop((now:number)=>{
   else if(centerDesk.open){centerDesk.close();interacting=false}
   else if(network.state==='online'){
    const target=chooseInteraction(footsteps,network.players,network.doors,useYaw,network.cars)
-   const owned=()=>({gear:arsenal.gear,skills:new Set<string>(arsenal.skills)})
+   const owned=()=>({fist:arsenal.get('fist'),gear:arsenal.gear,skills:new Set<string>(arsenal.skills)})
    if(target?.kind==='shop'){
     if(shops[target.id].kind==='mart')shop.showListed('mart',network.gold,network.trade,owned())
     else shop.show(target.id,network.gold,network.trade)
@@ -1386,9 +1391,17 @@ renderer.setAnimationLoop((now:number)=>{
  shop.keepRealty(network.home?.mine?.id??null,now)
  const slot=castSlot;castSlot=-1
  const skill=slot>=0?loadout.slots[slot]:null
- if(skill&&!jetBall&&!swept&&!seat&&!rolling&&canAct&&alive&&(self?.car??-1)<0&&network.state==='online'&&loadout.left(skill,now)<=0){
-  if(skill==='stealth'||skill==='haste'||skill==='giant'){
+ if(skill&&!jetBall&&!swept&&!seat&&!rolling&&(canAct||canMove&&self?.carrying&&skill==='toss')&&alive&&(self?.car??-1)<0&&network.state==='online'&&loadout.left(skill,now)<=0){
+  if(skill==='carry'||skill==='stealth'||skill==='haste'||skill==='giant'){
    if(loadout.use(skill,now))network.cast(skill,pos.x,pos.z)
+  }else if(skill==='kick'||skill==='toss'){
+   const yaw=player.root.rotation.y
+   ray.setFromCamera(aimPointer(),camera.active)
+   if(camera.aiming||!pointing()||!ray.ray.intersectPlane(ground,aim))aim.set(pos.x+Math.sin(yaw),pos.y,pos.z+Math.cos(yaw))
+   if(loadout.use(skill,now)){
+    network.cast(skill,aim.x,aim.z)
+    if(skill==='kick')player.kick();else player.strike(0)
+   }
   }else if(pointing()){
    ray.setFromCamera(aimPointer(),camera.active)
    if(ray.ray.intersectPlane(ground,aim)&&loadout.use(skill,now)){
@@ -1560,7 +1573,7 @@ renderer.setAnimationLoop((now:number)=>{
     }else if(!seat&&!self.climbing&&!self.swept)reconcile(self)
    }
    // An admin gave us something: reload the bag (weapons, skills, gold).
-   if((self.grants??0)!==lastGrants){lastGrants=self.grants??0;void arsenal.load()}
+   if((self.grants??0)!==lastGrants){lastGrants=self.grants??0;void arsenal.load().then(()=>shop.refreshDojo({fist:arsenal.get('fist'),gear:arsenal.gear,skills:new Set<string>(arsenal.skills)}))}
    if((self.slipped??0)!==lastSlipped){if(lastSlipped>=0)player.slip();lastSlipped=self.slipped??0}
    if(self.hit!==lastHit){
     lastHit=self.hit;player.hit()
@@ -1781,6 +1794,8 @@ renderer.setAnimationLoop((now:number)=>{
  }
  iceBlocks.show(network.id||'self',pos,frozen?(self?.frozen??0)/1000:0)
  player.setPhonePose(phonePose)
+ player.carrying=!!self?.carrying
+ if(self?.heldBy){pos.set(self.x,self.y??0,self.z);vy=0;history.clear()}
  player.animate(frozen?0:hitstop>0?dt*.06:dt,moving,running,self?.hp===0)
  const rewindTarget=tool==='rewind'&&alive?network.toys.rewindPreview:undefined
  rewindSilhouette.update(now,player.root,playing&&network.state==='online'&&arsenal.gear.has('rewind'),rewindTarget,network.snapshotAt,renderer)
@@ -1913,7 +1928,7 @@ renderer.setAnimationLoop((now:number)=>{
   }
   else if(target?.kind==='hall'){
    const hall=halls[target.id]
-   promptText.textContent=shop.open?'창 닫기':hall.kind==='realty'?'부동산 오리와 집 계약':hall.kind==='apparel'?'옷가게 오리에게 옷 구경':'마법사 오리에게 스킬 배우기'
+   promptText.textContent=shop.open?'창 닫기':hall.kind==='realty'?'부동산 오리와 집 계약':hall.kind==='dojo'?'곰 사범에게 수련하기':hall.kind==='apparel'?'옷가게 오리에게 옷 구경':'마법사 오리에게 스킬 배우기'
   }
   else if(target?.kind==='parking'){
    const spot=parkingSpots[target.id]

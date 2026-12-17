@@ -827,6 +827,9 @@ export class Player {
   this.hasRifleAim=!!target
   if(target)this.rifleAim.copy(target)
  }
+ carrying=false
+ private kickLeft=0
+ kick(){this.kickLeft=.42}
  strike(side:number){this.combat.strike(this.weapon,side)}
  hit(){this.hitTimer=.28}
  jump(){this.jumpTimer=jumpTime}
@@ -1164,6 +1167,16 @@ export class Player {
     foot.position.y=.11+(i?step:-step)*.105
     foot.position.z=.27
    })
+  }
+  this.kickLeft=Math.max(0,this.kickLeft-dt)
+  if(this.kickLeft&&!down){
+   const t=Math.sin(Math.PI*this.kickLeft/.42),foot=this.feet[0],leg=this.articulatedLegs[0]
+   this.body.rotation.x-=.24*t
+   foot.position.y+=.85*t;foot.position.z+=1.2*t*t
+   leg.visible=true;fitAvatarLeg(leg,this.legHip.set(foot.position.x,.25,.03),foot.position)
+  }
+  if(this.carrying&&!down){
+   this.arm.rotation.set(-2.65,0,.14);this.otherArm.rotation.set(-2.65,0,-.14)
   }
   this.animatePhone(dt,phoneAvailable&&!this.climbing)
   if(this.phoneRig.visible)this.snackRig.visible=this.cocoaRig.visible=false

@@ -230,6 +230,16 @@ const hatModels={
   }
   for(let i=0;i<5;i++)oval(g,0xc7884e,(i-2)*.071,.19,Math.sin(i*2)*.09,.017,.009,.011)
  },
+ mongkhon(g){
+  const red=0xbd2925
+  ring(g,red,0,-.154,0,.46,.051,.9)
+  for(const y of [-.19,-.118])ring(g,0xffc456,0,y,0,.46,.014,.91)
+  for(const side of [-1,1]){
+   tube(g,[[0,-.15,-.41],[side*.09,-.09,-.53],[side*.15,-.22,-.57],[side*.2,-.41,-.52]],.033,red)
+   oval(g,0xffc456,side*.2,-.42,-.52,.049,.065,.048)
+  }
+  oval(g,0xffc456,0,-.15,.45,.087,.072,.039)
+ },
  fireflyBand(g){
   ring(g,0x305647,0,-.16,0,.448,.036,.87)
   for(const side of [-1,1]){
@@ -363,6 +373,17 @@ const topModels={
   tube(g,[[-.23,.335,.407],[-.125,.251,.451],[0,.234,.479],[.125,.251,.451],[.23,.335,.407]],.019,goldThread)
   oval(g,violetSilk,0,.292,.478,.071,.077,.026)
   star(g,0,.294,.507,.057,goldThread)
+ },
+ dobok(set){
+  const g=set.body,black=0x202636
+  torso(g,white);sleeves(set,white,black);hem(g,white)
+  for(const s of [-1,1]){
+   tube(g,[[s*.27,.35,.43],[s*.19,.21,.475],[s*.08,.07,.51],[-s*.08,-.09,.51]],.049,black)
+   tube(g,[[0,-.117,.52],[s*.12,-.18,.536],[s*.18,-.3,.49]],.042,black)
+  }
+  ring(g,black,0,-.11,0,.511,.06,.98)
+  oval(g,black,0,-.12,.545,.108,.079,.054)
+  oval(g,0xb6312b,.28,.116,.426,.067,.068,.04)
  },
  sailorKnit(set){
   const g=set.body;torso(g,white);sleeves(set,white,navy);hem(g,0xe2d9c3);collar(g,navy)

@@ -6,7 +6,9 @@ import {halls,nearKeeper,listingRealty,realtyId,type Hall,homeKinds,homeKindOf,h
 import {apparel} from '../../server/shared/apparel.mjs'
 import {ownedCars,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
 
-type Owned={gear:ReadonlySet<string>;skills:ReadonlySet<string>}
+import {skills} from '../../server/shared/skills.mjs'
+import {weaponProgress} from '../../server/shared/weapons.mjs'
+type Owned={fist?:{copies:number};gear:ReadonlySet<string>;skills:ReadonlySet<string>}
 type HomeRow={home:string;price:number;forSale:boolean;ownerName:string|null}
 const wear=apparel as Record<string,{icon:string;slot:string}|undefined>
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='')=>{const node=document.createElement(tag);node.textContent=text;return node}
@@ -82,13 +84,14 @@ export class ShopWindow{
  }
  private reset(title:string,gold:string|null,trade:{id:number}|null){
   this.revision++;this.shop=-1;this.machine=-1;this.dealer=false;this.lastTrade=trade?.id??-1;this.pending=false;this.rollButton=undefined
-  this.root.classList.remove('capsule-shop');this.root.classList.toggle('wide-shop',this.listed==='apparel'||this.listed==='realty')
+  this.root.classList.remove('capsule-shop');this.root.classList.toggle('wide-shop',this.listed==='dojo'||this.listed==='apparel'||this.listed==='realty')
   this.title.textContent=title
   this.status.textContent=gold===null?'골드를 쓰려면 계정으로 입장해야 해요.':'';this.status.dataset.ok=''
   this.list.replaceChildren();this.root.hidden=false
  }
  // What the admin program lists for a shop, with a buy button each. At the 옷가게 every piece can
  // be tried on first: it shows on your own duck until you take it off or leave.
+ refreshDojo(owned:Owned){if(this.open&&this.listed==='dojo'){this.revision++;void this.loadListed('dojo',owned)}}
  showListed(shop:ShopId,gold:string|null,trade:{id:number}|null,owned:Owned){
   this.listed=shop;this.reset(shopTitles[shop],gold,trade)
   void this.loadListed(shop,owned)
@@ -103,13 +106,21 @@ export class ShopWindow{
    if(!this.open||this.revision!==revision)return
    const list=goods.filter(g=>g.shop===shop)
    this.line.textContent=!list.length?keeper+': 아직 들여온 물건이 없어요. 다음에 또 오세요!':
+    shop==='dojo'?'곰 사범 · 주먹은 수련마다 경험치 +1. 기술은 K에서 장착하고 링 안에서만 대련하세요.':
     shop==='apparel'?keeper+': 어서 오세요! 마음에 드는 옷은 입어 보고 사세요.':shop==='skills'?keeper+': 어서 오게. 배우고 싶은 마법을 골라 보게나.':keeper+': 어서 오세요! 무엇을 드릴까요?'
    this.list.replaceChildren(...list.map(({kind,item,price})=>{
     const entry=el('li'),name=el('b',(kind==='gear'&&wear[item]?wear[item].icon+' ':'')+goodName(kind,item)),cost=el('span',price.toLocaleString('ko-KR')+' G'),buy=el('button')
-    const have=kind==='gear'&&owned.gear.has(item)||kind==='skill'&&owned.skills.has(item)
-    buy.type='button';buy.textContent=have?'보유 중':'구매';buy.disabled=have
+    const training=shop==='dojo'&&item==='fist',progress=weaponProgress(owned.fist?.copies??1)
+    if(training)name.textContent='주먹 수련 · '+progress.stars+'성'+(progress.needed?' ('+progress.xp+'/'+progress.needed+')':'')
+    if(shop==='dojo'&&kind==='skill'){
+     const rule=skills[item as keyof typeof skills]
+     name.textContent=rule.name+' · '+rule.cooldown/1000+'초 쿨타임'
+     name.title=rule.detail
+    }
+    const have=training&&!progress.needed||kind==='gear'&&owned.gear.has(item)||kind==='skill'&&owned.skills.has(item)
+    buy.type='button';buy.textContent=training?(have?'수련 완료':'수련'):have?'보유 중':'구매';buy.disabled=have
     buy.onclick=()=>{this.status.textContent='거래 중…';this.status.dataset.ok='';this.onBuy(`shop:${shop}:${kind}:${item}`)}
-    if(shop==='apparel'&&wear[item]){
+    if((shop==='apparel'||shop==='dojo')&&wear[item]){
      entry.classList.add('with-try')
      const tryOn=el('button',this.trying===item?'벗기':'입어 보기');tryOn.type='button';tryOn.className='try-on'
      tryOn.onclick=()=>{

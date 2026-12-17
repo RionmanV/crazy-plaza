@@ -3,6 +3,9 @@
 // casts them with the number keys 1..3.
 export const skillSlots = 3
 export const skills = {
+ carry:{name:'들기',detail:'가까운 플레이어를 3초간 들어 이동합니다. 들고 있을 때 던지기도 가능해요.',damage:0,radius:0,range:2.35,delay:0,cooldown:15000,knock:0,duration:3000},
+ toss:{name:'던지기',detail:'들고 있거나 가까이 있는 플레이어를 조준 방향으로 던집니다.',damage:0,radius:0,range:2.5,delay:0,cooldown:10000,knock:53},
+ kick:{name:'발차기',detail:'앞쪽 적을 강하게 차서 35 피해를 주고 멀리 밀어냅니다.',damage:35,radius:0,range:2.65,delay:0,cooldown:8000,knock:39},
  swap:{name:'자리 바꾸기',detail:'커서 가까이 있는 상대와 자리를 바꿔요',damage:0,knock:0,delay:0,cooldown:20000,range:13,radius:2,duration:0},
  giant:{name:'거대화',detail:'12초간 몸집 2배 · 근접 피해 20% 증가 · 밀리는 거리 절반',damage:0,knock:0,delay:0,cooldown:45000,range:0,radius:0,duration:12000},
  spring:{name:'회복의 샘',detail:'6초 동안 샘 안의 모든 플레이어가 초당 체력 8을 회복해요',damage:0,knock:0,delay:0,cooldown:30000,range:10,radius:4,duration:6000},

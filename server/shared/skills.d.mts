@@ -1,4 +1,4 @@
-export type SkillName='swap'|'giant'|'spring'|'haste'|'lightning'|'wave'|'firework'|'iceAge'|'blink'|'stealth'
+export type SkillName='carry'|'toss'|'kick'|'swap'|'giant'|'spring'|'haste'|'lightning'|'wave'|'firework'|'iceAge'|'blink'|'stealth'
 export interface SkillRule {name:string;detail:string;damage:number;radius:number;range:number;delay:number;cooldown:number;knock:number;smash?:number
  // Skills that travel (the wave): units per second from the caster towards the target.
  speed?:number

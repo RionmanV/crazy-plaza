@@ -252,12 +252,12 @@ test('단지 상점의 이동·이름·회전·삭제와 동별 판매 부동산
  const {baseHalls,listingRealty}=await import('../shared/realty.mjs')
  const {baseShops}=await import('../shared/shops.mjs')
  const shop=(kind,x)=>({kind,id:'new-'+kind,x,z:390,yaw:0})
- const draft={...empty,additions:['mart','gacha','realty','apparel','skills'].map((kind,i)=>shop(kind,420+i*20)),
+ const draft={...empty,additions:['mart','gacha','realty','apparel','skills','dojo'].map((kind,i)=>shop(kind,420+i*20)),
   realtyNames:{'new-realty':'공원 부동산'},homeInfo:{'park-201':{realty:'new-realty'}}}
  const save=()=>readLayout(JSON.parse(JSON.stringify(draft)),mapHalfSize)
  const layout=save()
  assert.equal(applyShops(baseShops,layout).length,baseShops.length+2)
- assert.equal(applyShops(baseHalls,layout,true).length,baseHalls.length+3)
+ assert.equal(applyShops(baseHalls,layout,true).length,baseHalls.length+4)
  assert.equal(listingRealty('apt201-101',layout),'new-realty')
  assert.equal(listingRealty('apt201-802',layout),'new-realty')
  assert.equal(listingRealty('apt202-101',layout),'realty')
