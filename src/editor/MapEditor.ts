@@ -11,8 +11,7 @@ import {distanceToLine} from '../../server/shared/curve.mjs'
 import {baseCarSpawns,vehicleName,vehicles} from '../../server/shared/cars.mjs'
 import {districtLots,lotPosition} from '../../server/shared/map-layout.mjs'
 import {districtRoads,courts,parkTrees,park as centralPark,garages,rampPoint,rampLength,inDistrict} from '../../server/shared/residential.mjs'
-import {halls as allHalls} from '../../server/shared/realty.mjs'
-import {shops as allShops,baseShops,shopKinds} from '../../server/shared/shops.mjs'
+import {baseShops,shopKinds} from '../../server/shared/shops.mjs'
 import {baseHalls,homeKinds,villagePlots,parkingOffset,parkingSpace} from '../../server/shared/realty.mjs'
 import {baseVillaSpots,villaSize} from '../../server/shared/villas.mjs'
 import {mansionHome} from '../../server/shared/mansion.mjs'
@@ -66,12 +65,13 @@ const isVehicle=(kind:Kind)=>landVehicles.includes(kind as never)
 const shopTemplates=[...baseShops,...baseHalls]
 const shopsByType=new Map(shopTemplates.map(shop=>[shop.kind,shop]))
 const shopLabels=new Map<Kind,string>([...baseShops.map(shop=>[shop.kind,shopKinds[shop.kind].name] as const),...baseHalls.map(shop=>[shop.kind,shop.label] as const)])
-const shopLabelNames=new Set(shopLabels.values())
+const shopLabelNames=new Set([...shopLabels.values(),...Object.values(storedMapLayout.realtyNames??{})])
 const nameFor=(kind:Kind,style=0)=>kind==='bear'?'곰 출현 지점':kind==='tiger'?'호랑이 출현 지점':kind==='leopard'?'표범 출현 지점':kind==='grandma'?'코코아 할머니':kind==='bell'?'구세군':kind==='house'?'소형주택':kind==='home'?'소형주택(집)':kind==='grass'?'풀':kind==='villa'||kind==='mansion'?homeTypes[kind].name:kind==='apartmentA'||kind==='apartmentB'?apartmentTypes[kind].name:landmark(kind)?landmarkTypes[kind].name:
  isScenery(kind)?sceneryNames[kind]:shopLabels.get(kind)??vehicleName(kind)
 // 을 or 를 after a name (a final Latin letter or digit is read as Koreans say it).
 const withObjectParticle=(name:string)=>{const c=name.charCodeAt(name.length-1);return name+(c>=0xac00&&c<=0xd7a3?(c-0xac00)%28?'을':'를':/[LMNR0136789]$/i.test(name)?'을':'를')}
-const saleId=(object:MapObject)=>object.kind==='home'?'village'+object.number:object.kind==='villa'?'villa'+object.number:
+const districtBlock=(o:MapObject)=>o.source==='homes'&&o.id.startsWith('park-')
+const saleId=(object:MapObject)=>districtBlock(object)?object.id:object.kind==='home'?'village'+object.number:object.kind==='villa'?'villa'+object.number:
  object.kind==='mansion'?(object.number?'mansion'+object.number:'mansion'):undefined
 const propertyId=(object:MapObject)=>object.kind==='realty'?object.id:saleId(object)
 const propertyName=(object:MapObject,from:Layout)=>object.kind==='realty'?from.realtyNames?.[object.id]:from.homeInfo?.[saleId(object)??'']?.name
@@ -670,11 +670,6 @@ function paint(){
    line([[a.x,a.z],[b.x,b.z]],9,'#405468')
    if(scale>=.65){ctx.fillStyle='white';ctx.fillText('P ↓',...screen((a.x+b.x)/2,a.z))}
   }
-  for(const h of [...allHalls,...allShops].filter(h=>inDistrict(h.x,h.z))){
-   const [sx,sy]=screen(h.x,h.z)
-   ctx.fillStyle=colors[h.kind]??'#bb9065';ctx.fillRect(sx-scale*5,sy-scale*5,scale*10,scale*10)
-   if(scale>1){ctx.fillStyle='#272727';ctx.fillText(shopLabels.get(h.kind)??h.kind,sx,sy)}
-  }
   ctx.restore()
  }
  for(const lake of currentWater.lakes)disc(...screen(lake.x,lake.z),lake.r*scale,'#579ca3')
@@ -849,7 +844,7 @@ function showSelection(){
  else get('selection-empty').textContent='지도에서 건물·명소·차량·도로·물길을 고르세요.'
  if(!object)return
  const nameInput=get<HTMLInputElement>('property-name')
- get('property-name-row').hidden=!propertyId(object)
+ get('property-name-row').hidden=!propertyId(object)||districtBlock(object)
  get('listing-realty-row').hidden=!saleId(object)
  nameInput.value=propertyName(object,layout)??''
  nameInput.placeholder=object.kind==='home'?'노을 마을 '+object.number+'번지':fullName(object)

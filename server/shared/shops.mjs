@@ -24,9 +24,7 @@ export const baseShops = [
  {kind: 'gacha', x: 13, z: 27, r: 4.4, goods: [], counter: {x: 0, z: 1.9, w: 1.6, d: .35}, merchant: {x: 0, z: 2.9},
   machines: [[3, .2], [-3, .2]]}
 ]
-export const shops=applyShops(baseShops,storedMapLayout).concat([
- {...baseShops[0],x:454,z:393},{...baseShops[1],x:606,z:393}
-])
+export const shops=applyShops(baseShops,storedMapLayout)
 // Half the length of one side of the gacha octagon (apothem r).
 export const octagonSide = r => r * Math.tan(Math.PI / 8)
 // Local wall boxes {x, z, w, d, yaw?} (w, d half sizes), the doorway left open.

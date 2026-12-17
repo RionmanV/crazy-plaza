@@ -1,5 +1,37 @@
 {
   "version": 1,
+  "homeInfo": {
+    "park-101": {
+      "realty": "starRealty"
+    },
+    "park-102": {
+      "realty": "starRealty"
+    },
+    "park-103": {
+      "realty": "starRealty"
+    },
+    "park-104": {
+      "realty": "starRealty"
+    },
+    "park-105": {
+      "realty": "starRealty"
+    },
+    "park-201": {
+      "realty": "starRealty"
+    },
+    "park-202": {
+      "realty": "starRealty"
+    },
+    "park-203": {
+      "realty": "starRealty"
+    },
+    "park-204": {
+      "realty": "starRealty"
+    }
+  },
+  "realtyNames": {
+    "starRealty": "별빛마을 부동산"
+  },
   "houses": {
     "63,-14.5": {
       "x": 70,
@@ -57,6 +89,41 @@
       "kind": "apartmentA",
       "x": 467,
       "z": 68
+    },
+    {
+      "id": "starMart",
+      "kind": "mart",
+      "x": 454,
+      "z": 393,
+      "yaw": 0
+    },
+    {
+      "id": "starGacha",
+      "kind": "gacha",
+      "x": 606,
+      "z": 393,
+      "yaw": 0
+    },
+    {
+      "id": "starRealty",
+      "kind": "realty",
+      "x": 433,
+      "z": 410,
+      "yaw": 1.5708
+    },
+    {
+      "id": "starApparel",
+      "kind": "apparel",
+      "x": 454,
+      "z": 426,
+      "yaw": 1.5708
+    },
+    {
+      "id": "starSkills",
+      "kind": "skills",
+      "x": 606,
+      "z": 426,
+      "yaw": 4.7124
     }
   ],
   "shops": {

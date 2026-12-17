@@ -247,3 +247,26 @@ test('아파트A: 계단은 한 칸 .3m 이하로 옥상까지 오른다',async(
  const heights=[0,...steps,apartmentRoof]
  for(let i=1;i<heights.length;i++)assert.ok(heights[i]-heights[i-1]<=.3+1e-9,`${heights[i-1]} → ${heights[i]}`)
 })
+
+test('단지 상점의 이동·이름·회전·삭제와 동별 판매 부동산이 편집기 저장 후에도 유지된다',async()=>{
+ const {baseHalls,listingRealty}=await import('../shared/realty.mjs')
+ const {baseShops}=await import('../shared/shops.mjs')
+ const shop=(kind,x)=>({kind,id:'new-'+kind,x,z:390,yaw:0})
+ const draft={...empty,additions:['mart','gacha','realty','apparel','skills'].map((kind,i)=>shop(kind,420+i*20)),
+  realtyNames:{'new-realty':'공원 부동산'},homeInfo:{'park-201':{realty:'new-realty'}}}
+ const save=()=>readLayout(JSON.parse(JSON.stringify(draft)),mapHalfSize)
+ const layout=save()
+ assert.equal(applyShops(baseShops,layout).length,baseShops.length+2)
+ assert.equal(applyShops(baseHalls,layout,true).length,baseHalls.length+3)
+ assert.equal(listingRealty('apt201-101',layout),'new-realty')
+ assert.equal(listingRealty('apt201-802',layout),'new-realty')
+ assert.equal(listingRealty('apt202-101',layout),'realty')
+ Object.assign(draft.additions[2],{x:448,yaw:1.2})
+ const moved=applyShops(baseHalls,save(),true).find(h=>h.id==='new-realty')
+ assert.deepEqual([moved.label,moved.x,moved.yaw],['공원 부동산',448,1.2])
+ draft.additions=[]
+ assert.throws(save)
+ draft.homeInfo={};draft.realtyNames={}
+ assert.equal(listingRealty('apt201-802',save()),'realty')
+ assert.equal(applyShops(baseHalls,save(),true).length,baseHalls.length)
+})

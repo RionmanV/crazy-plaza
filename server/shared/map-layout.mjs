@@ -165,7 +165,9 @@ export function readLayout(input, limit) {
  const realties=new Set(['realty',...input.additions.filter(a=>a?.kind==='realty').map(a=>a.id)])
  if(!record(homeInfo)||!record(realtyNames)||Object.keys(homeInfo).length>250)throw new Error('집과 부동산 설정을 확인해 주세요.')
  for(const [id,info] of Object.entries(homeInfo)){
-  if(!/^(village|villa|mansion)[0-9]*$/.test(id)||!record(info)||info.name!==undefined&&!validName(info.name)||info.realty!==undefined&&!realties.has(info.realty))throw new Error('집 이름과 판매 부동산을 확인해 주세요.')
+  const district=districtLots.some(a=>a.id===id)
+  if(!district&&!/^(village|villa|mansion)[0-9]*$/.test(id)||!record(info)||
+   info.name!==undefined&&(district||!validName(info.name))||info.realty!==undefined&&!realties.has(info.realty))throw new Error('집 이름과 판매 부동산을 확인해 주세요.')
  }
  for(const [id,name] of Object.entries(realtyNames))if(!realties.has(id)||!validName(name))throw new Error('부동산 이름을 확인해 주세요.')
  const style = value => value===undefined || Number.isInteger(value)&&value>=0&&value<houseStyles.length

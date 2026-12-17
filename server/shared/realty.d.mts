@@ -4,7 +4,7 @@ export type HomeDef={id:string;number:number;x:number;z:number;kind:'apartmentA'
 export type ParkingSpot=Parking&{home:string;slot:number;label:string}
 export const parkingSpots:ParkingSpot[]
 export function realtyId(hall:Hall):string
-export function listingRealty(home:string):string
+export function listingRealty(home:string,layout?:import('./map-layout.mjs').Layout):string
 export type Hall={id?:string;kind:'realty'|'apparel'|'skills';label:string;x:number;z:number;w:number;d:number;yaw:number;
  keeper:{name:string;color:number;clothing?:{hat?:string;top?:string}};wall:string;trim:string;roof:string}
 export const villageRow:number[]

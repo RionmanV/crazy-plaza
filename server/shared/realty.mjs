@@ -67,12 +67,13 @@ export const baseHalls = [
  {kind: 'skills', label: '스킬 가게', x: -1.4, z: -158.8, w: 6, d: 4.5, yaw: 1.92,
   keeper: {name: '마법사 오리', color: 0, clothing: {hat: 'wizardHat', top: 'wizardCloak'}}, wall: '#e4e0f4', trim: '#4b3f86', roof: '#5b4ba5'},
 ]
-export const halls = applyShops(baseHalls,storedMapLayout,true).concat([
- {...baseHalls[0],id:'starRealty',x:433,z:410,yaw:Math.PI/2},
- {...baseHalls[1],x:454,z:426,yaw:Math.PI/2},{...baseHalls[2],x:606,z:426,yaw:-Math.PI/2}
-])
+export const halls = applyShops(baseHalls,storedMapLayout,true)
 export const realtyId=hall=>hall.id??'realty'
-export const listingRealty=home=>home.startsWith('apt')?'starRealty':storedMapLayout.homeInfo?.[home]?.realty??'realty'
+// 한 동의 모든 호수는 편집기에서 그 동에 지정한 부동산이 맡는다.
+export function listingRealty(home,layout=storedMapLayout){
+ const id=home.replace(/^apt([0-9]+)-[0-9]+$/,'park-$1')
+ return layout.homeInfo?.[id]?.realty??'realty'
+}
 export const hallOf = kind => halls.findIndex(h => h.kind === kind)
 export const nearHallKeeper = (kind,x,z,y) => halls.some(hall=>hall.kind===kind&&nearKeeper(hall,x,z,y))
 // A hall's local point (x across the front, z towards the front) in world coordinates.
