@@ -423,11 +423,12 @@ test('the full fashion collection uses the right bag slots and grants small cumu
  const {gearNames}=await import('../shared/gear.mjs')
  const {resolveName}=await import('../shared/names.mjs')
  const ids=Object.keys(fashion),hats=ids.filter(id=>fashion[id].slot==='hat'),tops=ids.filter(id=>fashion[id].slot==='top')
- assert.equal(hats.length,16);assert.equal(tops.length,16)
+ assert.equal(hats.length,16);assert.equal(tops.length,15)
+ assert.ok(!ids.includes('sailorKnit'))
  for(const id of ids)assert.equal(resolveName(gearNames,fashion[id].name),id)
  const {advance,connect}=scenario(),a=connect('옷장',{gear:ids}),b=connect('손님')
  for(const [i,hat] of hats.entries()){
-  const top=tops[i];advance(50)
+  const top=tops[i%tops.length];advance(50)
   const look=player(a.send({clothing:{hat,top}}),a.id)
   assert.deepEqual(look.clothing,{hat,top,face:null,neck:null})
   const expected={

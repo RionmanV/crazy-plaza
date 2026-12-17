@@ -182,7 +182,7 @@ const hatModels={
   for(const [x,y,z] of [[-.16,.27,.21],[.14,.32,.19],[.11,.46,.12],[-.08,.40,.18]])star(tilt,x,y,z,.034,gold)
  },
  wizardHat(g){
-  const hat=group(g,0,.06,0);hat.rotation.z=-.105
+  const hat=group(g,0,.006,0);hat.rotation.z=-.105
   const brim=disk(hat,violetSilk,0,-.051,0,.618,.081,.89)
   brim.rotation.x=.065
   ring(hat,silkGold,0,-.044,0,.601,.013,.89).rotation.x=.065
@@ -276,7 +276,7 @@ export function fashionHat(id:FashionHatId){
 }
 
 type Garment={body:T.Group;sleeves:[T.Group,T.Group]}
-const field=0x677852,blush=0xe8a5a8,denim=0x425785
+const field=0x677852,denim=0x425785
 const oilcloth=new T.MeshPhysicalMaterial({color:0xe9bb50,roughness:.39,clearcoat:.63})
 const galaxy=new T.MeshPhysicalMaterial({color:0x394770,roughness:.4,clearcoat:.43,iridescence:.66,iridescenceIOR:1.4,iridescenceThicknessRange:[200,370]})
 const neoprene=new T.MeshPhysicalMaterial({color:0x68c6af,roughness:.47,clearcoat:.28})
@@ -348,7 +348,50 @@ function chestBadge(g:T.Group,color:number,x:number,y:number,z:number,reverse=fa
  return crest
 }
 
+// 옷의 단면을 아래에서 위로 회전시켜 봉제선과 충전재의 굴곡을 만든다.
+function knit(g:T.Group,color:Color,profile:[number,number][],depth=1){
+ const geometry=new T.LatheGeometry(profile.map(([radius,y])=>new T.Vector2(radius,y)),40)
+ const part=new T.Mesh(geometry,typeof color==='number'?painted(color):color)
+ part.scale.z=depth;part.castShadow=true;g.add(part)
+ return part
+}
+function jacketArms(set:Garment,paint:Color,cuff:number,puffy=false){
+ for(const [i,arm] of set.sleeves.entries()){
+  const sleeve=group(arm,i?-.056:.056,0,.024)
+  sleeve.rotation.z=i?-.12:.12
+  knit(sleeve,paint,[[.128,-.27],[.184,-.23],[.201,-.17],[puffy?.181:.2,-.104],
+   [.206,-.052],[.203,.024],[.174,.106],[.108,.154],[0,.164]],1.08)
+  knit(sleeve,cuff,[[.127,-.28],[.165,-.273],[.181,-.219],[.158,-.204]],1.1)
+ }
+}
+const down=new T.MeshStandardMaterial({color:0x375988,roughness:.42})
+const midnight=0x1c3154
 const topModels={
+ padding(set){
+  const g=set.body
+  const profile:[number,number][]=[[.24,-.441],[.35,-.413],[.414,-.374],[.465,-.302],[.444,-.232],
+   [.521,-.186],[.548,-.101],[.511,-.023],[.542,.028],[.533,.114],[.476,.188],
+   [.493,.242],[.451,.325],[.334,.397],[.27,.396]]
+  knit(g,down,profile,1.02)
+  jacketArms(set,down,midnight,true)
+  ring(g,midnight,0,-.399,0,.361,.034)
+  ring(g,midnight,0,.34,0,.381,.076)
+  ring(g,0x779bc5,0,.386,0,.385,.021)
+  const seam=profile.slice(1,-2).map(([r,y]):Point=>[0,y,r*1.02+.013])
+  tube(g,seam,.026,midnight)
+  tube(g,seam.map(([x,y,z]):Point=>[x,y,z+.021]),.01,0xe3edfd)
+  box(g,0xffae48,0,.207,.545,.044,.106,.027).rotation.z=-.15
+  for(const s of [-1,1]){
+   const slit:Point[]=[[s*.32,-.073,.452],[s*.255,-.159,.484],[s*.178,-.239,.445]]
+   tube(g,slit,.023,midnight)
+   tube(g,slit.map(([x,y,z]):Point=>[x,y,z+.018]),.008,0x97b5d1)
+  }
+  const badge=group(g,-.221,.104,.501);badge.rotation.y=-.42
+  oval(badge,midnight,0,0,0,.092,.077,.018)
+  patch(badge,[[-.066,-.027],[-.017,.044],[.014,.006],[.038,.03],[.073,-.027]],white,0,0,.021)
+  oval(badge,0xffae48,.041,.043,.021,.014,.014,.006)
+ },
+
  starCape({body:g}){
   torso(g,navy)
   const cape=cloak(g,0x282c55,0x755397,.93)
@@ -385,14 +428,6 @@ const topModels={
   oval(g,black,0,-.12,.545,.108,.079,.054)
   oval(g,0xb6312b,.28,.116,.426,.067,.068,.04)
  },
- sailorKnit(set){
-  const g=set.body;torso(g,white);sleeves(set,white,navy);hem(g,0xe2d9c3);collar(g,navy)
-  patch(g,[[-.29,.34],[.29,.34],[.15,.06],[0,.004],[-.15,.06]],navy,0,0,.477)
-  tube(g,[[-.22,.336,.453],[-.135,.133,.495],[0,.055,.505],[.135,.133,.495],[.22,.336,.453]],.010,white)
-  oval(g,0xa03f55,0,.093,.52,.068,.044,.02)
-  for(const s of [-1,1])patch(g,[[0,.095],[s*.091,.008],[s*.052,-.067],[s*.007,-.025]],0xa03f55,0,0,.514)
-  for(const sleeve of set.sleeves)ring(sleeve,navy,0,-.211,0,.141,.009,.95)
- },
  trailVest({body:g}){
   torso(g,field,.48,.539,.492);collar(g,0x4d5037)
   zipper(g,0x334135)
@@ -407,14 +442,32 @@ const topModels={
   patch(g,[[0,.022],[.011,-.014],[-.009,-.009]],cream,.14,.167,.526)
  },
  berryCardigan(set){
-  const g=set.body;torso(g,blush);sleeves(set,cream,blush);hem(g,0xd48292);collar(g,0xf3bbad)
-  tube(g,[[0,-.443,.318],[0,-.27,.452],[0,-.01,.507],[0,.22,.474],[0,.35,.398]],.024,0xc96f83)
-  for(const [y,z] of [[-.26,.472],[-.09,.522],[.08,.523],[.24,.470]]){
-   oval(g,berry,0,y,z,.04,.043,.018)
-   for(const x of [-.014,.014])oval(g,cream,x,y-.006,z+.018,.006,.008,.004)
-   oval(g,leaf,0,y+.032,z+.009,.027,.011,.013)
+  const g=set.body,pink=0xf08da6,milk=0xfff3de,rose=0xc65476
+  knit(g,pink,[[.23,-.446],[.38,-.4],[.46,-.295],[.524,-.156],[.523,-.106],[.508,.035],[.482,.194],[.41,.33],[.26,.417]])
+  jacketArms(set,milk,pink)
+  ring(g,rose,0,-.397,0,.36,.037)
+  ring(g,milk,0,-.373,0,.397,.014)
+  ring(g,milk,0,.337,0,.37,.062)
+  for(const s of [-1,1]){
+   const collar=oval(g,milk,s*.15,.244,.402,.18,.107,.072)
+   collar.rotation.set(-.35,s*.34,s*.35)
+   const pocket=group(g,s*.247,-.173,.438)
+   pocket.rotation.set(.32,s*.51,0)
+   oval(pocket,rose,0,0,0,.114,.102,.026)
+   oval(pocket,0xffb6c1,0,.008,.01,.104,.096,.026)
+   tube(pocket,[[-.104,.046,.029],[0,.031,.04],[.104,.046,.029]],.016,milk)
   }
-  for(const x of [-.23,.23])pocket(g,x,-.195,.429,0xedb5b0)
+  tube(g,[[0,-.397,.386],[0,-.25,.484],[0,-.095,.52],[0,.096,.51],[0,.304,.438]],.036,milk)
+  for(const [y,z] of [[.116,.546],[-.066,.566],[-.246,.531]]){
+   const button=group(g,0,y,z)
+   oval(button,0xd63552,0,0,0,.058,.062,.034)
+   for(const s of [-1,1]){
+    oval(button,leaf,s*.022,.05,.018,.034,.014,.018).rotation.z=s*.42
+    oval(button,milk,s*.019,-.008,.033,.006,.01,.004)
+   }
+  }
+  for(const s of [-1,1])oval(g,rose,s*.092,.251,-.456,.102,.07,.047).rotation.z=s*.25
+  oval(g,milk,0,.251,-.488,.043,.044,.028)
  },
  stadiumJacket(set){
   const g=set.body;torso(g,0x78374c);sleeves(set,cream,0x743447);hem(g,0x63263c);collar(g,0x63263c)
@@ -426,13 +479,41 @@ const topModels={
   for(const x of [-.23,.23])tube(g,[[x-.05,-.14,.443],[x+.049,-.223,.443]],.014,cream)
  },
  fireflyPoncho({body:g}){
-  torso(g,0x375f50,.548,.545,.536);const cape=cloak(g,0x34594f,0x5a7960,.75)
-  for(let i=0;i<13;i++){
-   const a=i*2.39996,t=.21+i*.048,x=Math.sin(a)*.38,z=Math.cos(a)*(.50-Math.abs(x)*.31)
-   oval(g,0xa2ac66,x,.40-t,z,.019,.014,.04)
-   const glow=mark(oval(g,light,x,.40-t,z,.023,.022,.047),'twinkle',i);glow.visible=false
+  const evergreen=0x17544d,sage=0x76ba87
+  torso(g,evergreen)
+  const point=(a:number,t:number,offset=0):Point=>{
+   const radius=.345+.292*Math.pow(t,.65)+.024*Math.cos(8*a)*t+offset
+   const shoulder=.255*Math.pow(Math.sin(Math.PI*t),.55)*(1.25-t)*Math.sin(a)**4
+   return [Math.sin(a)*(radius*(1+.23*t)+shoulder),.386-.66*t-.135*Math.cos(a*2)*t+.028*Math.cos(8*a)*t,Math.cos(a)*radius]
   }
-  for(const z of [-.21,.09])tube(cape,[[-.26,-.39,z-.23],[0,-.55,z-.43],[.26,-.39,z-.23]],.009,0x84a087)
+  // 어깨에서 밑단으로 갈수록 넓어지는 여덟 겹의 주름.
+  const surface=new T.BufferGeometry(),positions:number[]=[],indices:number[]=[],colors:number[]=[]
+  for(let j=0;j<=12;j++)for(let i=0;i<=64;i++){
+   const a=i*Math.PI/32,t=j/12,k=j*65+i
+   positions.push(...point(a,t))
+   colors.push(...new T.Color(0x38876a).lerp(new T.Color(0x0c3a40),t).toArray())
+   if(j&&i)indices.push(k-66,k-65,k,k-66,k,k-1)
+  }
+  surface.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  surface.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  surface.setIndex(indices);surface.computeVertexNormals()
+  const cape=new T.Mesh(surface,new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.68}))
+  cape.castShadow=true;g.add(cape)
+  for(const t of [.93,1])tube(g,Array.from({length:65},(_,i)=>point(i*Math.PI/32,t,.004)),t===1?.018:.008,t===1?sage:gold)
+  ring(g,evergreen,0,.339,0,.385,.068)
+  oval(g,0x286c53,0,.265,-.371,.389,.224,.236)
+  ring(g,sage,0,.366,0,.419,.017)
+  for(const s of [-1,1])oval(g,sage,s*.093,.252,.466,.116,.047,.031).rotation.z=s*.52
+  oval(g,gold,0,.218,.508,.064,.064,.032)
+  for(let i=0;i<14;i++){
+   const a=i*Math.PI/7,t=.52+(i%2)*.21+.05*Math.sin(i*3)
+   const insect=group(g,...point(a,t,.019))
+   insect.rotation.order='YXZ';insect.rotation.y=a;insect.rotation.x=-.37
+   for(const s of [-1,1])oval(insect,0xa1dbae,s*.03,.029,0,.017,.036,.009).rotation.z=-s*.68
+   oval(insect,0xfad75d,0,0,0,.027,.031,.019)
+   const glow=mark(oval(insect,light,0,0,.009,.034,.038,.021),'twinkle',i)
+   glow.visible=false
+  }
  },
  yellowRaincoat(set){
   const g=set.body;torso(g,oilcloth,.503,.557,.509);sleeves(set,oilcloth,0xc49e48)
@@ -452,11 +533,22 @@ const topModels={
   for(const [x,y,z] of [[-.18,.23,.442],[.19,-.118,.51],[-.26,-.12,.439],[.11,.043,.54]])star(g,x,y,z,.022,cream)
  },
  cloudVest({body:g}){
-  torso(g,0xbee0e8,.485,.55,.495)
-  torso(g,0xf7ebd5,.509,.535,.512)
-  collar(g,0xa2c9dc);hem(g,0xb6dbe7)
-  for(const y of [-.24,.01,.23])furryBand(g,white,y,.43,.082)
-  for(const [y,z] of [[.25,.467],[0,.523],[-.24,.464]])cloud(group(g,0,y,z),0x8fbacb,.26)
+  const sky=0x74b6df,fleece=0xfff9ea
+  knit(g,fleece,[[.26,-.44],[.406,-.374],[.48,-.266],[.532,-.13],[.535,.059],[.492,.23],[.419,.334],[.28,.4]])
+  ring(g,sky,0,-.386,0,.389,.046);ring(g,sky,0,.353,0,.373,.069)
+  furryBand(g,fleece,.315,.409,.092)
+  for(let i=0;i<18;i++){
+   const a=i*Math.PI/9
+   oval(g,fleece,.418*Math.sin(a),-.32,.418*Math.cos(a),.093,.093,.093)
+  }
+  tube(g,[[0,-.373,.429],[0,-.2,.537],[0,0,.551],[0,.192,.521],[0,.32,.451]],.031,sky)
+  for(const [y,z] of [[.164,.558],[-.046,.576],[-.245,.531]])cloud(group(g,0,y,z),0x5e9bce,.45)
+  const back=group(g,0,.135,-.537)
+  for(const [i,c] of [0xef978b,0xfac877,0x7ec6bc].entries()){
+   const r=.219-i*.054
+   tube(back,Array.from({length:13},(_,j):Point=>[r*Math.cos(j*Math.PI/12),r*Math.sin(j*Math.PI/12)-.028,.004]),.028,c)
+  }
+  for(const s of [-1,1])cloud(group(back,s*.19,-.052,.012),sky,.48)
  },
  pilotJacket(set){
   const g=set.body;torso(g,0x714732,.495,.554,.504);sleeves(set,0x815239,0x55383a);hem(g,0x593c37);zipper(g,0x503132)
@@ -510,9 +602,9 @@ const topModels={
   oval(sun,0xffba7b,0,.023,.009,.055,.042,.008)
   for(const y of [-.01,-.033,-.052])box(sun,0xe59a98,0,y,.023,.108,.008,.006)
  }
-} satisfies Record<FashionTopId,(set:Garment)=>void>
+} satisfies Record<FashionTopId|'padding',(set:Garment)=>void>
 
-export function fashionTop(id:FashionTopId){
+export function fashionTop(id:FashionTopId|'padding'){
  const set:Garment={body:new T.Group(),sleeves:[new T.Group(),new T.Group()]}
  topModels[id](set);return set
 }

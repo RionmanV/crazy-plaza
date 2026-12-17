@@ -8,7 +8,7 @@ export const apparel={
  leather:{slot:'top',name:'가죽 재킷',icon:'🧥',stats:cosmeticStats('leather')},
  jetHelmet:{slot:'hat',name:'제트러너 헬멧',icon:'🔹',detail:'슈트와 함께 장착하면 고속 이동과 회전 공 모드를 쓸 수 있어요.',stats:{defense:15,health:100}},
  jetSuit:{slot:'top',name:'제트러너 슈트',icon:'⚡',detail:'세트 효과 · 걷기 2배 · 달리기 5배 · Ctrl로 회전 공 전환(2초). 공 모드에서 높이 뛰고 상대와 부딪히면 피해 20.',stats:{defense:15,health:100}},
- padding:{slot:'top',name:'패딩',icon:'🧥',stats:cosmeticStats('padding')},
+ padding:{slot:'top',name:'패딩',icon:'🧥',detail:'도톰한 남색 누빔에 눈산 패치와 귤색 지퍼를 달았어요.',stats:cosmeticStats('padding')},
  santaHat:{slot:'hat',name:'산타 모자',icon:'🎅',stats:cosmeticStats('santaHat')},
  santaSuit:{slot:'top',name:'산타 복장',icon:'🎅',stats:cosmeticStats('santaSuit')},
  sunglasses:{slot:'face',name:'선글라스',icon:'🕶️',stats:cosmeticStats('sunglasses')},

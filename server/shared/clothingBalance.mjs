@@ -2,7 +2,7 @@
 export const clothingPrices={
  straw:500, roundGlasses:500, moonPin:500, greenhouseApron:500, sunglasses:600,
  scarf:600, berryBeret:600, berryCardigan:600, tangerineBeanie:700, catToastHat:700,
- sailorKnit:700, headset:800, fireflyBand:800, yellowRaincoat:800, cloudVest:800,
+ headset:800, fireflyBand:800, yellowRaincoat:800, cloudVest:800,
  leather:900, frogHood:900, mushroomHat:900, pinwheelCap:900, trailVest:900,
  stadiumJacket:900, sunsetWindbreaker:900, padding:1000, dandelionHat:1000, aviatorHat:1000,
  jellyHat:1100, starWitchHat:1100, starCape:1100, pilotJacket:1100, furCoat:1200,

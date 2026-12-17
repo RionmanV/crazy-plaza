@@ -46,6 +46,7 @@ function strawHat(){
   const r=.362-Math.max(0,y-.12)*.71
   mesh(hat,woodRim,weave,0,y,0).scale.set(r,1,r*.88)
  }
+ hat.position.y=-.048
  return hat
 }
 function chest(){
@@ -151,37 +152,7 @@ function scarfModel(){
  mesh(g,new T.SphereGeometry(.075,12,9),woolDark,-.07,-.02,.37).scale.set(1.2,.85,.7)
  return g
 }
-// 패딩: a slim, light down jacket — close to the body, thin stitched quilt lines, a soft sheen, a
-// low stand-up collar and a front zip.
-const shell=new T.MeshStandardMaterial({color:0x2f4b70,roughness:.38,metalness:.08})
-const stitch=material(0x1f344f,.6),zip=material(0xd9dde3,.3,.8)
 const bodyW=.5,bodyH=.565,bodyD=.505
-function paddingModel(){
- const g=new T.Group()
- mesh(g,new T.SphereGeometry(1,40,24,0,Math.PI*2,.5,2.3),shell).scale.set(bodyW,bodyH,bodyD)
- // Quilt lines: thin rings lying on the shell at each height.
- for(let y=-.42;y<=.43;y+=.105){
-  const around=Math.sqrt(Math.max(0,1-(y/bodyH)**2))
-  const ring=mesh(g,new T.TorusGeometry(bodyW*around+.004,.008,5,48),stitch,0,y,0)
-  ring.rotation.x=Math.PI/2;ring.scale.y=bodyD/bodyW
- }
- const collar=mesh(g,new T.CylinderGeometry(.27,.32,.09,32,1,true),shell,0,.43,0);collar.scale.z=.97
- ;(collar.material as T.Material).side=T.DoubleSide
- mesh(g,new T.TorusGeometry(.27,.008,5,32),stitch,0,.475,0).rotation.x=Math.PI/2
- mesh(g,new T.BoxGeometry(.016,.6,.012),zip,0,.06,.5).rotation.x=-.08
- mesh(g,new T.BoxGeometry(.03,.05,.018),zip,0,.32,.49)
- return g
-}
-function paddingSleeve(side:number){
- const s=new T.Group()
- mesh(s,new T.SphereGeometry(1,24,16),shell,side*.061,-.11,.021).scale.set(.192,.268,.205)
- for(const y of [-.03,-.11,-.19]){
-  const around=Math.sqrt(Math.max(0,1-((y+.11)/.268)**2))
-  const ring=mesh(s,new T.TorusGeometry(.192*around+.003,.006,5,24),stitch,side*.061,y,.021);ring.rotation.x=Math.PI/2;ring.scale.y=.205/.192
- }
- mesh(s,new T.CylinderGeometry(.115,.11,.04,18),stitch,side*.07,-.27,.035).scale.z=1.12
- return s
-}
 // 산타 모자 / 산타 복장: velvet red with fluffy white fur trim.
 const santaRed=new T.MeshStandardMaterial({color:0xc8202c,roughness:.62})
 const santaFur=new T.MeshStandardMaterial({color:0xfbf8f2,roughness:1})
@@ -276,17 +247,17 @@ function headsetModel(){
 }
 let fur:{coat:T.Group;sleeves:[T.Group,T.Group];headset:T.Group}|undefined
 let santa:{hat:T.Group;suit:T.Group;sleeves:[T.Group,T.Group]}|undefined
-let extras:{sunglasses:T.Group;round:T.Group;smart:T.Group;scarf:T.Group;padding:T.Group;sleeves:[T.Group,T.Group]}|undefined
+let extras:{sunglasses:T.Group;round:T.Group;smart:T.Group;scarf:T.Group}|undefined
 let models:{hat:T.Group;top:T.Group;sleeves:[T.Group,T.Group]}|undefined
 let iron:{helmet:T.Group;suit:T.Group;sleeves:[T.Group,T.Group];boot:T.Group}|undefined
 let jet:{helmet:T.Group;suit:T.Group;sleeves:[T.Group,T.Group];boot:T.Group}|undefined
 const collectionHats=new Map<FashionHatId,T.Group>()
-const collectionTops=new Map<FashionTopId,ReturnType<typeof fashionTop>>()
+const collectionTops=new Map<FashionTopId|'padding',ReturnType<typeof fashionTop>>()
 export function setWearMeshes(wear:WearMounts,clothing:Apparel|undefined){
  const chosen=normalizeApparel(clothing)
  wear.hat.clear();wear.outfit.clear();wear.face.clear();wear.neck.clear();wear.sleeves.forEach(mount=>mount.clear());wear.boots.forEach(mount=>mount.clear())
- const collectionTop=chosen.top&&Object.hasOwn(fashion,chosen.top)?chosen.top as FashionTopId:null
- wear.torsoDetails.forEach(detail=>{detail.visible=!collectionTop&&chosen.top!=='leather'&&chosen.top!=='jetSuit'&&chosen.top!=='padding'&&chosen.top!=='santaSuit'&&chosen.top!=='furCoat'})
+ const collectionTop=chosen.top==='padding'?'padding':chosen.top&&Object.hasOwn(fashion,chosen.top)?chosen.top as FashionTopId:null
+ wear.torsoDetails.forEach(detail=>{detail.visible=!collectionTop&&chosen.top!=='leather'&&chosen.top!=='jetSuit'&&chosen.top!=='santaSuit'&&chosen.top!=='furCoat'})
  if(chosen.hat&&Object.hasOwn(fashion,chosen.hat)){
   const id=chosen.hat as FashionHatId
   let model=collectionHats.get(id)
@@ -301,14 +272,10 @@ export function setWearMeshes(wear:WearMounts,clothing:Apparel|undefined){
  }
  bindFashionMotion(wear)
  if(chosen.neck)wear.scarfParts.forEach(part=>{part.visible=false})
- if(chosen.face||chosen.neck||chosen.top==='padding'){
-  extras??={sunglasses:glasses(false),round:glasses(true),smart:aiGlassesModel(),scarf:scarfModel(),padding:paddingModel(),sleeves:[paddingSleeve(1),paddingSleeve(-1)]}
+ if(chosen.face||chosen.neck){
+  extras??={sunglasses:glasses(false),round:glasses(true),smart:aiGlassesModel(),scarf:scarfModel()}
   if(chosen.face)wear.face.add((chosen.face==='sunglasses'?extras.sunglasses:chosen.face==='aiGlasses'?extras.smart:extras.round).clone())
   if(chosen.neck==='scarf')wear.neck.add(extras.scarf.clone())
-  if(chosen.top==='padding'){
-   wear.outfit.add(extras.padding.clone())
-   wear.sleeves.forEach((mount,i)=>mount.add(extras!.sleeves[i].clone()))
-  }
  }
  wear.hat.parent?.children.forEach(part=>{if(part!==wear.hat)part.visible=chosen.hat!=='ironHelmet'&&chosen.hat!=='jetHelmet'})
  if(chosen.hat==='santaHat'||chosen.top==='santaSuit'){
