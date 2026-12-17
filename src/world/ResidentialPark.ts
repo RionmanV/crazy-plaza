@@ -58,7 +58,7 @@ function exterior(scene:T.Scene,a:BlockSpot){
  plaque(g,'별빛마을 '+label,0,3.25,d+2.61,5.4*s,.8)
  plaque(g,label,0,h-1.85,d+.32,4*s,1.88)
  const proxy=baked(scene,g)
- registerBuilding([proxy],{x,z,w,d,yaw:0,top:h+1,sill:b?suiteSill:undefined,floors:[0,h]})
+ registerBuilding([proxy],{x,z,w,d,yaw:0,top:h+2.62,sill:b?suiteSill:undefined,floors:[0,h]})
  return proxy
 }
 function garage(scene:T.Scene,g:Garage){

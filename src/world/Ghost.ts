@@ -63,13 +63,16 @@ function collect(b:Building){
 }
 const ray=new T.Ray(),hit=new T.Vector3(),area=new T.Box3()
 const samples=[.32,.92,1.55]
-function blocks(b:Building,lx:number,lz:number,y:number,eye:T.Vector3){
+// Tall roofs can cross the camera ray well beyond 40 m. Leave room for
+// the character's outline and the fade before the roof reaches their feet.
+function blocks(b:Building,lx:number,lz:number,y:number,eye:T.Vector3,reach:number){
  const {w,d,top}=b.box,{x:c,y:s}=b.section.rotation.value
- area.min.set(-w,0,-d);area.max.set(w,top+.25,d)
+ const margin=Math.min(1.8,.45+.04*(top-y))
+ area.min.set(-w-margin,0,-d-margin);area.max.set(w+margin,top+.25,d+margin)
  ray.direction.set(eye.x*c-eye.z*s,eye.y,eye.x*s+eye.z*c)
  for(const h of samples){
   ray.origin.set(lx,y+h,lz)
-  if(ray.intersectBox(area,hit)&&hit.distanceToSquared(ray.origin)<1600)return true
+  if(ray.intersectBox(area,hit)&&hit.distanceToSquared(ray.origin)<=reach*reach)return true
  }
  return false
 }
@@ -98,16 +101,19 @@ export function updateSections(x:number,y:number,z:number,eye:T.Vector3,enabled:
  cut.a.value=0
  for(const slot of cut.outside.value)slot.set(0,0)
  hiddenHouses.clear();coveredSites.length=0
+ const slope=eye.y>.05?1/eye.y:0 // Normalized direction toward the camera.
  let slot=0,room=0
  for(const b of buildings){
   const box=b.box,dx=x-box.x,dz=z-box.z,{w,d,top,cutId:id}=box
-  if(!b.active&&(Math.abs(dx)>40+w+d||Math.abs(dz)>40+w+d))continue
+  const reach=Math.max(40,(top+.25-y)*slope)
+  const range=reach+w+d+1.8
+  if(!b.active&&(Math.abs(dx)>range||Math.abs(dz)>range))continue
   const {x:c,y:s}=b.section.rotation.value,lx=dx*c-dz*s,lz=dx*s+dz*c
   const floors=box.floors,roof=floors?floors[floors.length-1]:top-.3
   const inside=Math.abs(lx)<w+.2&&Math.abs(lz)<d+.2&&y>=-.45&&y<roof-.18&&(box.inside?box.inside(x,y,z):Math.abs(lx)<w&&Math.abs(lz)<d)
   if(id&&inside)room=id
   const interior=enabled&&inside
-  const outside=enabled&&!inside&&y>=-.45&&y<roof-.18&&blocks(b,lx,lz,y,eye)
+  const outside=enabled&&!inside&&y>=-.45&&y<roof-.18&&blocks(b,lx,lz,y,eye,reach)
   // Switch between indoor and outdoor sections at the threshold.
   if(!enabled||y<-.45||y>=roof-.18||(!interior&&!outside&&!b.outside))b.amount=0
   else if(outside||interior)b.amount=Math.min(1,b.amount+step)
