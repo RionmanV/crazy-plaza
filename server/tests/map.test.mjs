@@ -602,3 +602,20 @@ test('별빛마을 지상 진입은 평지로, 차로 경사로를 통과할 때
   assert.equal(carGround(car),end)
  }
 })
+
+test('워터파크 입구 스낵바는 유수풀과 튜브 거치대를 피하고 두 매대 앞에서 주문할 수 있다',async()=>{
+ const {outdoorRestaurant:r,foodStalls,foodTables,foodChairs,insidePark,parkEdge,tubeStations,stallNear}=await import('../shared/waterpark.mjs')
+ const dry=(x,z)=>assert.ok(insidePark(x,z)&&parkEdge(x,z)<-2,'마른 데크 '+x+','+z)
+ for(const side of [-1,1])for(const dz of [-r.d,4.7])dry(r.x+side*r.w,r.z+dz)
+ for(const [x,z] of tubeStations)assert.ok(Math.hypot(Math.max(0,Math.abs(x-r.x)-r.w),Math.max(0,Math.abs(z-r.z)-r.d))>3)
+ for(const t of foodTables.filter(t=>t.outdoor))dry(t.x,t.z)
+ for(const c of foodChairs.filter(c=>c.floor===0))dry(c.x,c.z)
+ const stalls=foodStalls.filter(s=>s.outdoor)
+ assert.equal(stalls.length,2)
+ for(const s of stalls){
+  const z=s.z+s.d+s.reach/2
+  dry(s.x,z)
+  assert.ok(clearAt(s.x,z,undefined,0))
+  assert.equal(stallNear({x:s.x,z}),foodStalls.indexOf(s))
+ }
+})

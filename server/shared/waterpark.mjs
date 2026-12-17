@@ -420,17 +420,17 @@ export const parkSpring={x:727,z:-549,r:10.5}
 export const parkOutdoorSpring={...shift(lagoonMove,484,-514),r:6}
 // The food court: two counters along the north wall upstairs. E at a counter: the cook hands you
 // that food (free); it is held and eaten like a cup of cocoa (left click, a bite at a time).
-// Outdoors too: the snack bar (야외 식당) west of the lagoon and a churros cart (츄러스 포장마차)
-// out on the deck. `floor`: the height the customer stands at (the counter faces south).
-// The snack bar now stands just inside the gate (the lagoon took its old spot).
-const snackMove=[85,65],raftMove=lagoonMove
-export const outdoorRestaurant={...shift(snackMove,435,-558),w:13,d:3.4,top:3.2}
+// The snack bar sits left of the entrance, clear of the river and the tube stands.
+// Both counters face south. Keep their interaction points and patio relative to the kitchen.
+const raftMove=lagoonMove
+export const outdoorRestaurant={x:509,z:-490,w:13,d:3.4,top:3.2}
+const snackAt=(dx,dz)=>({x:outdoorRestaurant.x+dx,z:outdoorRestaurant.z+dz})
 export const churrosCart=shift(raftMove,621,-646)
 export const foodStalls=[
  {food:'burger',name:'버거 오리',x:712,z:-633.2,w:4.2,d:.8,top:hall.floor+1.05,reach:2.4,floor:hall.floor},
  {food:'chicken',name:'치킨 오리',x:731,z:-633.2,w:4.2,d:.8,top:hall.floor+1.05,reach:2.4,floor:hall.floor},
- {food:'burger',name:'스낵 오리',...shift(snackMove,429,-553.8),w:4,d:.8,top:1.05,reach:2.4,floor:0,outdoor:true},
- {food:'chicken',name:'통닭 오리',...shift(snackMove,441,-553.8),w:4,d:.8,top:1.05,reach:2.4,floor:0,outdoor:true},
+ {food:'burger',name:'스낵 오리',...snackAt(-6,4.2),w:4,d:.8,top:1.05,reach:2.4,floor:0,outdoor:true},
+ {food:'chicken',name:'통닭 오리',...snackAt(6,4.2),w:4,d:.8,top:1.05,reach:2.4,floor:0,outdoor:true},
  {food:'churros',name:'츄러스 오리',x:churrosCart.x,z:churrosCart.z,w:1.5,d:.7,top:1.05,reach:2.2,floor:0,cart:true},
 ]
 export const foodNames={cocoa:'코코아',burger:'햄버거',chicken:'치킨',churros:'츄러스'}
@@ -442,8 +442,8 @@ export function stallNear({x,y=0,z}){
 // Tables and chairs of the food court (chairs are seats, see plaza-interactions.mjs).
 export const foodTables=[]
 for(const x of [706,717,728,739])for(const z of [-622,-611,-600])foodTables.push({x,z,r:1.05,top:hall.floor+.78,floor:hall.floor})
-// The snack bar's tables, under umbrellas in front of it.
-for(const x of [423,435,447])for(const z of [-545,-535])foodTables.push({...shift(snackMove,x,z),r:1.05,top:.78,floor:0,outdoor:true})
+// Stagger the second row along the diagonal wall. Keep the seat order stable.
+for(const dx of [-6,3,12])for(const row of [0,1])foodTables.push({...snackAt(dx+row*4.5,12+row*6.5),r:1.05,top:.78,floor:0,outdoor:true})
 export const foodChairs=foodTables.flatMap(t=>[[-1.65,0,Math.PI/2],[1.65,0,-Math.PI/2]].map(([dx,dz,yaw])=>({x:t.x+dx,z:t.z+dz,yaw,y:t.floor+.5,floor:t.floor})))
 // The tube rental (튜브 대여점) on the ground floor, in the north-west corner under the food court:
 // a counter with the attendant behind it, and in front of it the tubes, dolphin tubes and
