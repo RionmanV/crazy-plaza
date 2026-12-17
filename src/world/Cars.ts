@@ -5,7 +5,7 @@ import {waterDepth} from '../../server/shared/world.mjs'
 import {carSpawns,vehicles,isAquatic,aquaticY,busInside,camperInside,camperLightSwitch,camperRestSeat,camperBedSeat,hasCabin,cabinFloor,busDoorOutside,busStandFrom,velocityOf,type RideMotion} from '../../server/shared/cars.mjs'
 import {carGround} from '../../server/shared/mansion.mjs'
 import {onBridge} from '../../server/shared/terrain.mjs'
-import {buildAvatar,coatMaterial,type WearMounts} from '../character/AvatarModel'
+import {buildAvatar,coatMaterial,poseDrivingArm,type WearMounts} from '../character/AvatarModel'
 import {animateFashion} from '../character/FashionModels'
 import {buildPedalVehicle,pedalLegs,posePedalVehicle,type PedalRig} from './PedalVehicles'
 import {createWearMounts,setWearMeshes} from '../character/ApparelModel'
@@ -52,7 +52,28 @@ function tireSpots(model:{root:T.Object3D;wheels:T.Object3D[]}){
 }
 type CabinShell={materials:{m:T.Material;base:number;clear:boolean}[];casters:T.Mesh[];opacity:number;speed:number;lastX:number;lastZ:number}
 type CamperPose={avatar:Player;id:string;seated:boolean;left:number}
-type Model={kind:string;root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
+// Each driver's steering wheel from the driver's seat, in the driver's own units (the rider's size):
+// [up, ahead, tilt]. Low and well out in front of the chest, so the face stays clear of the rim.
+const wheelSeats:{[kind:string]:readonly [number,number,number]}={
+ car:[.65,.655,-.2],taxi:[.59,.66,-.2],retona:[.64,.66,-.2],cybertruck:[.63,.68,-.35],camper:[.63,.74,-.7],bus:[.63,.73,-.8],
+}
+const gripAt=new T.Vector3()
+// Round rims slide under the paws a little as they turn. The rectangular
+// yoke needs the paws fixed to its side bars instead.
+function holdWheel(model:Model,rider:T.Group,arms:readonly [T.Group,T.Group]){
+ const {grip,steering}=model
+ if(!grip)return
+ steering.updateWorldMatrix(true,false);rider.updateWorldMatrix(true,false)
+ const slide=model.kind==='cybertruck'?0:-steering.rotation.z*.45
+ const c=Math.cos(slide),s=Math.sin(slide)
+ for(let i=0;i<2;i++){
+  const side=i?-1:1,x=side*grip[0],y=grip[1]
+  gripAt.set(c*x-s*y,s*x+c*y,0)
+  steering.localToWorld(gripAt);rider.worldToLocal(gripAt)
+  poseDrivingArm(arms[i],side,gripAt)
+ }
+}
+type Model={kind:string;grip?:readonly [number,number];root:T.Group;body:T.Group;wheels:T.Group[];wheelRadius:number;front:T.Group[];riders:T.Group[];looks:string[];steering:T.Object3D
  turn:number;crashes:number;jolt:number;joltSide:number;lean:number;pedal?:PedalRig;beam?:T.Group;leaves?:T.Group[];open?:number;shell?:CabinShell;camperDoor?:T.Group;cabinLamps?:T.Mesh[];lineSigns?:LineSigns}
 // A line bus's number: the destination sign up front and a sign on each side (repainted when the line changes).
 type LineSigns={front:HTMLCanvasElement;side:HTMLCanvasElement;textures:T.CanvasTexture[];shown:number}
@@ -62,6 +83,7 @@ export class Cars{
  private readonly camperGlow=new T.PointLight(0xffd2a1,15,4.6,1.8)
  private readonly camperPoses=new WeakMap<T.Group,CamperPose>()
  private readonly camperRising=new Set<string>()
+ private readonly riderArms=new WeakMap<T.Group,readonly [T.Group,T.Group]>()
  private readonly riderWear=new WeakMap<T.Group,WearMounts>()
  isCamperRising(id:string){return this.camperRising.has(id)}
  // 상향등: soft additive light cones from each headlight and a pool of light on the road ahead,
@@ -97,6 +119,13 @@ export class Cars{
  // and rebuilt if a reused slot changes between car and bike.
  private make(kind:string,p:{x:number;z:number;yaw:number},i:number):Model{
   const model=this.build(kind,p,i)
+  const seat=wheelSeats[model.kind],driver=model.riders[0]
+  if(seat&&driver){
+   const [up,ahead,tilt]=seat,s=driver.scale.x
+   model.steering.position.set(driver.position.x,driver.position.y+up*s,driver.position.z+ahead*s);model.steering.rotation.x=tilt
+   const rim=model.steering instanceof T.Mesh&&model.steering.geometry instanceof T.TorusGeometry?model.steering.geometry.parameters.radius:.19
+   model.grip=model.kind==='cybertruck'?[.19,.02]:[rim*Math.cos(.32),rim*Math.sin(.32)]
+  }
   // Front tyres roll in the rear ones' ruts, so one line per side: the rearmost wheel's.
   if(model.wheels.length){
    const lines=new Map<number,{x:number;z:number;width:number}>()
@@ -237,7 +266,7 @@ export class Cars{
    const windshield=box(1.94,.76,.025,0,1.51,.77,glass);windshield.rotation.x=-.12
    box(1.94,.72,.025,0,1.5,-1,glass)
    box(1.95,.21,.28,0,1.06,.56,trim)
-   box(.34,.16,.02,.53,1.2,.39,new T.MeshStandardMaterial({color:0x8cd7ba,emissive:0x254f40}))
+   box(.26,.11,.02,.13,1.14,.402,new T.MeshStandardMaterial({color:0x8cd7ba,emissive:0x254f40}))
    box(.23,.16,.025,-.15,1.17,.405,chrome)
    box(.14,.17,.2,0,.84,-.05,trim)
    add(new T.SphereGeometry(.065,12,8),chrome,0,.98,-.05)
@@ -391,7 +420,7 @@ export class Cars{
   for(const side of [-1,1])box(.07,.75,.07,side*1.08,1.78,.72,trim)
   box(2.22,.07,.07,0,2.15,.72,trim)
   box(2.12,.66,.025,0,1.79,.72,glass)
-  box(2.16,.26,.32,0,1.48,.58,trim)
+  box(2.16,.22,.3,0,1.45,.88,trim)
   const steering=add(new T.TorusGeometry(.22,.035,8,24),trim,.6,1.62,.38);steering.rotation.x=-.5
   // Roll bar over the back seats, joined to the windscreen by side rails.
   for(const side of [-1,1]){
@@ -975,6 +1004,7 @@ export class Cars{
      }
      rider.add(body)
      this.riderWear.set(rider,wear)
+     this.riderArms.set(rider,arms)
      if(model.pedal)model.pedal.avatar={feet,arms,wear,legs:pedalLegs(rider,coatMaterial(characters[appearance.animal].colors[appearance.color].fur))}
      arms.forEach(arm=>arm.rotation.x=model.kind==='bike'?-1.25:seat<2?-.7:-.25)
      if(model.kind==='dolphin')arms.forEach((arm,i)=>{arm.rotation.x=-1.05;arm.rotation.z=(i?1:-1)*.45})
@@ -982,6 +1012,8 @@ export class Cars{
     }
     const wear=this.riderWear.get(rider)
     if(wear)animateFashion(wear,dt,travelSpeed)
+    const arms=seat===0&&key!=='assistant'?this.riderArms.get(rider):undefined
+    if(arms)holdWheel(model,rider,arms)
    }
    if(model.pedal)posePedalVehicle(model.pedal,own?localRide:c,dt)
   }

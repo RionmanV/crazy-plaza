@@ -235,6 +235,26 @@ const danceArms=new WeakMap<T.Group,DanceArm>()
 const elbow=new T.Vector3(),wrist=new T.Vector3(),arc=new T.Vector3(),downArm=new T.Vector3(0,-1,0)
 const upperTarget=new T.Quaternion(),inverseArm=new T.Quaternion(),palmTarget=new T.Quaternion()
 
+// Vehicle riders have their own avatar. Aim the original plush arm and sleeve
+// at the rim, keeping the round paw at its normal size even in a tight turn.
+export function poseDrivingArm(arm:T.Group,side:number,grip:T.Vector3){
+ const rig=danceArms.get(arm)
+ if(!rig)return
+ arm.position.set(side*.36,.735,.235)
+ arc.subVectors(grip,arm.position)
+ const reach=arc.length()
+ arm.quaternion.setFromUnitVectors(downArm,arc.normalize())
+ const {upper,palm,stripes,upperPosition}=rig
+ upper.position.set(side*.035,-reach*.45,0)
+ upper.scale.y=Math.max(.245,reach*.55+.045)
+ palm.position.set(0,-reach,0)
+ for(const {mark,position} of stripes){
+  mark.position.copy(position).sub(upperPosition)
+  mark.position.y*=upper.scale.y/.253
+  mark.position.add(upper.position)
+ }
+}
+
 export function restoreDanceArm(arm:T.Group){
  const rig=danceArms.get(arm)
  if(!rig?.lower?.visible)return
