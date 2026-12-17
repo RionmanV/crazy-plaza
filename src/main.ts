@@ -1854,7 +1854,7 @@ renderer.setAnimationLoop((now:number)=>{
   map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},farMarks.length?[...visibleOthers,...farMarks]:visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
-  hotbar.tool(tool,((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,!!self?.umbrella||flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
+  hotbar.tool(tool,tool==='bamboo'?flight.bambooCharge:((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,!!self?.umbrella||flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))
   hotbar.skills(loadout.slots,s=>loadout.left(s,now))
   const rayLeft=(self?.repulsorLeft??0)/1000,rayTotal=(self?.repulsorTotal??(arsenal.stars(weapon)?repulsor.beam.cooldown:repulsor.bolt.cooldown))/1000
   const attackLeft=Math.max(0,(attackState.attackReady-now)/1000,weapon==='rifle'?(self?.rifleLeft??0)/1000:auto?(reload??0)/1000:baseballCharged?Math.max(0,(self?.baseballLeft??0)-snapshotElapsed)/1000:0)
@@ -1881,9 +1881,8 @@ renderer.setAnimationLoop((now:number)=>{
   const dropping=onFoot&&snackHeld&&!keepsHeld(target?.kind)
  // E: seats, things to use, bus doors. F: boarding, getting off any vehicle, a bus seat from the aisle.
  const action=!!(scope||seat||target||dropping||camperUse||busSeat>=0||camperRest||nearLiftPanel&&!mansionControls.panelOpen)
-  const bambooStatus=mode==='bamboo'&&(flight.flying||flight.bambooCharge<bambooCapacity)
   const ladder=onFoot&&!inBus&&!target&&treeHouses.some(h=>Math.abs(pos.x-h.x)<1.35&&Math.abs(pos.z-h.z-3.5)<2&&(Math.abs(pos.y)<.4||Math.abs(pos.y-h.y)<.4))
-  const info=ladder||rayPitch||flight.flying&&mode==='iron'||bambooStatus||snackHeld||!!riding||inBus
+  const info=ladder||rayPitch||flight.flying&&mode==='iron'||snackHeld||!!riding||inBus
   const fKey=!!(vehicle||riding&&!camperRest||busEnter||camperEnter||busExit)
   const movingCamper=busExit&&cabin?.kind==='camper'&&Math.hypot(cabin.speed??0,cabin.vx??0,cabin.vz??0)>1.2
   input.showBoard(!!riding||inBus,canAct&&alive&&fKey&&!movingCamper)
@@ -1989,7 +1988,6 @@ renderer.setAnimationLoop((now:number)=>{
    promptText.textContent='3D 시점 · '+(height>.15?'상향':height<-.15?'하향':'수평')+' · U 끄기 · 휠: 거리'
   }
   else if(flight.flying&&mode==='iron')promptText.textContent=(flight.thrust>.22?'가속 비행':'슈트 비행')+' · 고도 '+Math.round(pos.y)+'m'
-  else if(bambooStatus)promptText.textContent=`헬리콥터 ${flight.bambooCharge.toFixed(1)} / ${bambooCapacity}초`+(flight.flying?'':' · 충전 중')
   else promptText.textContent=terrain
   if(touchScreen){
    // Phones and tablets: keys named by their touch buttons (keyless), and in a vehicle (the 내리기

@@ -5,6 +5,7 @@ import {itemFor,weaponAbility} from '../weapons/items'
 import {starText} from '../weapons/arsenal'
 import {skills,type SkillName} from '../../server/shared/skills.mjs'
 import {skillIcons} from '../skills/catalog'
+import {bambooCapacity} from '../../server/shared/flight.mjs'
 import {jetSet} from '../../server/shared/apparel.mjs'
 
 // Square skill slots in the bottom-left corner. A slot on cooldown turns grey and a
@@ -13,22 +14,30 @@ import {jetSet} from '../../server/shared/apparel.mjs'
 // data-key in Input.ts): the 구르기 · 무기 · 도구 slots are hidden there, only the skills stay.
 const touchButton=(key:string)=>document.querySelector<HTMLElement>(`#touch-controls [data-key="${key}"]`)
 class Slot {
- private remaining=0
+ private wasCooling=false
  constructor(readonly el:HTMLElement,private readonly touch='',private readonly time=el.querySelector<HTMLElement>('.slot-time')!){}
- set(remaining:number,total:number){
-  const cooling=remaining>.05&&total>0
-  if(!cooling&&this.remaining>.05){
+ set(remaining:number,total:number,charge=false){
+  // The helicopter shows usable seconds, while the dark part is spent charge.
+  const cooling=!charge&&remaining>.05&&total>0
+  const fraction=charge?1-remaining/total:cooling?remaining/total:0
+  const fill=String(Math.max(0,Math.min(1,fraction)))
+  const label=charge
+   ?remaining>=total?'':remaining<=0?'0':remaining.toFixed(1)
+   :cooling?(remaining>=1?Math.ceil(remaining)+'':remaining.toFixed(1)):''
+  if(!cooling&&this.wasCooling&&!charge){
    this.el.classList.remove('ready');void this.el.offsetWidth;this.el.classList.add('ready')
   }
-  this.remaining=cooling?remaining:0
+  this.wasCooling=cooling
   this.el.classList.toggle('cooling',cooling)
-  this.el.style.setProperty('--left',cooling?String(Math.min(1,remaining/total)):'0')
-  this.time.textContent=cooling?(remaining>=1?Math.ceil(remaining)+'':remaining.toFixed(1)):''
+  this.el.classList.toggle('charge-gauge',charge)
+  this.el.style.setProperty('--left',fill)
+  if(this.time.textContent!==label)this.time.textContent=label
   const button=this.touch?touchButton(this.touch):null
   if(button){
    button.classList.toggle('cooling',cooling)
-   button.style.setProperty('--left',cooling?String(Math.min(1,remaining/total)):'0')
-   if(this.time.textContent)button.dataset.time=this.time.textContent;else delete button.dataset.time
+   button.classList.toggle('charge-gauge',charge)
+   button.style.setProperty('--left',fill)
+   if(label)button.dataset.time=label;else delete button.dataset.time
   }
  }
 }
@@ -49,8 +58,9 @@ export class Hotbar {
    this.touchItem('tool',id?toolIcons[id]:'',id?(id==='bamboo'?'대나무헬기':tools[id].name):'보조행동')
   }
   slot.el.classList.toggle('active',flying)
+  if(id==='bamboo'){slot.set(left,bambooCapacity,true);return}
   const gun=toolGun(id)
-  slot.set(id&&id!=='bamboo'?left:0,gun?compactGuns[gun].reload/1000:id==='bell'?30:id==='arrow'?15:id==='hook'?4.5:id&&id in gadgets?gadgets[id as keyof typeof gadgets].cooldown/1000:0)
+  slot.set(id?left:0,gun?compactGuns[gun].reload/1000:id==='bell'?30:id==='arrow'?15:id==='hook'?4.5:id&&id in gadgets?gadgets[id as keyof typeof gadgets].cooldown/1000:0)
  }
  private shown=''
  private readonly skillSlots=[1,2,3].map(i=>new Slot(document.querySelector<HTMLElement>('#slot-skill-'+i)!))

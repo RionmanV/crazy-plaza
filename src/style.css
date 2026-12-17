@@ -458,6 +458,10 @@ body.window-open #touch-controls{visibility:hidden}#touch-controls{display:none}
 #slot-weapon .category-mark,#slot-tool .category-mark{position:absolute;top:3px;left:3px;width:12px;height:12px;margin:0;fill:none;stroke:#ffebba;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #slot-weapon{margin-right:0}
 #slot-tool{margin-right:10px}
+/* The button clips the fill to its own shape, including the round touch control. */
+#slot-tool.charge-gauge::after,.touch-actions button.charge-gauge::after{background:#000b;border-radius:0;transform-origin:bottom;transform:scaleY(var(--left));transition:transform .12s linear}
+#slot-tool.charge-gauge .slot-time,.touch-actions button.charge-gauge[data-time]::before{font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000,0 0 4px #000}
+@media(prefers-reduced-motion:reduce){#slot-tool.charge-gauge::after,.touch-actions button.charge-gauge::after{transition:none}}
 @media(pointer:coarse){#slot-tool{margin-right:0}}
 
 .hud-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
