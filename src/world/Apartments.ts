@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fixturePaint} from './InteriorLighting'
 import {box,cylinder,oval,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
 import {merge} from './merge'
@@ -267,8 +268,8 @@ export class Apartments{
     box(g,0xdac9b0,side*5.53,y+.03,-.42,2.76,.02,4.36)
     for(let i=0;i<8;i++)box(g,0x995d3a,side*(4.44+i*.3),y+1.49,2.16,.09,2.97,.1)
     for(const u of [5.55,6.65]){
-     box(g,trim,side*(4+u),y+2.91,.65,.03,1.05,.03)
-     box(g,warm,side*(4+u),y+2.35,.65,.52,.16,.49)
+     box(g,fixturePaint(trim),side*(4+u),y+2.91,.65,.03,1.05,.03)
+     box(g,fixturePaint(0xffe2ae,true),side*(4+u),y+2.35,.65,.52,.16,.49)
     }
    }
   }else
@@ -283,9 +284,9 @@ export class Apartments{
  private lamps(rooms:T.Object3D[],y:number){
   for(const flat of [0,1])for(const room of Object.values(apartmentRooms)){
    const a=flatToLocal(flat,(room.u[0]+room.u[1])/2,(room.v[0]+room.v[1])/2)
-   box(rooms[flat*2],warm,a.x,y+ceiling-.03,a.z,.8,.03,.8).castShadow=false
+   box(rooms[flat*2],fixturePaint(0xffe2ae,true),a.x,y+ceiling-.03,a.z,.8,.03,.8).castShadow=false
   }
-  for(const z of [7,2,-2.5])box(rooms[1],warm,0,y+ceiling-.03,z,1.6,.03,.4).castShadow=false
+  for(const z of [7,2,-2.5])box(rooms[1],fixturePaint(0xffe2ae,true),0,y+ceiling-.03,z,1.6,.03,.4).castShadow=false
  }
  // The hall: number plates beside the two front doors, the floor's name facing the entrance.
  private hallDetails(hall:T.Object3D,floor:number,y:number){
@@ -397,7 +398,7 @@ export class Apartments{
     g.visible=walls(k,a)&&lowered(k)
     fadeOccludingWall(g,g.visible,x,y,z)
    })))
-   block.lamps.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)&&!lowered(k)))
+   block.lamps.forEach((row,k)=>row.forEach((g,a)=>g.visible=!showCutaway&&seen(k,a)))
    for(const d of block.doors){
     d.group.visible=!underground&&(d.areas[0]<0||d.areas.some(a=>seen(d.floor,a)))
     d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?d.swing:0,10,dt)

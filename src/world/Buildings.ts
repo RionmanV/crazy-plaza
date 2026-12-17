@@ -7,7 +7,7 @@ import {random} from '../../server/shared/random.mjs'
 import {firstBuildingDoor} from '../../server/shared/world.mjs'
 import {clerks} from '../../server/shared/center.mjs'
 import {shops,shopAt,shopHeight} from '../../server/shared/shops.mjs'
-import {buildingFixtures,ceilingFixtures,shopCutBase,hallCutId} from './InteriorLighting'
+import {fixturePaint,buildingFixtures,ceilingFixtures,shopCutBase,hallCutId} from './InteriorLighting'
 import {hall,inHall} from '../../server/shared/waterpark.mjs'
 import {merge} from './merge'
 import {addMover} from './cull'
@@ -444,9 +444,9 @@ export class Buildings{
    const edge=box(room,material(0xf1e7d0,S),x,y+.011,z,w+.14,.012,d+.14);edge.userData.floor=true;edge.castShadow=false
   }
   const lamp=(x:number,z:number,y:number,tall:boolean)=>{
-   cylinder(room,material(0x3b3f44,S),x,y+.02,z,.16,.18,.04,10)
-   cylinder(room,material(0x6a6f73,S),x,y+(tall?.75:.25),z,.02,.02,tall?1.45:.4,6)
-   cylinder(room,material(0xfff1cc,S),x,y+(tall?1.55:.5),z,.13,.2,.26,10)
+   cylinder(room,fixturePaint(0x3b3f44),x,y+.02,z,.16,.18,.04,10)
+   cylinder(room,fixturePaint(0x6a6f73),x,y+(tall?.75:.25),z,.02,.02,tall?1.45:.4,6)
+   cylinder(room,fixturePaint(0xfff1cc,true),x,y+(tall?1.55:.5),z,.13,.2,.26,10)
   }
   for(const p of parts){
    const y=p.bottom

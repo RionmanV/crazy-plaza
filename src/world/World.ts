@@ -36,7 +36,7 @@ import {Halls} from './Halls'
 import {Villas} from './Villas'
 import {Apartments} from './Apartments'
 import {WinterScene,snowCoat,withCover} from './WinterScene'
-import {InteriorLighting,shopCutBase} from './InteriorLighting'
+import {InteriorLighting,shopCutBase,fixturePaint,showFixtures} from './InteriorLighting'
 import {Props} from './Props'
 import {stampField,type Stamp} from './stamps'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
@@ -315,8 +315,8 @@ export class World {
   }else if(kind==='dresser'){
    box(g,0xb67f50,-1.45,.45,-1.75,1.6,.9,.76)
    for(const y of [.3,.62])box(g,0x8d5b3e,-1.45,y,-1.36,1.4,.05,.03)
-   cylinder(g,0x6e5a48,-1.05,1.05,-1.8,.05,.09,.3,8)
-   oval(g,0xffe2a3,-1.05,1.27,-1.8,.2,.16,.2)
+   cylinder(g,fixturePaint(0x6e5a48),-1.05,1.05,-1.8,.05,.09,.3,8)
+   oval(g,fixturePaint(0xffe2a3,true),-1.05,1.27,-1.8,.2,.16,.2)
   }else if(kind==='table'){
    cylinder(g,0xb67f50,.1,.72,.35,.6,.6,.08,14)
    cylinder(g,0x8d5b3e,.1,.36,.35,.08,.12,.7,8)
@@ -501,7 +501,8 @@ export class World {
   this.buildings.setDoors(open,dt)
  }
  private showCutaway=true
- setViewer(x:number,z:number,y:number,showCutaway:boolean){
+ setViewer(x:number,z:number,y:number,showCutaway:boolean,uView=false){
+  showFixtures(uView)
   this.viewerX=x;this.viewerY=y;this.viewerZ=z
   this.showCutaway=showCutaway
   this.halls.setViewer(x,y,z,showCutaway)
@@ -511,7 +512,7 @@ export class World {
   const room=updateCutaway(x,y,z,xray.toCamera.value,showCutaway)
   this.actorFloorView=showCutaway?cutawayActorView(room,x,y,z):undefined
   this.buildings.setInterior(room<shopCutBase?room:0,y,x,z)
-  this.interiorLights.setRoom(room,y)
+  this.interiorLights.setRoom(room,y,x,z)
   const inside=showCutaway&&y<house.wallTop-.5?houseAt(x,z):-1
   if(this.insideHouse!==inside){
    if(this.insideHouse>=0){

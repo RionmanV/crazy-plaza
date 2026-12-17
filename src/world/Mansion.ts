@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {fixturePaint} from './InteriorLighting'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {estates,mansion,mansionRamp,mansionParts,mansionDoors,mansionBaths,mansionLift,mansionLiftPanel,mansionFurniture,mansionBays,mansionFixtures,mansionDesk,mansionStairs,mansionBedroomWall,mansionBedroomOpenings,mansionBookcase,mansionBookcaseDoor,insideMansion,garageGround} from '../../server/shared/mansion.mjs'
 import {addGhost,fadeOccludingWall} from './Ghost'
@@ -63,8 +64,8 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
  }else if(item.kind==='nightstand'){
   box(room,oak,x,item.y+.31,z,item.w*2,.54,item.d*2)
   box(room,brass,x,item.y+.43,z+item.d+.024,.19,.04,.047)
-  cylinder(room,brass,x,item.y+.73,z,.045,.065,.30,12)
-  cylinder(room,warm,x,item.y+.95,z,.15,.245,.27,18)
+  cylinder(room,fixturePaint(brass),x,item.y+.73,z,.045,.065,.30,12)
+  cylinder(room,fixturePaint(0xffefd2,true),x,item.y+.95,z,.15,.245,.27,18)
  }else{
   const unit=new T.Group();unit.position.set(x,item.y,z);unit.rotation.y=item.yaw;room.add(unit)
   if(item.kind==='fridge'){
@@ -116,10 +117,10 @@ export function buildFixture(room:T.Object3D,f:{kind:string;x:number;y:number;z:
     flame.castShadow=false
    }
   }else if(f.kind==='readingLamp'){
-   cylinder(g,graphite,0,.054,0,.28,.28,.108,24)
-   cylinder(g,brass,0,.91,0,.038,.045,1.72,16)
-   cylinder(g,0xb99470,0,1.75,0,.19,.30,.34,24)
-   cylinder(fx,warm,0,1.745,0,.194,.304,.348,24).castShadow=false
+   cylinder(g,fixturePaint(graphite),0,.054,0,.28,.28,.108,24)
+   cylinder(g,fixturePaint(brass),0,.91,0,.038,.045,1.72,16)
+   cylinder(g,fixturePaint(0xb99470),0,1.75,0,.19,.30,.34,24)
+   cylinder(fx,fixturePaint(0xffefd2,true),0,1.745,0,.194,.304,.348,24).castShadow=false
    const bulb=new T.PointLight(0xffc884,18,9,2)
    bulb.position.set(0,1.55,0);fx.add(bulb)
   }else if(f.kind==='aquarium'){
@@ -184,7 +185,7 @@ export function buildFixture(room:T.Object3D,f:{kind:string;x:number;y:number;z:
     glass.position.set(0,mirrorY,-.487);glass.visible=false;g.add(glass)
     const [mx,mz]=[f.x-Math.sin(f.yaw??0)*.49,f.z-Math.cos(f.yaw??0)*.49]
     out.mirrors.push({glass,x:mx,y:f.y,z:mz})
-    box(g,warm,0,mirrorY+.62,-.48,1.32,.065,.10)
+    box(g,fixturePaint(0xffefd2,true),0,mirrorY+.62,-.48,1.32,.065,.10)
     for(const handle of [-.42,.42])box(g,chrome,handle,.77,.205,.31,.04,.044)
    }
    box(g,0xf9f2e8,0,1.01,0,1.48,.18,.76);box(g,0x546b6d,0,1.109,.03,1.14,.022,.48)
@@ -402,9 +403,9 @@ export class Mansion{
   for(const sx of [5.52,10.04])box(room,0x9c7e55,sx,y+.039,11.62,.044,.009,2.01)
   box(room,0x525352,7.94,y+.37,12.79,5.54,.74,.15)
   box(room,oak,7.94,y+.76,12.77,5.53,.088,.20)
-  cylinder(room,graphite,10.31,y+.055,12.38,.27,.27,.11,16)
-  cylinder(room,brass,10.31,y+.82,12.38,.038,.038,1.57,12)
-  cylinder(room,warm,10.31,y+1.65,12.38,.20,.32,.23,18)
+  cylinder(room,fixturePaint(graphite),10.31,y+.055,12.38,.27,.27,.11,16)
+  cylinder(room,fixturePaint(brass),10.31,y+.82,12.38,.038,.038,1.57,12)
+  cylinder(room,fixturePaint(0xffefd2,true),10.31,y+1.65,12.38,.20,.32,.23,18)
  }
 
  private buildLandings(){
@@ -569,7 +570,7 @@ export class Mansion{
   textured(room,'wood',1.51,.56,-.04,.10,1.11,2.63,{color:0xd1aa83})
   textured(roof,'wood',1.51,2.15,-.04,.10,2.09,2.63,{color:0xd1aa83})
   box(roof,stone,0,3.21,0,3.12,.11,2.69)
-  box(roof,warm,0,3.14,0,2.0,.055,.84)
+  box(roof,fixturePaint(0xffefd2,true),0,3.14,0,2.0,.055,.84)
   box(room,chrome,0,1.09,-1.23,2.66,.075,.10)
   box(room,graphite,panelX,1.48,panelZ,.43,.63,.12)
   for(const [i,label] of ['B1','1','2'].entries()){
@@ -578,7 +579,7 @@ export class Mansion{
    const placard=new T.Mesh(new T.PlaneGeometry(.16,.10),sign(label,'#263338','#fff2ce',96,60))
    placard.position.set(panelX+.085,y,panelZ+.063);room.add(placard)
   }
-  box(room,warm,-1.41,2.83,-.08,.055,.10,2.15)
+  box(room,fixturePaint(0xffefd2,true),-1.41,2.83,-.08,.055,.10,2.15)
   return [-1,1].map(side=>box(room,this.cabinDoorPaint,side*.72,1.57,1.355,1.42,3.12,.07))
  }
 }

@@ -1,3 +1,4 @@
+import {fixturePaint} from './InteriorLighting'
 import * as T from 'three'
 import {box,material} from '../core/shapes'
 import {sign} from '../core/textures'
@@ -25,7 +26,7 @@ export function buildCabin(cabin:T.Group,floors:number,panel={height:.68,first:1
  box(cabin,slate,1.50,.47,-.04,.10,.94,2.54)
  box(ceiling,slate,1.50,2.08,-.04,.10,2.28,2.54)
  box(ceiling,ink,0,3.21,0,3.12,.12,2.69)
- box(ceiling,warm,0,3.14,0,2.15,.03,.53).castShadow=false
+ box(ceiling,fixturePaint(0xffe2ae,true),0,3.14,0,2.15,.03,.53).castShadow=false
  box(cabin,ink,cabinPanel.x,1.49,cabinPanel.z,.47,panel.height,.12)
  const lights=Array.from({length:floors},(_,i)=>{
   const y=panel.first+i*panel.gap

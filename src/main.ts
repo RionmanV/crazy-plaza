@@ -1640,7 +1640,7 @@ renderer.setAnimationLoop((now:number)=>{
   camera.view.updateMatrixWorld()
  }
  const showCutaway=!camera.looking
- world.setViewer(pos.x,pos.z,pos.y,showCutaway)
+ world.setViewer(pos.x,pos.z,pos.y,showCutaway,camera.aiming&&!camera.scoping)
  for(const snapshot of others){
   const remote=remotes.get(snapshot.id)
   if(!remote)continue

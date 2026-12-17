@@ -28,6 +28,14 @@ export class BotShop{
   board.position.set(x,(glassTop+height)/2+.03,shopGlassZ+.14);s.add(board)
   // Pedestals, a soft light strip at the back, and the name plates.
   for(const [px,pz] of [...assistantDesks,...duckHomes]){
+   const back=z-d+wall,accent=px<x?0x82e2e0:0xffc76d
+   box(s,trim,px,1.48,back+.04,1.77,2.54,.08)
+   box(s,0x354e60,px,1.5,back+.09,1.6,2.33,.04)
+   for(const side of [-1,1]){
+    box(s,accent,px+side*.74,1.56,back+.12,.045,1.95,.025)
+    box(s,accent,px+side*.61,2.52,back+.12,.29,.045,.025)
+   }
+   for(let j=-2;j<=2;j++)box(s,j===2?wallColor:accent,px+j*.20,2.25,back+.12,.15,.12,.03)
    const base=cylinder(s,0xd3d8df,px,.09,pz,.55,.6,.06,24);base.castShadow=false
    cylinder(s,0x9ff3ff,px,.125,pz,.5,.5,.01,24).castShadow=false
   }

@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {box,cylinder,oval} from '../core/shapes'
+import {ceilingFixtures,hallFixtures} from './InteriorLighting'
+import {hallFinish} from './ShopDetails'
 import {queueInterior} from './cull'
 import {sign} from '../core/textures'
 import {halls,hallAt,hallWall,hallHeight,hallDoorHalf,hallCounter,hallKeeper,villageHomes,type Hall} from '../../server/shared/realty.mjs'
@@ -62,6 +64,8 @@ export class Halls{
   const c=hallCounter(hall)
   box(g,trim,c.x,c.top/2,c.z,c.w*2,c.top,c.d*2)
   box(g,0xf7efe0,c.x,c.top+.03,c.z,c.w*2+.12,.06,c.d*2+.12)
+  ceilingFixtures(g,hallFixtures(hall))
+  hallFinish(g,hall)
   this.keeper(scene,hall)
   if(hall.kind==='realty')this.realty(g,hall)
   else if(hall.kind==='apparel')this.apparel(g,see,hall)
@@ -81,6 +85,7 @@ export class Halls{
   const {w,d}=hall
   for(let i=0;i<5;i++){
    const x=-w+1.4+i*(w*2-2.8)/4
+   box(g,0x886243,x,2.25,-d+hallWall+.012,1.12,.92,.023)
    box(g,0xfff7e6,x,2.25,-d+hallWall+.03,1,.8,.04)
    box(g,0xd77a5a,x,2.3,-d+hallWall+.06,.42,.26,.03)
    const peak=box(g,0x8c4a3a,x,2.5,-d+hallWall+.06,.36,.36,.03);peak.rotation.z=Math.PI/4
@@ -96,17 +101,26 @@ export class Halls{
   const {w,d}=hall,colors=[0xd96b8a,0x5c8ccf,0xf2c14e,0x7cbf8a,0xa77bd1,0xf08a5d,0x3e5a7a,0xe8e1d4]
   for(const side of [-1,1]){
    const x=side*(w-.75)
+   box(g,0xa97955,x,.16,-.2,.78,.2,d*1.36)
+   box(g,0xf0cf9d,x,.28,-.2,.83,.06,d*1.36)
    box(g,0x8a8f98,x,1.75,-.2,.05,.05,d*1.3)
    for(const end of [-1,1])box(g,0x8a8f98,x,.88,-.2+end*d*.65,.05,1.75,.05)
    for(let i=0;i<7;i++){
     const z=-.2-d*.55+i*d*1.1/6
-    box(g,colors[(i+(side>0?3:0))%colors.length],x,1.3,z,.12,.8,.5).castShadow=false
+    const color=colors[(i+(side>0?3:0))%colors.length]
+    box(g,0xbb955c,x,1.66,z,.04,.23,.04)
+    box(g,color,x,1.12,z,.14,.86,.46).castShadow=false
+    for(const s of [-1,1]){
+     box(g,0xd2a965,x,1.56,z+s*.15,.05,.044,.35).rotation.x=s*.46
+     box(g,color,x,1.36,z+s*.268,.145,.32,.16).rotation.x=-s*.42
+    }
+    box(g,0xffefdc,x,1.54,z,.162,.064,.18)
+    box(g,0xffefdc,x-side*.076,.755,z,.015,.05,.42)
    }
   }
   const frame=box(g,0xb08a5a,-w*.45,1.6,-d+hallWall+.04,1.1,2.4,.06);frame.castShadow=false
   const mirror=new T.Mesh(new T.PlaneGeometry(.9,2.2),new T.MeshStandardMaterial({color:0xdfeef4,metalness:.9,roughness:.08}))
   mirror.position.set(-w*.45,1.6,-d+hallWall+.08);g.add(mirror)
-  const rug=cylinder(g,0xe9b7c6,0,.07,.3,1.3,1.3,.02,32);rug.castShadow=false
   const plate=new T.Mesh(new T.PlaneGeometry(1.6,.3),sign('옷가게 오리 · E로 옷 구경','#9b4f6c','#fff6dc',512,96))
   const c=hallCounter(hall);plate.position.set(0,.6,c.z+c.d+.02);g.add(plate)
   void see
@@ -116,18 +130,27 @@ export class Halls{
   const {w,d}=hall,books=[0x8e3b46,0x2f5d8a,0x3f7a4f,0x7a5a2f,0x5b3f8a]
   for(const side of [-1,1]){
    const x=side*(w-.45)
-   box(g,0x5a3f2a,x,1.4,-.3,.5,2.8,d*1.2)
-   for(let shelf=0;shelf<4;shelf++)for(let i=0;i<9;i++){
-    const z=-.3-d*.55+i*d*1.1/8
-    box(g,books[(i+shelf)%books.length],x-side*.05,.45+shelf*.66,z,.36,.4+((i*7+shelf)%3)*.06,.16).castShadow=false
+   box(g,0x49374c,side*(w-.3),1.44,-.3,.07,2.84,d*1.24)
+   for(const end of [-1,1])box(g,0x775040,x-side*.18,1.44,-.3+end*d*.62,.71,2.88,.1)
+   for(let j=0;j<5;j++){
+    box(g,0x885941,x-side*.18,.19+j*.66,-.3,.74,.088,d*1.25)
+    box(g,0xd1a360,x-side*.56,.19+j*.66,-.3,.035,.047,d*1.22)
+   }
+   for(let shelf=0;shelf<4;shelf++)for(let i=0;i<19;i++){
+    const z=-.3-d*.55+i*d*1.1/18,y=.24+shelf*.66,height=.39+((i*7+shelf)%4)*.052
+    if((i+3*shelf)%8===0){
+     oval(g,0x79bdab,x-side*.18,y+.17,z,.14,.17,.13)
+     cylinder(g,0xd4ae67,x-side*.18,y+.36,z,.07,.07,.13,8)
+    }else{
+     box(g,books[(i+shelf)%books.length],x-side*.18,y+height/2,z,.38,height,.218).castShadow=false
+     box(g,0xe9c77f,x-side*.38,y+height*.74,z,.023,.04,.185).castShadow=false
+    }
    }
   }
   const c=hallCounter(hall)
   const glow=new T.MeshStandardMaterial({color:0x9fd8ff,emissive:0x5fb8ff,emissiveIntensity:.9,roughness:.2})
   const pink=new T.MeshStandardMaterial({color:0xf2b8ff,emissive:0xc06cff,emissiveIntensity:.9,roughness:.2})
   for(const [x,m] of [[-1.1,glow],[1.1,pink]] as const){cylinder(g,0x3a2e5a,x,c.top+.08,c.z,.16,.2,.12,12);oval(g,m,x,c.top+.34,c.z,.22,.22,.22)}
-  const rug=cylinder(g,0x2b2550,0,.07,.4,1.6,1.6,.02,5);rug.castShadow=false
-  const star=cylinder(g,0xf2c14e,0,.085,.4,.8,.8,.02,5);star.castShadow=false;star.rotation.y=Math.PI/5
   const plate=new T.Mesh(new T.PlaneGeometry(1.6,.3),sign('마법사 오리 · E로 스킬 배우기','#4b3f86','#fff6dc',512,96))
   plate.position.set(0,.6,c.z+c.d+.02);g.add(plate)
  }

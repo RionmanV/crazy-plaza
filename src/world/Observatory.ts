@@ -1,3 +1,4 @@
+import {fixturePaint} from './InteriorLighting'
 import * as T from 'three'
 import {observatory,observatoryLevels,observatoryRing,observatoryScopes} from '../../server/shared/observatory.mjs'
 import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
@@ -74,7 +75,7 @@ export class Observatory{
   cylinder(this.gallery,ink,0,roof-.48,0,gallery+.08,gallery+.08,.22,ringSegments).receiveShadow=false
   this.lightBand(this.gallery,gallery+.094,roof-.47,.036,warm)
   const ceilingGlow=new T.RingGeometry(8.04,8.105,ringSegments).rotateX(Math.PI/2)
-  mesh(this.gallery,ceilingGlow,warm,0,roof-.605,0).castShadow=false
+  mesh(this.gallery,ceilingGlow,fixturePaint(0xffe2ae,true),0,roof-.605,0).castShadow=false
   cylinder(this.terrace,limestone,0,roof-.24,0,gallery+.24,gallery+.24,.48,ringSegments).receiveShadow=false
   cylinder(this.terrace,0x9ca4a1,0,roof+.025,0,terrace-.14,terrace-.14,.048,ringSegments)
   this.floorRing(this.terrace,7.54,.067,roof,0xdbd4bb)

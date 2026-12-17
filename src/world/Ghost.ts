@@ -99,7 +99,7 @@ function collect(e:Entry){
   shell||=object.userData.ghostShell===true
   if(object instanceof T.Mesh&&object.material instanceof T.Material){
    meshes.push(object)
-   if(inner||!shell&&within(object))twins.push(null)
+   if(object.material.userData.indoorFixture||inner||!shell&&within(object))twins.push(null)
    else{
     const material=depthOf(cutawayMaterials.get(object)?.side??object.material.side)
     const twin=object instanceof T.InstancedMesh?new T.InstancedMesh(object.geometry,material,object.count):new T.Mesh(object.geometry,material)

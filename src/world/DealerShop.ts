@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {box,cylinder} from '../core/shapes'
+import {box,cylinder,oval} from '../core/shapes'
+import {dealerCeiling} from './InteriorLighting'
 import {sign} from '../core/textures'
 import {dealerShop,dealerFront,dealerDesk,displayCars,inDealerShop} from '../../server/shared/dealer.mjs'
 import {napCarpet,napSpots} from '../../server/shared/nap.mjs'
@@ -16,6 +17,7 @@ export class DealerShop{
  }
  constructor(s:T.Group,scene:T.Scene){
   const {x,z,w,d,height,wall,doorHalf}=dealerShop
+  const ceiling=new T.Group();ceiling.position.set(x,0,z);s.add(ceiling);dealerCeiling(ceiling)
   const floor=box(s,floorColor,x,.03,z,w*2,.06,d*2);floor.castShadow=false
   for(let i=-5;i<=5;i++){const line=box(s,0xd9d6cf,x+i*2.2,.065,z,.03,.01,d*2);line.castShadow=false}
   // Walls: back and sides, with a dark band along the top.
@@ -38,6 +40,20 @@ export class DealerShop{
    const stage=cylinder(s,0xfafafa,car.x,.08,car.z,2.6,2.6,.1,40);stage.castShadow=false
    cylinder(s,accent,car.x,.05,car.z,2.7,2.7,.06,40).castShadow=false
   }
+  const back=z-d+wall
+  box(s,trim,x-3,2.57,back+.03,14,1.74,.06)
+  for(const row of [-1,0,1])for(let col=0;col<7;col++){
+   if((row+col)%2===0)box(s,0xfbf5eb,x-9.5+col*.49,2.57+row*.49,back+.08,.49,.49,.04)
+  }
+  for(let j=0;j<3;j++)box(s,accent,x-5+j*.82,2.57,back+.08,.53,1.51,.04).rotation.z=-.42
+  for(const row of [-1,1])box(s,row>0?0xffffff:accent,x+.36,2.57+row*.22,back+.08,6.1,.21,.05)
+  const dx=dealerDesk.x+1.32,dy=dealerDesk.top+.06,dz=dealerDesk.z
+  box(s,trim,dx,dy+.028,dz,.58,.055,.32)
+  box(s,trim,dx,dy+.21,dz,.11,.42,.08)
+  box(s,trim,dx,dy+.47,dz,.88,.5,.075)
+  box(s,0x8ec3cb,dx,dy+.47,dz-.04,.79,.41,.015)
+  box(s,accent,dx,dy+.48,dz+.04,.19,.06,.014)
+  box(s,trim,dx,dy+.022,dz-.31,.68,.044,.18)
   // The desk: a dark counter with a light top and a little name plate.
   box(s,trim,dealerDesk.x,dealerDesk.top/2,dealerDesk.z,dealerDesk.w*2,dealerDesk.top,dealerDesk.d*2)
   box(s,0xf4efe6,dealerDesk.x,dealerDesk.top+.03,dealerDesk.z,dealerDesk.w*2+.1,.06,dealerDesk.d*2+.1)
@@ -46,7 +62,12 @@ export class DealerShop{
   // Price boards beside the cars and a couple of plants by the door.
   for(const [px,pz] of [[x-w+.6,z-d+.6],[x+w-.6,z-d+.6],[x-doorHalf-.6,dealerFront-.6],[x+doorHalf+.6,dealerFront-.6]]){
    cylinder(s,0x8a6a4a,px,.25,pz,.28,.22,.5,12)
-   cylinder(s,0x5f9a5a,px,.75,pz,.35,.2,.7,10)
+   cylinder(s,0x563e36,px,.5,pz,.24,.24,.02,12)
+   for(let i=0;i<7;i++){
+    const a=i*Math.PI*2/7
+    const leaf=oval(s,i%2?0x478463:0x75a153,px+.16*Math.sin(a),.84,pz+.16*Math.cos(a),.115,.44,.069)
+    leaf.rotation.set(.44+i%2*.21,a,0,'YXZ')
+   }
   }
  }
 }
