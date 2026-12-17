@@ -156,8 +156,9 @@ export class WinterScene{
    this.mark({x:x-dx*.5,y:Math.max(.106,y+.038),z:z-dz*.5,yaw:Math.atan2(dx,dz),laid:this.time,width:.34,length:distance+.03,tread:2})
    last.x=x;last.z=z;return
   }
+  // The toes at the top of the texture point along local -Z on the ground plane.
   if(distance<.46)return
-  this.mark({x:x+dz/distance*.13*last.side,y:Math.max(.106,y+.038),z:z-dx/distance*.13*last.side,yaw:Math.atan2(dx,dz),laid:this.time,width:.31,length:.45,tread:0})
+  this.mark({x:x+dz/distance*.13*last.side,y:Math.max(.106,y+.038),z:z-dx/distance*.13*last.side,yaw:Math.atan2(-dx,-dz),laid:this.time,width:.31,length:.45,tread:0})
   last.x=x;last.z=z;last.side*=-1
  }
  wheel(id:string,x:number,z:number,ground:number|null,width:number){

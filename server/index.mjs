@@ -350,7 +350,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
  const admin = createAdminServer({store,plaza:server.plaza,music:server.music,port:Number(process.env.ADMIN_PORT || 8090)})
  void admin.start().then(()=>console.log('Admin API listening on loopback'))
   // Pages are told first (they show 업데이트 중 and come back by themselves).
- const shutdown=()=>{server.sockets.close('restart');admin.close();server.close(()=>{void store.close().finally(()=>process.exit(0))})}
+ let stopping=false
+ const shutdown=()=>{
+  if(stopping)return
+  stopping=true
+  server.sockets.close('restart');admin.close()
+  server.close(async()=>{
+   let code=0
+   try{await server.plaza.flushPlaces()}
+   catch{console.error('서버 종료 전 위치 저장 실패');code=1}
+   try{await store.close()}catch{code=1}
+   process.exit(code)
+  })
+ }
  process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown)
  server.listen(Number(process.env.PORT || 8080), '127.0.0.1', () => console.log('Crazy Plaza auth server listening on loopback'))
 }

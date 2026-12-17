@@ -1666,7 +1666,40 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // camper: where its 캠핑카 stood when it left (the camper goes with it and comes back there).
  const places=new Map()
  const placeOf=uid=>{let p=places.get(uid);if(!p){p={bed:null,camper:null,last:null};places.set(uid,p)}return p}
- function savePlaces(uid){if(onPlaces)Promise.resolve().then(()=>onPlaces(uid,structuredClone(placeOf(uid)))).catch(()=>{})}
+ // One writer per account. A slow checkpoint must never overwrite a later departure.
+ const writing=new Map(),dirty=new Set()
+ function savePlaces(uid){
+  if(!onPlaces)return
+  dirty.add(uid)
+  if(writing.has(uid))return
+  const task=Promise.resolve().then(async()=>{
+   try{
+    while(dirty.delete(uid)){
+     const snapshot=structuredClone(placeOf(uid)),car=myCamper(uid)
+     if(car&&!car.parkedAt)snapshot.camper={x:car.x,z:car.z,yaw:car.yaw}
+     await onPlaces(uid,snapshot)
+    }
+   }catch{
+    dirty.add(uid)
+    console.error('위치 저장 실패, 다음 저장 때 재시도합니다.')
+   }finally{writing.delete(uid)}
+  })
+  writing.set(uid,task)
+ }
+ let nextCheckpoint=now()+5000
+ function checkpoint(){
+  for(const uid of dirty)savePlaces(uid)
+  for(const p of players.values())if(p.uid&&!p.npc)rememberSpot(p)
+ }
+ async function flushPlaces(){
+  checkpoint()
+  // A camper can move independently of its owner's last saved position.
+  for(const [id,uid] of carOwners)if(cars[id].kind==='camper'&&!uid.startsWith('guest:'))savePlaces(uid)
+  await Promise.all(writing.values())
+  for(const uid of dirty)savePlaces(uid)
+  await Promise.all(writing.values())
+  if(dirty.size)throw Error('종료 전 위치 저장 실패')
+ }
  function setBed(player,bed){
   if(!player.uid||player.npc)return
   const p=placeOf(player.uid)
@@ -1718,11 +1751,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(player.hp>0&&!player.respawnAt&&!inDungeon(player.x,player.z)){
    const car=player.car>=0?cars[player.car]:player.bus>=0?cars[player.bus]:null
    if(car&&car===myCamper(player.uid))last={camper:true}
-   else if(car)last={x:car.x,y:0,z:car.z,yaw:player.yaw}
+   else if(car){
+    const spot=isBus(car)?busDoorOutside(car):car
+    last={x:spot.x,y:0,z:spot.z,yaw:player.yaw}
+   }
    else last={x:player.x,y:player.y,z:player.z,yaw:player.yaw}
    if(!last.camper)for(const k of ['x','y','z','yaw'])last[k]=Math.round(last[k]*100)/100
   }
-  if(JSON.stringify(p.last)===JSON.stringify(last))return
+  if(JSON.stringify(p.last)===JSON.stringify(last)&&!last?.camper)return
   p.last=last;savePlaces(player.uid)
  }
  // Back where it left: that spot (or the nearest free one within a few metres), or its 캠핑카.
@@ -2321,6 +2357,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   while(paint.length&&paint[0].until<=time)paint.shift()
   while(coins.length&&coins[0].until<=time)coins.shift()
   while(bladeHits.length&&bladeHits[0].until<=time)bladeHits.shift()
+  if(onPlaces&&time>=nextCheckpoint){nextCheckpoint=time+5000;checkpoint()}
   for(const player of players.values())if(time-player.savedAt>1500){player.savedAt=time;save(player)}
   restoreProps(knocked,open,time,[
    ...[...players.values()].filter(p=>!p.respawnAt&&p.car<0&&!(p.bus>=0)),
@@ -2816,7 +2853,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   seatTaken:(car,seat)=>[...players.values()].some(p=>p.car===car.id&&p.seat===seat&&!p.respawnAt),
   // Following behind the owner's 비서봇 when it walks with them (a line, not a heap).
   leaderOf:owner=>{const bot=helpers?.botOf(owner);return bot&&bot.order==='follow'&&!bot.fetching&&!bot.mind.chase?bot:null}})
- return {join,input,frame,view:token=>{const p=players.get(token);return p?snapshot(p,now()):null},linger,tick,setStars,refreshAccount,rename,removeAccount,online,canJoin,setLock,isLocked:()=>lockedAccounts!==null,setWhitelist,leave:token=>{const p=players.get(token);if(p)depart(p)},capacity,
+ return {flushPlaces,join,input,frame,view:token=>{const p=players.get(token);return p?snapshot(p,now()):null},linger,tick,setStars,refreshAccount,rename,removeAccount,online,canJoin,setLock,isLocked:()=>lockedAccounts!==null,setWhitelist,leave:token=>{const p=players.get(token);if(p)depart(p)},capacity,
   setNpcs,setGacha,gachaList:()=>gacha,setDealer,dealerList:()=>dealer,setShopGoods,shopGoodsList:()=>shopGoods,setHomes,homesList:()=>[...homeStates.values()],setParking,parkingList:()=>[...parked.values()],canVisitChief,receiveChiefGift,
   // 비서봇: owners from the database (on start) and the hire price (admin program).
   loadAssistants:list=>helpers?.load(list),
