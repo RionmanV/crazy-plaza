@@ -616,6 +616,9 @@ export const loopPool={name:'스핀 루프 풀',...shift(towerMove,363,-680.5),w
 const towerAt=([x,y,z])=>[+(x+towerMove[0]).toFixed(2),y,+(z+towerMove[1]).toFixed(2)]
 const boomTrack=trackOf([[372,20.15,-641.4],[372,20.05,-643.6],[372,17.5,-648.5],[372,9.5,-657.5],[372,2.6,-665],
  [372,1,-670],[372,1.3,-675],[372,4.5,-679.5],[372,10,-683.5],[372,16,-686.5],[372,19.2,-687.7]].map(towerAt))
+// Use the actual settling point for the side outlet as well as the rider.
+const swings=simulate(boomTrack,{swing:true,mu:.035,drag:.002})
+const boomExit=[swings.at(-1).slice(0,3),towerAt([384,0,-670])]
 const loopCentre={y:5.7,z:-661,r:4.5}
 const loopTrack=trackOf([
  [366,20.15,-641.4],[366,19.95,-643.4],[366,15,-644.6],[366,8,-646.5],[366,3,-650],[366,1.3,-655],[366,1.2,-658.5],
@@ -636,7 +639,7 @@ const fortressSlides=[
 ].map(bends=>bends.map(([x,y,z])=>[+(x+fortMove[0]).toFixed(2),y,+(z+fortMove[1]).toFixed(2)]))
 export const waterRides=[
  waterRide('거대 슬라이드',slidePath,simulate(slidePath,{speed:slideSpeed}),{top:slideTower.top}),
- waterRide('부메랑 월',boomTrack,glide(simulate(boomTrack,{swing:true,mu:.035,drag:.002}),towerAt([384,0,-670]),5),{top:rideTower.top,lift:1.8,radius:1.9,boomerang:true,exit:[towerAt([372,1,-670]),towerAt([384,0,-670])]}),
+ waterRide('부메랑 월',boomTrack,glide(swings,boomExit[1],5),{top:rideTower.top,lift:1.8,radius:1.9,boomerang:true,exit:boomExit}),
  waterRide('스핀 루프',loopTrack,simulate(loopTrack,{plane:Math.PI,mu:.035}),{top:rideTower.top,lift:.5,radius:1,tube:true,plane:Math.PI}),
  ...fortressSlides.map((bends,i)=>{const track=trackOf(bends,.3);return waterRide('물대포 성 미끄럼틀 '+(i+1),track,simulate(track,{mu:.06,v0:2}),{top:fortressDecks[1].top,lift:.55,radius:.6,small:true})}),
 ]

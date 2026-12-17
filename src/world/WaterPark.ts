@@ -814,6 +814,158 @@ const straight=(a:number[],b:number[],step=.4)=>{
  return Array.from({length:n+1},(_,i)=>a.map((v,j)=>v+(b[j]-v)*i/n))
 }
 
+// The boomerang is a U channel with a side outlet. Build the junction from
+// shared edge vertices, so the exit never crosses a solid wall of the chute.
+function buildBoomerang(parent:T.Group,scene:T.Scene,ride:typeof waterRides[number]){
+ const path=ride.track.points,R=ride.radius,[x0,,start]=path[0],end=path[path.length-1][2]
+ const [exit,pool]=ride.exit!,mouth=1.38,steps=20
+ const mix=T.MathUtils.lerp,smooth=T.MathUtils.smoothstep
+ const joinX=x0+R,joinZ=mix(exit[2],pool[2],R/(pool[0]-x0))
+ const north=joinZ-mouth,south=joinZ+mouth
+ const gold=new T.MeshStandardMaterial({color:0xffc13e,roughness:.32,side:T.DoubleSide})
+ const shell=new T.MeshStandardMaterial({color:0xec7135,roughness:.38,side:T.DoubleSide})
+ const edge=0xfff4cd
+ type Row=T.Vector3[]
+ // Surface strips share normals across bends; the foam has its own flowing UVs.
+ function surface(rows:Row[],paint:T.Material,wet=false){
+  const pos:number[]=[],uv:number[]=[],index:number[]=[],n=rows[0].length
+  let distance=0
+  rows.forEach((row,i)=>{
+   if(i)distance+=row[n>>1].distanceTo(rows[i-1][n>>1])
+   row.forEach((p,j)=>{
+    pos.push(p.x,p.y,p.z);uv.push(distance,j/(n-1))
+    const b=i*n+j
+    if(i&&j)index.push(b-n-1,b-1,b-n,b-n,b-1,b)
+   })
+  })
+  const geo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setIndex(index)
+  if(wet)geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  else geo.computeVertexNormals()
+  const m=new T.Mesh(geo,paint);scene.add(m)
+  if(wet){m.renderOrder=2;m.userData.skipMap=true}
+  else{m.castShadow=true;m.receiveShadow=true}
+ }
+ function trim(line:Row,r=.085,color=edge){
+  const curve=new T.CatmullRomCurve3(line)
+  const m=new T.Mesh(new T.TubeGeometry(curve,Math.max(12,line.length*2),r,8,false),material(color))
+  scene.add(m)
+  for(const p of [line[0],line[line.length-1]])oval(parent,color,p.x,p.y,p.z,r,r,r)
+ }
+ function finish(rows:Row[],main:boolean){
+  const bottom=rows.map(row=>row.map(p=>{
+   const back=main?smooth(p.y,4,14)*smooth(-p.z,-end-9,-end):0
+   return new T.Vector3(p.x,p.y-.16,p.z-.15*back)
+  }))
+  surface(rows,gold);surface(bottom,shell)
+  for(const k of [0,steps]){
+   const side=rows.map(row=>row[k]),lower=bottom.map(row=>row[k])
+   const ranges=main&&k===steps?[[0,first+1],[last,rows.length]]:[[0,rows.length]]
+   for(const [a,b] of ranges){
+    surface(side.slice(a,b).map((p,i)=>[p,lower[a+i]]),shell)
+    trim(side.slice(a,b))
+   }
+  }
+  const tip=rows.length-1
+  for(const i of main?[0,tip]:[tip])surface([rows[i],bottom[i]],shell)
+  trim(rows[tip],main ? .1 : .062)
+  // Carry the stream right up to the outlet instead of leaving a dry seam.
+  const water=rows.map((row,i)=>{
+   const spread=main?1-smooth(Math.abs(i-first-steps/2),6,10):0
+   return row.slice(4,-4).map((p,j)=>{
+    const q=p.clone()
+    if(j>6&&spread)q.lerp(row[j+8],spread)
+    q.y+=.032
+    return q
+   })
+  })
+  surface(water,slideWater,true)
+ }
+ // Insert a precisely sampled lip between the original track points. Flare
+ // from the launch gate only after the channel clears the platform railing.
+ const zs=path.map(p=>p[2]).filter(z=>z>south+.05||z<north-.05)
+ const first=zs.findIndex(z=>z<north),last=first+steps
+ zs.splice(first,0,...Array.from({length:steps+1},(_,i)=>mix(south,north,i/steps)))
+ let segment=0
+ const rows=zs.map(z=>{
+  while(segment<path.length-2&&path[segment+1][2]>z)segment++
+  const a=path[segment],b=path[segment+1],y=mix(a[1],b[1],(z-a[2])/(b[2]-a[2]))
+  const deck=rideTower.z-rideTower.core-.2
+  const launch=smooth(deck-z,0,3.5)
+  const floor=mix(rideTower.top+.035,y-.09,smooth(deck-z,0,.8))
+  const width=mix(.96,R,launch),height=mix(.38,R,launch)
+  const lip=smooth(Math.abs(z-joinZ)-mouth,0,2.2)
+  return Array.from({length:steps+1},(_,k)=>{
+   const angle=Math.PI*(k/steps-.5),side=k>steps/2?lip:1
+   return new T.Vector3(x0+Math.sin(angle)*width,floor+height*(1-Math.cos(angle))*side,z)
+  })
+ })
+ finish(rows,true)
+ const seam=rows.slice(first,last+1).map(row=>row[steps])
+ const outlet=Array.from({length:33},(_,i)=>{
+  const t=i/32,open=smooth(t,0,.19),z=mix(joinZ,pool[2],t)
+  const floor=mix(exit[1],pool[1],(mix(joinX,pool[0],t)-x0)/(pool[0]-x0))-.09
+  return seam.map((p,k)=>{
+   const angle=Math.PI*(k/steps-.5)
+   return new T.Vector3(mix(p.x,pool[0],t),mix(p.y,floor+1.1*(1-Math.cos(angle)),open),mix(p.z,z-1.1*Math.sin(angle),open))
+  })
+ })
+ finish(outlet,false)
+ // Rounded backboard above the highest swing, with a double chevron.
+ const crown=rows[rows.length-1],high=crown[0].y
+ const arch=crown.map(p=>new T.Vector3(p.x,high+.55+.44*(1-((p.x-x0)/R)**2),end))
+ const rear=arch.map(p=>new T.Vector3(p.x,p.y,end-.18))
+ surface([crown,arch],shell);surface([arch,rear],gold)
+ surface([rear,crown.map(p=>new T.Vector3(p.x,p.y-.16,end-.15))],shell)
+ for(const k of [0,steps])surface([[crown[k],arch[k]],[new T.Vector3(crown[k].x,high-.16,end-.15),rear[k]]],shell)
+ trim(arch,.11)
+ for(const k of [0,steps])trim([crown[k],arch[k]],.095)
+ for(const dy of [-.69,-.17])for(const side of [-1,1]){
+  const stripe=box(parent,edge,x0+side*.48,high+dy,end+.055,1.1,.14,.072)
+  stripe.rotation.z=-side*.4
+ }
+ // A pair of braced uprights carries the high end. The other columns end
+ // against the underside of the chute, with a collar at each bearing.
+ const steel=0xd8e5e5,link=(a:T.Vector3,b:T.Vector3,r:number,color:number)=>{
+  const mid=a.clone().lerp(b,.5),bar=cylinder(parent,color,mid.x,mid.y,mid.z,r,r,a.distanceTo(b),10)
+  bar.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize())
+ }
+ const outletBase=outlet[8][steps/2]
+ if(postSpot(outletBase.x,outletBase.z,outletBase.y-.15,.23)){
+  const {x,y,z}=outletBase
+  cylinder(parent,steel,x,(y-.13)/2,z,.16,.22,y-.13,12)
+  cylinder(parent,teal,x,.1,z,.28,.32,.2,12)
+ }
+ const backZ=end-.46
+ for(const side of [-1,1]){
+  const x=x0+side*1.24
+  cylinder(parent,steel,x,high/2,backZ,.17,.19,high,12)
+  cylinder(parent,teal,x,.22,backZ,.32,.38,.44,12)
+  // Pick the seats on the curved underside, not an imaginary vertical wall.
+  for(const offset of [3,7,11]){
+   const p=rows[rows.length-offset][side>0?15:5]
+   const seat=new T.Vector3(p.x,p.y-.2,p.z-.06)
+   link(new T.Vector3(x,seat.y,backZ),seat,.115,teal)
+   link(new T.Vector3(x,seat.y-2.3,backZ),seat,.085,steel)
+  }
+  link(new T.Vector3(x,high-.26,backZ),new T.Vector3(x,high-.26,end-.06),.13,teal)
+ }
+ for(let k=0;k<3;k++){
+  const y=1+k*6,dx=k%2?1.24:-1.24
+  link(new T.Vector3(x0+dx,y,backZ),new T.Vector3(x0-dx,y+6,backZ),.09,steel)
+  link(new T.Vector3(x0-1.24,y,backZ),new T.Vector3(x0+1.24,y,backZ),.12,teal)
+ }
+ let previous=Infinity
+ for(const row of rows){
+  const {x,y,z}=row[steps/2],h=y-.14
+  if(z>rideTower.z-rideTower.core-1||previous-z<4.5||h<1.1||z<end+1||!postSpot(x,z,h,.26))continue
+  previous=z
+  cylinder(parent,steel,x,h/2,z,.17,.22,h,12)
+  cylinder(parent,teal,x,h-.17,z,.28,.22,.22,12)
+  cylinder(parent,teal,x,.15,z,.3,.36,.3,12)
+ }
+}
+
 // ---- 타워 슬라이드: 부메랑 월 and 스핀 루프 ------------------------------------------------------
 function buildRideTower(parent:T.Group,scene:T.Scene){
  const t=rideTower,c=t.core,storey=2.5,S=(color:number)=>material(color,true)
@@ -836,7 +988,7 @@ function buildRideTower(parent:T.Group,scene:T.Scene){
  const x0=t.x-c,x1=t.x+c,z0=t.z-c,z1=t.z+c
  rail(x0,z1,L.x-.9,z1);rail(L.x+.9,z1,x1,z1)
  rail(x0,z0,x0,z1);rail(x1,z0,x1,z1)
- rail(x0,z0,t.x-4.2,z0);rail(t.x-1.8,z0,t.x+1.8,z0);rail(t.x+4.2,z0,x1,z0)
+ rail(t.x-1.8,z0,t.x+1.8,z0)
  const board=new T.Mesh(new T.PlaneGeometry(6,1.2),sign('타워 슬라이드','#db7563','#fff6dc',520,104))
  board.position.set(t.x,t.top-2,t.z+c+.05);scene.add(board)
  const boom=waterRides.find(r=>r.boomerang)!,loop=waterRides.find(r=>r.tube)!
@@ -850,10 +1002,7 @@ function buildRideTower(parent:T.Group,scene:T.Scene){
  loop.track.points.forEach((p,i)=>{if(i%6||i<4)return;const hoop=new T.Mesh(new T.TorusGeometry(loop.radius+.04,.06,6,20),material(0xff8a3d));hoop.position.set(p[0],p[1]+loop.lift,p[2]);const q=loop.track.points[Math.min(i+1,loop.track.points.length-1)];hoop.lookAt(q[0],q[1]+loop.lift,q[2]);scene.add(hoop)})
  trackPosts(parent,loop.track.points.filter(p=>p[2]>-660||p[2]<-667),8,0xd8dde2,.14,loop.lift-loop.radius,(x,z)=>Math.abs(x-t.x)<c+1&&Math.abs(z-t.z)<c+1)
  // 부메랑 월: a wide chute down into a towering curved wall, and the flume out into its pool.
- const yellow=new T.MeshStandardMaterial({color:0xffc94a,roughness:.35,side:T.DoubleSide})
- troughAlong(scene,boom.track.points,{lift:boom.lift,radius:boom.radius,paint:yellow,water:true})
- troughAlong(scene,straight(boom.exit![0],boom.exit![1]),{lift:1,radius:1.1,paint:yellow,water:true})
- trackPosts(parent,boom.track.points,6,0xd8dde2,.2,boom.lift-boom.radius,(x,z)=>Math.abs(x-t.x)<c+1&&Math.abs(z-t.z)<c+1)
+ buildBoomerang(parent,scene,boom)
  rim(parent,boomPool);rim(parent,loopPool)
 }
 

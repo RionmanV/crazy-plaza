@@ -4564,6 +4564,11 @@ test('크레이지 베이: every water ride starts on a deck, runs down its trac
  // The boomerango runs up its wall high, back down and up again before it settles.
  const ys=waterRides[boom].frames.map(f=>f[1]),low=ys.findIndex(y=>y<2)
  assert.ok(Math.max(...ys.slice(low))>12,'up the wall')
+ const {frames,exit}=waterRides[boom]
+ const turn=frames.findIndex(f=>f[0]>frames[0][0])
+ assert.ok(turn>0)
+ assert.deepEqual(exit[0],frames[turn-1].slice(0,3),'부메랑 월의 실제 회전 지점에서 퇴수로 시작')
+ assert.deepEqual(exit[1],frames.at(-1).slice(0,3),'퇴수로 끝과 착수 지점 일치')
  // The aqua loop goes right over: the rider is upside down at the top.
  assert.ok(waterRides[loop].frames.some(f=>Math.abs(Math.abs(f[4])-Math.PI)<.3),'upside down')
 })
