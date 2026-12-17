@@ -1,13 +1,13 @@
 import * as T from 'three'
-import {box,cylinder,blob,textured,material,oval,cut,cutaway,disposeScratch,type See} from '../core/shapes'
+import {box,cylinder,blob,textured,material,oval,cutaway,disposeScratch,type See} from '../core/shapes'
 import {sign,type Surface} from '../core/textures'
 import {buildings} from '../../server/shared/city.mjs'
 import {buildingLocalParts,storey,storeyAt,stairwell,wall,doorHalf,doorTop,type BuildingPart,type Building} from '../../server/shared/buildings.mjs'
 import {random} from '../../server/shared/random.mjs'
 import {firstBuildingDoor} from '../../server/shared/world.mjs'
 import {clerks} from '../../server/shared/center.mjs'
-import {shops,shopAt,shopHeight} from '../../server/shared/shops.mjs'
-import {fixturePaint,buildingFixtures,ceilingFixtures,shopCutBase,hallCutId} from './InteriorLighting'
+import {registerBuilding} from './Ghost'
+import {fixturePaint,buildingFixtures,ceilingFixtures,hallCutId} from './InteriorLighting'
 import {hall,inHall} from '../../server/shared/waterpark.mjs'
 import {merge} from './merge'
 import {addMover} from './cull'
@@ -116,6 +116,8 @@ export class Buildings{
  private prefetchZ=Infinity
  constructor(private readonly scene:T.Scene){
   const root=new T.Group()
+  registerBuilding([],{cutId:hallCutId,x:(hall.x0+hall.x1)/2,z:(hall.z0+hall.z1)/2,w:(hall.x1-hall.x0)/2,d:(hall.z1-hall.z0)/2,
+   yaw:0,top:hall.top+1,floors:[0,hall.floor,hall.top],floorAt:y=>y+.8,inside:(x,_,z)=>inHall(x,z)})
   buildings.forEach((b,i)=>{
    const g=new T.Group();g.position.set(b.x,0,b.z);g.rotation.y=b.yaw;g.userData.cutId=i+1;root.add(g)
    const rand=random(b.seed)
@@ -142,6 +144,7 @@ export class Buildings{
    }
    const left=panel(),right=panel()
    left.children[3].position.x=doorHalf/2-.12;right.children[3].position.x=-doorHalf/2+.12
+   registerBuilding([door],{...b,cutId:i+1,top:b.floors*storey+1.2,floorAt:y=>storeyAt(y)*storey,floors:Array.from({length:b.floors+1},(_,k)=>k*storey)})
    this.doors.push({left,right,open:0,front:b.d-wall/2+.02})
   })
   scene.add(merge(root,40,true))
@@ -613,61 +616,4 @@ export class Buildings{
    }
   }
  }
-}
-// Which building the camera should cut away: the one the player is in (A, below its roof) and
-// the nearest one between the player and the camera (B).
-const tmpBox=new T.Box3(),ray=new T.Ray(),hit=new T.Vector3(),local=new T.Vector3(),dir=new T.Vector3()
-// The see-through building (B) fades in and out; a new one waits until the old one has faded.
-let lastFade=0
-function fadeB(want:number){
- const now=performance.now(),dt=Math.min(.1,(now-lastFade)/1000);lastFade=now
- if(cut.b.value!==want){
-  cut.fade.value=Math.max(0,cut.fade.value-dt*7)
-  if(cut.fade.value<=0||!cut.b.value){cut.b.value=want;cut.fade.value=0}
- } else if(want)cut.fade.value=Math.min(1,cut.fade.value+dt*6)
-}
-// The see-through building's footprint, for leaving out what is inside it (shapes.ts).
-const area=(x:number,z:number,w:number,d:number,c:number,s:number,top:number)=>{
- cut.bArea.value.set(x,z,w,d);cut.bRot.value.set(c,s);cut.bTop.value=top
-}
-export function updateCutaway(x:number,y:number,z:number,toCamera:T.Vector3,enabled:boolean){
- cut.player.value.set(x,y,z)
- const flat=Math.hypot(toCamera.x,toCamera.z)||1
- cut.dir.value.set(toCamera.x/flat,toCamera.z/flat)
- let a=0,b=0,best=Infinity
- for(let i=0;i<buildings.length;i++){
-  const bd=buildings[i],dx=x-bd.x,dz=z-bd.z
-  if(Math.abs(dx)>60||Math.abs(dz)>60)continue
-  const c=Math.cos(bd.yaw),s=Math.sin(bd.yaw),lx=dx*c-dz*s,lz=dx*s+dz*c,top=bd.floors*storey
-  if(Math.abs(lx)<bd.w&&Math.abs(lz)<bd.d&&y<top-.5){a=i+1;cut.floorA.value=storeyAt(y)*storey;continue}
-  if(!enabled)continue
-  // The line from the duck's chest towards the camera, in the building's own frame.
-  local.set(lx,y+1,lz);dir.set(toCamera.x*c-toCamera.z*s,toCamera.y,toCamera.x*s+toCamera.z*c)
-  ray.set(local,dir)
-  tmpBox.min.set(-bd.w,0,-bd.d);tmpBox.max.set(bd.w,top+1.2,bd.d)
-  if(ray.intersectBox(tmpBox,hit)){const t=hit.distanceTo(local);if(t<best&&t<40){best=t;b=i+1;area(bd.x,bd.z,bd.w,bd.d,c,s,top)}}
- }
- // The shops (one storey, not turned) work the same way.
- const inShop=shopAt(x,z)
- for(let i=0;i<shops.length;i++){
-  const s=shops[i],dx=x-s.x,dz=z-s.z,w=s.w??s.r!,d=s.d??s.r!
-  if(Math.abs(dx)>60||Math.abs(dz)>60)continue
-  if(inShop===i&&y<shopHeight-.5){a=shopCutBase+i;cut.floorA.value=0;continue}
-  if(!enabled)continue
-  local.set(dx,y+1,dz);ray.set(local,toCamera)
-  tmpBox.min.set(-w,0,-d);tmpBox.max.set(w,shopHeight+4,d)
-  if(ray.intersectBox(tmpBox,hit)){const t=hit.distanceTo(local);if(t<best&&t<40){best=t;b=shopCutBase+i;area(s.x,s.z,w,d,1,0,shopHeight)}}
- }
- // The water park's indoor hall: two floors (the ground and the mezzanine at hall.floor).
- if(inHall(x,z)&&y<hall.top-.5){a=hallCutId;cut.floorA.value=y>hall.floor-.8?hall.floor:0}
- else if(enabled&&x>hall.x0-60&&x<hall.x1+60&&z>hall.z0-60&&z<hall.z1+60){
-  local.set(x,y+1,z);ray.set(local,toCamera)
-  tmpBox.min.set(hall.x0,0,hall.z0);tmpBox.max.set(hall.x1,hall.top+1,hall.z1)
-  if(ray.intersectBox(tmpBox,hit)){const t=hit.distanceTo(local);if(t<best&&t<40){best=t;b=hallCutId;area((hall.x0+hall.x1)/2,(hall.z0+hall.z1)/2,(hall.x1-hall.x0)/2,(hall.z1-hall.z0)/2,1,0,hall.top)}}
- }
- cut.a.value=enabled?a:0
- if(enabled)fadeB(b)
- else {cut.b.value=0;cut.fade.value=0}
- cut.floorB.value=y
- return a
 }

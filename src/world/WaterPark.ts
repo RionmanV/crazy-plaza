@@ -1,3 +1,4 @@
+import {exteriorCut} from './Ghost'
 import * as T from 'three'
 import {box,cylinder,material,mesh,oval,cutaway,cut,seeGroup,type See} from '../core/shapes'
 import {sign,texture} from '../core/textures'
@@ -418,9 +419,9 @@ function cave(group:T.Group){
 // ---- Indoor hall (실내동) ---------------------------------------------------------------------------
 // Built like the city's buildings (a cut-away, see shapes.ts): while you are inside, everything
 // above your floor goes and the walls on the camera's side drop to their low solid base, so you
-// look into the hall from above with the far walls still standing. Outside, it turns see-through
+// look into the hall from above with the far walls still standing. Outside, only a dim low section remains
 // when it stands between the camera and you. In the 3D view (U) nothing is cut or faded.
-// The roof is not part of the cut-away: three glass vaults that turn half see-through instead.
+// The three glass vaults are a single group hidden by the same section test.
 function buildHall(s:T.Group,scene:T.Scene,roof:T.Group,roofPaints:{glass:T.MeshStandardMaterial;ribs:T.MeshStandardMaterial}){
  const h=hall,root=new T.Group();root.userData.cutId=hallCutId;s.add(root)
  const floors=new T.Group();floors.userData.floor=true;root.add(floors)
@@ -1158,11 +1159,7 @@ export class WaterPark{
    // Under the vault: within its inner walls, anywhere along the tunnel.
    if(fade&&viewer.y<c.height-1)for(let d=c.from;d<=c.to&&!inside;d+=1.5){const p=lazyAt(d);inside=Math.hypot(p.x-viewer.x,p.z-viewer.z)<c.inner+.4}
    for(const m of this.cavePaints){m.opacity=inside?.5:1;m.depthWrite=!inside}
-   // The hall's roof: half see-through from inside, fainter still while the hall hides you.
-   const {glass,ribs}=this.roofPaints
-   const indoors=fade&&cut.a.value===hallCutId,behind=fade&&cut.b.value===hallCutId?cut.fade.value:0
-   ribs.opacity=indoors?.5:1-.75*behind;ribs.depthWrite=ribs.opacity>.99
-   glass.opacity=indoors?.15:.3-.2*behind
+   this.hallRoof.visible=!fade||cut.a.value!==hallCutId&&!exteriorCut(hallCutId)
   }
   if(!near){this.wave.visible=false;return}
   this.time+=dt;waterTime.value=this.time

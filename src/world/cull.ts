@@ -75,7 +75,7 @@ function warmInterior(renderer:T.WebGLRenderer,job:Interior){
   job.meshes=[]
   for(const root of job.objects){
    root.updateWorldMatrix(true,true)
-   root.traverse(object=>{if(object instanceof T.Mesh&&!object.userData.ghostTwin)job.meshes!.push(object)})
+   root.traverse(object=>{if(object instanceof T.Mesh)job.meshes!.push(object)})
   }
  }
  // Upload a limited number of meshes per frame. Furnishings behind walls or in hidden rooms

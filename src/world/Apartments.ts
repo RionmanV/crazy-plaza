@@ -1,9 +1,10 @@
+import {sillHeight} from '../core/BuildingCut'
 import * as T from 'three'
 import {fixturePaint} from './InteriorLighting'
 import {box,cylinder,oval,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
 import {merge} from './merge'
-import {addGhost,fadeOccludingWall} from './Ghost'
+import {behindCutWall,registerBuilding} from './Ghost'
 import type {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {furnish,buildFixture,animateFixture} from './Mansion'
 import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
@@ -39,7 +40,7 @@ type Door={group:T.Group;hold:T.Group;hinge:T.Group;index:number;floor:number;ar
 // ceiling lamps go), like looking into a doll's house.
 type Walls={tall:T.Object3D[][];low:T.Object3D[][][];lamps:T.Object3D[][]}
 type Block={shell:T.Group;lower:T.Group;frame:T.Object3D[];near:T.Object3D[][];rooms:T.Object3D[][];caps:T.Object3D[][];live:T.Group[][];shades:T.Mesh[];doors:Door[];lift:LiftCabin;area:number}&Walls
-const cutHeight=1.1
+const cutHeight=sillHeight
 
 export class Apartments{
  private readonly blocks:(Block|undefined)[]=[]
@@ -106,11 +107,9 @@ export class Apartments{
   }
   scratch.updateMatrixWorld(true)
   const baked:T.Object3D[]=[]
-  const bake=(g:T.Object3D,inner=false)=>{const m=merge(g,1e4);m.userData.ghostInner=inner;shell.add(m);baked.push(m);return m}
-  const bakeInner=(g:T.Object3D)=>bake(g,true)
-  const bakeShell=(g:T.Object3D)=>bake(g)
-  const block={frame:frame.map(bakeShell),near:near.map(row=>row.map(bakeShell)),rooms:rooms.map(row=>row.map(bakeInner)),caps:caps.map(row=>row.map(bakeInner)),
-   tall:tall.map(row=>row.map(bakeInner)),low:low.map(row=>row.map(sections=>sections.map(bakeInner))),lamps:lamps.map(row=>row.map(bakeInner))}
+  const bake=(g:T.Object3D)=>{const m=merge(g,1e4);shell.add(m);baked.push(m);return m}
+  const block={frame:frame.map(bake),near:near.map(row=>row.map(bake)),rooms:rooms.map(row=>row.map(bake)),caps:caps.map(row=>row.map(bake)),
+   tall:tall.map(row=>row.map(bake)),low:low.map(row=>row.map(sections=>sections.map(bake))),lamps:lamps.map(row=>row.map(bake))}
   disposeScratch(scratch)
   // Doors that swing: the entrance (two leaves) and the flats' doors.
   const doors:Door[]=[]
@@ -152,8 +151,9 @@ export class Apartments{
    return buildLanding(landing,y,level?level+'층':'B1')
   })
   const lift={...buildCabin(cabin,landings.length,{height:1.1,first:1.32,gap:.12,light:.075}),landings}
-  for(const g of [...live.flat(),cabin,...shades])g.userData.ghostInner=true
-  addGhost([...baked,root],{x:spot.x,z:spot.z,w:spot.w,d:spot.d,yaw:0,top:H*spot.floors+3.2})
+  for(const door of doors)door.hold.userData.sectionWall=true
+  registerBuilding([...baked,root],{x:spot.x,z:spot.z,w:spot.w,d:spot.d,yaw:0,top:H*spot.floors+3.2,
+   clearance:.05,floors:[...apartmentLevels,H*spot.floors],inside:(x,_,z)=>insideApartment(spot,x,z,-.05)})
   return {...block,shell,lower,live,shades,doors,lift,area:1}
  }
  private part(group:T.Object3D,p:ApartmentPart){
@@ -380,12 +380,11 @@ export class Apartments{
    block.lift.cabin.parent!.visible=true
    const {inside,floor,area,cut}=this.mode(block,spot,x,y,z,riding,showCutaway)
    // In a flat the hall beyond its door shows too, dimmed (like a room you are not in).
-   const nearbyExterior=!inside&&near&&!underground
+   const nearbyExterior=!inside&&near&&!underground&&!behindCutWall({x:spot.x,y:0,z:spot.z})
    const seen=(k:number,a:number)=>nearbyExterior||inside&&(cut?k===floor&&(a===area||a===1)||a===1&&area===1&&k<floor:k===floor)
    block.frame.forEach((g,k)=>g.visible=!inside||!cut||k<=floor)
    block.near.forEach((row,k)=>row.forEach(g=>{
     g.visible=!inside||!cut||k<=floor
-    fadeOccludingWall(g,inside&&cut&&k===floor,x,y,z)
    }))
    block.rooms.forEach((row,k)=>row.forEach((g,a)=>g.visible=seen(k,a)))
    block.live.forEach((row,k)=>row.forEach((g,a)=>g.visible=!underground&&seen(k,a)))
@@ -396,13 +395,11 @@ export class Apartments{
    block.tall.forEach((row,k)=>row.forEach((g,a)=>g.visible=walls(k,a)&&!lowered(k)))
    block.low.forEach((row,k)=>row.forEach((parts,a)=>parts.forEach(g=>{
     g.visible=walls(k,a)&&lowered(k)
-    fadeOccludingWall(g,g.visible,x,y,z)
    })))
    block.lamps.forEach((row,k)=>row.forEach((g,a)=>g.visible=!showCutaway&&seen(k,a)))
    for(const d of block.doors){
     d.group.visible=!underground&&(d.areas[0]<0||d.areas.some(a=>seen(d.floor,a)))
     d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?d.swing:0,10,dt)
-    fadeOccludingWall(d.hold,d.group.visible&&lowered(d.floor),x,y,z,true)
    }
    block.lift.cabin.visible=riding||inside&&(!underground||!!lifts?.[i]&&lifts[i].y<basement+1)
    block.lift.ceiling.visible=!showCutaway||!riding

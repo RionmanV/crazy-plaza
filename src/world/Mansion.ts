@@ -1,8 +1,9 @@
+import {sillHeight} from '../core/BuildingCut'
 import * as T from 'three'
 import {fixturePaint} from './InteriorLighting'
 import {Reflector} from 'three/examples/jsm/objects/Reflector.js'
 import {estates,mansion,mansionRamp,mansionParts,mansionDoors,mansionBaths,mansionLift,mansionLiftPanel,mansionFurniture,mansionBays,mansionFixtures,mansionDesk,mansionStairs,mansionBedroomWall,mansionBedroomOpenings,mansionBookcase,mansionBookcaseDoor,insideMansion,garageGround} from '../../server/shared/mansion.mjs'
-import {addGhost,fadeOccludingWall} from './Ghost'
+import {registerBuilding} from './Ghost'
 import {box,cylinder,oval,textured,mesh} from '../core/shapes'
 import {sign} from '../core/textures'
 import {diningChair,modernBed,modernSofa} from './Furniture'
@@ -28,7 +29,7 @@ const tvSun=new T.MeshBasicMaterial({color:0xffba87})
 // One piece of the 대저택's furniture (also used by the 솔바람 저택, Villas.ts): x, z in room units.
 export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:number;yaw:number;seats:number},x:number,z:number){
  const furniture=new T.Group()
- furniture.userData.ghostInner=true;room.add(furniture);room=furniture
+ room.add(furniture);room=furniture
  if(item.kind==='sofa')modernSofa(room,x,item.y,z,item.yaw,item.w,item.d,item.seats,item.y>0?0xb2b9a6:undefined)
  else if(item.kind==='bed')modernBed(room,x,item.y,z,item.yaw,item.w,item.d,item.seats)
  else if(item.kind==='chair')diningChair(room,x,item.y,z,item.yaw)
@@ -90,7 +91,6 @@ export function furnish(room:T.Object3D,item:{kind:string;y:number;w:number;d:nu
 export function buildFixture(room:T.Object3D,f:{kind:string;x:number;y:number;z:number;yaw?:number},origin:{x:number;z:number},
  out:{aquariumFish:T.Group[];mirrors:{glass:Reflector;x:number;y:number;z:number}[]}){
  const g=new T.Group(),fx=new T.Group()
- g.userData.ghostInner=true
  g.position.set(f.x-origin.x,f.y,f.z-origin.z);room.add(g);g.add(fx);fx.visible=false
  g.rotation.y=f.yaw??0
   if(f.kind==='musicBox'){
@@ -245,7 +245,8 @@ export class Mansion{
   this.fronts.forEach((group,index)=>this.levels[index].add(group))
   this.levels[2].add(this.studyCutaway,this.upperEastGlazing)
   scene.add(root);addMover(root,47)
-  addGhost([root],{x:site.x,z:site.z,w:mansion.w,d:mansion.d,yaw:0,top:mansion.roof+1})
+  this.studyCutaway.userData.sectionWall=true
+  registerBuilding([root],{x:site.x,z:site.z,w:mansion.w,d:mansion.d,yaw:0,top:mansion.roof+1,floors:[0,mansion.upper,mansion.roof],floorAt:y=>y+.18})
   for(const p of mansionParts){
    const x=p.x-mansion.x,z=p.z-mansion.z,h=p.top-p.bottom,y=(p.bottom+p.top)/2
    const group=p.kind==='front'?this.fronts[p.level+1]:this.levels[p.level+1]
@@ -291,7 +292,7 @@ export class Mansion{
      box(group,graphite,x+(across?along:0),y,z+(across?0:along),.09,h,.09)
     }
    }else if(p.kind==='studyWall'){
-    const cut=Math.max(p.bottom,mansion.upper+.93)
+    const cut=Math.max(p.bottom,mansion.upper+sillHeight)
     if(p.bottom<cut)box(group,0x776c62,x,(p.bottom+cut)/2,z,p.w*2,cut-p.bottom,p.d*2).receiveShadow=false
     box(this.studyCutaway,0x776c62,x,(cut+p.top)/2,z,p.w*2,p.top-cut,p.d*2).receiveShadow=false
    }else if(p.kind==='lift'){
@@ -535,12 +536,9 @@ export class Mansion{
   this.slidingShelf.position.z=T.MathUtils.damp(this.slidingShelf.position.z,mansionBookcase.z+(shelfOpen?.37:-.18),14,dt)
   const inside=insideMansion(x,z)&&y<mansion.roof-.22,basement=inside&&garageGround(x,z)<0&&y<-.38
   const upstairs=inside&&y>=mansion.upper-.18
-  fadeOccludingWall(this.studyCutaway,showCutaway&&upstairs,x+dx,y,z+dz)
   this.levels[1].visible=!showCutaway||!basement
   this.levels[2].visible=!showCutaway||!basement&&(!inside||upstairs)
   this.levels[3].visible=!showCutaway||!inside&&!basement
-  for(const [index,front] of this.fronts.entries())fadeOccludingWall(front,showCutaway&&inside&&!basement&&index===(upstairs?2:1),x+dx,y,z+dz)
-  fadeOccludingWall(this.upperEastGlazing,showCutaway&&upstairs,x+dx,y,z+dz)
   this.lamps.forEach((light,i)=>light.intensity=inside&&i===(basement?0:y>=mansion.upper-.18?2:1)?47*(basement?1:night):0)
   this.aquariumFish.forEach((fish,i)=>{
    const phase=now*.00081+i*2.1

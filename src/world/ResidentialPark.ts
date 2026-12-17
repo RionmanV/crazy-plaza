@@ -1,3 +1,4 @@
+import {registerBuilding} from './Ghost'
 import * as T from 'three'
 import {box,cylinder,oval,blob,disposeScratch} from '../core/shapes'
 import {sign} from '../core/textures'
@@ -55,7 +56,9 @@ function exterior(scene:T.Scene,a:BlockSpot){
  box(g,accent,0,3.1,d+1.2,6.2*s,.3,2.7)
  plaque(g,'별빛마을 '+label,0,3.25,d+2.61,5.4*s,.8)
  plaque(g,label,0,h-1.85,d+.32,4*s,1.88)
- return baked(scene,g)
+ const proxy=baked(scene,g)
+ registerBuilding([proxy],{x,z,w,d,yaw:0,top:h+1,floors:[0,h]})
+ return proxy
 }
 function garage(scene:T.Scene,g:Garage){
  const area=new T.Group(),deck=new T.Group(),entry=new T.Group()

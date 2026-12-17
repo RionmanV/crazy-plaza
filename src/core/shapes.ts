@@ -55,70 +55,8 @@ uniform vec3 xPlayer;`)
  m.customProgramCacheKey=()=>'xray2'
  return m
 }
-// Cutaway (like Project Zomboid): buildings are never made see-through. Instead, for the
-// building the player is in (A), everything above the player's storey is not drawn and the
-// walls on the camera's side of the player are cut down to knee-high stubs, so you look into
-// the room from above. A building standing between the camera and a player outside (B) is not
-// cut at all: the whole of it turns evenly see-through (a fine dither that fades in), so it still
-// reads as a building and the duck behind it shows; what is inside it (floors, furniture, inner
-// walls: anything within its footprint less a wall's thickness) is not drawn at all, so only the
-// shell shows, at about 20%. Each merged vertex carries cutInfo =
-// (building id + 1, 1 for floors/stairs that are never cut sideways); see merge.ts.
-export const cut={a:{value:0},b:{value:0},fade:{value:0},floorA:{value:0},floorB:{value:0},player:{value:new T.Vector3(0,-100,0)},dir:{value:new T.Vector2(0,1)},
- // B's footprint (middle x, z, half width, half depth), its turn (cos, sin) and its top.
- bArea:{value:new T.Vector4()},bRot:{value:new T.Vector2(1,0)},bTop:{value:0}}
-// Shader cache key of the cutaway material (merge.ts uses it to tell cut pieces apart).
-export const cutKey='cut2'
-export function cutaway<M extends T.Material>(m:M):M{
- m.side=T.DoubleSide
- // Shadows from the back faces like every other (closed) shape: drawing both sides into the
- // shadow map makes lit walls shade themselves in flickering stripes.
- m.shadowSide=T.BackSide
- m.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,{cutA:cut.a,cutB:cut.b,cutFade:cut.fade,cutFloorA:cut.floorA,cutFloorB:cut.floorB,cutPlayer:cut.player,cutDir:cut.dir,
-   cutBArea:cut.bArea,cutBRot:cut.bRot,cutBTop:cut.bTop})
-  shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
-attribute vec2 cutInfo;
-varying vec2 vCut;
-varying vec3 vCutWorld;`).replace('#include <project_vertex>',`#include <project_vertex>
-vCut=cutInfo;vCutWorld=(modelMatrix*vec4(transformed,1.0)).xyz;`)
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
-varying vec2 vCut;
-varying vec3 vCutWorld;
-uniform float cutA,cutB,cutFade,cutFloorA,cutFloorB,cutBTop;
-uniform vec4 cutBArea;
-uniform vec2 cutBRot;
-uniform vec3 cutPlayer;
-uniform vec2 cutDir;`)
-   .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
- float camSide=dot(vCutWorld.xz-cutPlayer.xz,cutDir);
- float coverage=16.;
- if(vCut.x>.5){
-  if(abs(vCut.x-cutA)<.5){
-   if(vCutWorld.y>cutFloorA+3.25)discard;
-   if(vCut.y<.5&&camSide>.35){
-    if(vCutWorld.y>cutFloorA+1.05)discard;
-    coverage=3.;
-   }
-  }else if(abs(vCut.x-cutB)<.5){
-   vec2 rel=vCutWorld.xz-cutBArea.xy,inB=vec2(rel.x*cutBRot.x-rel.y*cutBRot.y,rel.x*cutBRot.y+rel.y*cutBRot.x);
-   if(cutFade>.4&&abs(inB.x)<cutBArea.z-.6&&abs(inB.y)<cutBArea.w-.6&&vCutWorld.y<cutBTop-.4)discard;
-   coverage=16.-cutFade*13.;
-  }
- }
- if(coverage<16.){
-  ivec2 q=ivec2(mod(gl_FragCoord.xy,4.));
-  int k=q.x+q.y*4;
-  float bayer[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
-  if(bayer[k]>=coverage)discard;
- }`)
-   // Where a wall is cut, its inside shows: paint the cut faces a dark, even colour.
-   .replace('#include <dithering_fragment>',`#include <dithering_fragment>
- if(!gl_FrontFacing)gl_FragColor.rgb=vec3(.2,.19,.18);`)
- }
- m.customProgramCacheKey=()=>cutKey
- return m
-}
+import {cutaway} from './BuildingCut'
+export {cut,cutKey,cutaway} from './BuildingCut'
 export type See=boolean|'cut'
 const seeKey=(see:See)=>see==='cut'?'c':see?'x':''
 const withSee=<M extends T.Material>(m:M,see:See)=>see==='cut'?cutaway(m):see?seeThrough(m):m

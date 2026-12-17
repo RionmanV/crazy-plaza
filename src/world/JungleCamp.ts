@@ -1,3 +1,4 @@
+import {buildBuilding} from './Ghost'
 import * as T from 'three'
 import {box,cylinder,mesh,blob} from '../core/shapes'
 import {camps,tents,treeHouses} from '../../server/shared/terrain.mjs'
@@ -44,11 +45,12 @@ function tent(parent:T.Group,[x,z,color]:number[]){
  box(g,wood,1.79,.23,2.2,.58,.46,.56);lantern(g,1.79,.69,2.2)
 }
 export function campGround(parent:T.Group,scene:T.Scene){
- for(const t of tents)tent(parent,t)
+ for(const t of tents)buildBuilding(scene,{x:t[0],z:t[1],w:2.35,d:1.8,yaw:0,top:2.9,inside:()=>false},parts=>tent(parts,t))
  for(const {x,z} of camps)cylinder(parent,0xaa8064,x,.023,z,4.9,4.9,.045,32).castShadow=false
- return treeHouses.map(({x,y,z},index)=>{
+ treeHouses.forEach(({x,y,z},index)=>buildBuilding(scene,{x,z,w:3.7,d:3.5,yaw:0,top:y+8.8,
+  floors:[y,y+2.9],inside:(px,height,pz)=>height>=y-.4&&Math.abs(px-x)<3.7&&Math.abs(pz-z)<3.65},parts=>{
   const g=new T.Group(),roof=new T.Group()
-  g.position.set(x,y,z);parent.add(g);roof.position.copy(g.position);scene.add(roof)
+  g.position.set(x,y,z);parts.add(g);roof.position.copy(g.position);parts.add(roof)
   cylinder(g,bark,0,-1.25,-1.35,.9,1.38,y+3.5,12)
   const tile=index?0x387166:0xa74932
   for(let i=0;i<9;i++){
@@ -82,6 +84,5 @@ export function campGround(parent:T.Group,scene:T.Scene){
   box(g,wood,2.37,.39,-1.6,1.24,.78,1.01);lantern(g,2.37,1.02,-1.6)
   box(g,0x406358,.85,.02,1.34,2.64,.04,1.98)
   for(const s of [-1,1])box(g,rope,.85,.044,1.34+s*.79,2.63,.015,.093)
-  return {roof,x,z}
- })
+ }))
 }

@@ -8,10 +8,10 @@ import {merge} from './merge'
 import {addMover,showAllCells} from './cull'
 import {bench,campBench,lamp} from './Furniture'
 import {City} from './City'
-import {Buildings,updateCutaway} from './Buildings'
+import {Buildings} from './Buildings'
 import {botShop} from '../../server/shared/botshop.mjs'
 import {dealerShop} from '../../server/shared/dealer.mjs'
-import {buildBuilding,protectView,addGhost,fadeOccludingWall,updateGhosts} from './Ghost'
+import {buildBuilding,registerBuilding,updateSections} from './Ghost'
 import {Shops} from './Shops'
 import {Jungle} from './Jungle'
 import {Swamps} from './Swamps'
@@ -44,7 +44,7 @@ import {Props} from './Props'
 import {stampField,type Stamp} from './stamps'
 import type {PropSnapshot} from '../../server/shared/props.mjs'
 import {campfires} from '../../server/shared/plaza-interactions.mjs'
-import {halfSize,trees,baseMapTrees,firstJungleTree,props,house,houses,houseRoofStyles,pond,arena,market,stalls,bumpers,moveAcross,houseAt,waterDepth,waterSurface,groundAt,fountainSite} from '../../server/shared/world.mjs'
+import {halfSize,trees,baseMapTrees,firstJungleTree,props,house,houses,houseRoofStyles,pond,arena,market,stalls,bumpers,moveAcross,waterDepth,waterSurface,groundAt,fountainSite} from '../../server/shared/world.mjs'
 
 const H=halfSize
 const roofColors=[0xb96550,0x6f8fa8,0x8f9e5b,0xc98a4b]
@@ -58,7 +58,6 @@ export class World {
  observatory!:Observatory
  private fountainWater=new T.Group()
  private fountain!:Fountain
- private insideHouse=-1
  private landscape!:Landscape
  private waterways!:Waterways
  private waterpark!:WaterPark
@@ -77,8 +76,7 @@ export class World {
  winter!:WinterScene
  private christmas!:ChristmasTree
  private mapObjects:T.Object3D[]=[]
- // Per house: the cut-away part (upper walls, roof) and the hinged door.
- private cutaways:T.Object3D[][]=[]
+ // Hinged doors use the same building section as the walls.
  private doors:T.Group[]=[]
  private buildings!:Buildings
  private shops!:Shops
@@ -150,7 +148,6 @@ export class World {
   await step(.9,'눈을 덮는 중…')
   this.mapObjects=scene.children.slice(sceneStart).filter(object=>!(object instanceof T.Light)&&object!==this.fountainWater)
   for(const object of this.mapObjects)if(object!==this.christmas.root)snowCoat(object)
-  for(const object of this.mapObjects)if(!object.userData.ghostActor)protectView(object)
   this.winter=new WinterScene(scene)
   this.interiorLights=new InteriorLighting(scene)
   scene.add(this.entranceHint.mesh)
@@ -366,28 +363,27 @@ export class World {
   const g=new T.Group();g.position.set(x,0,z);s.add(g)
   const floor=new T.Group(),base=new T.Group()
   floor.position.copy(g.position);base.position.copy(g.position)
-  floor.userData.ghostInner=true;base.userData.ghostShell=true
   this.scene.add(floor,base);addMover(floor,5);addMover(base,5)
   box(floor,0xd8b98c,0,.03,0,w*2-.3,.06,d*2-.3)
   box(floor,0xd98b74,.1,.07,.35,2.3,.02,1.6)
   const segments:[number,number,number,number][]=[
    [0,-d+.1,w*2,.2],[-w+.1,0,.2,d*2],[w-.1,0,.2,d*2],
    [(-w+left)/2,d-.1,left+w,.2],[(right+w)/2,d-.1,w-right,.2]]
-  const lower=segments.map(([sx,sz,sw,sd])=>box(base,wallColor,sx,.5,sz,sw,1,sd))
+  segments.forEach(([sx,sz,sw,sd])=>box(base,wallColor,sx,.5,sz,sw,1,sd))
   box(base,0xc99a6b,0,.06,d-.1,w*2+.04,.12,.24)
   // Furniture (bed, dresser, table, stools) is drawn by prop(), so it can be knocked about.
   // Outside: stepping stones to the door, a mailbox, a flower box.
   for(let k=0;k<3;k++)cylinder(g,0xd9cbb2,doorX+(k%2?.15:-.1),.03,d+.8+k*.8,.38,.42,.06,9)
   cylinder(g,0x6e5a48,w-.3,.45,d+1.1,.06,.06,.9,6)
   box(g,0xd06b55,w-.3,.98,d+1.1,.32,.26,.5)
-  box(g,0xa87051,1.3,.92,d+.12,1.5,.22,.26)
-  for(let k=0;k<4;k++)oval(g,[0xf4979d,0xffd06e,0xf8e5b5,0xdac0ea][(k+index)%4],.8+k*.34,1.1,d+.12,.13,.1,.12)
+  box(base,0xa87051,1.3,.92,d+.12,1.5,.22,.26)
+  for(let k=0;k<4;k++)oval(base,[0xf4979d,0xffd06e,0xf8e5b5,0xdac0ea][(k+index)%4],.8+k*.34,1.1,d+.12,.13,.1,.12)
 
-  const cut=new T.Group();cut.userData.ghostShell=true;cut.position.copy(g.position);this.scene.add(cut);addMover(cut,6)
+  const cut=new T.Group();cut.position.copy(g.position);this.scene.add(cut);addMover(cut,6)
   const upper=segments.map(([sx,sz,sw,sd])=>{
    const wall=new T.Group();cut.add(wall);box(wall,wallColor,sx,2,sz,sw,2,sd);return wall
   })
-  const lintel=box(cut,wallColor,doorX,2.55,d-.1,doorHalf*2,.9,.2)
+  box(cut,wallColor,doorX,2.55,d-.1,doorHalf*2,.9,.2)
   // Windows: front and the right side (the side the camera sees).
   box(upper[4],0xffefc7,1.3,1.72,d+.02,1.4,1.1,.12)
   box(upper[4],0x88bcbb,1.3,1.72,d+.06,1.18,.88,.08)
@@ -403,9 +399,7 @@ export class World {
   box(door,0x678d83,doorHalf,1.05,0,doorHalf*2-.04,2.1,.12)
   box(door,0x5a7c73,doorHalf,1.55,.07,doorHalf*2-.4,.7,.03)
   oval(door,0xecc782,doorHalf*2-.25,1,.1,.07,.07,.07)
-  door.userData.ghostShell=true
-  this.cutaways.push([...lower,...upper,lintel,roofing])
-  addGhost([floor,base,cut,door],{x,z,w:w+.4,d:d+.3,yaw:0,top:4.9,house:index})
+  registerBuilding([floor,base,cut,door],{x,z,w,d,yaw:0,top:4.9,floors:[0,house.wallTop],house:index})
  }
  private districts(s:T.Object3D){
   for(let i=0;i<13;i++){
@@ -517,24 +511,11 @@ export class World {
   this.dealerShop.setViewer(x,y,z,showCutaway)
   if(showCutaway)xray.player.value.set(x,y,z)
   else xray.player.value.set(0,-1000,0)
-  const room=updateCutaway(x,y,z,xray.toCamera.value,showCutaway)
+  const room=updateSections(x,y,z,xray.toCamera.value,showCutaway)
   this.actorFloorView=showCutaway?cutawayActorView(room,x,y,z):undefined
   this.buildings.setInterior(room<shopCutBase?room:0,y,x,z)
   this.interiorLights.setRoom(room,y,x,z)
-  const inside=showCutaway&&y<house.wallTop-.5?houseAt(x,z):-1
-  if(this.insideHouse!==inside){
-   if(this.insideHouse>=0){
-    for(const wall of this.cutaways[this.insideHouse])fadeOccludingWall(wall,false,x,y,z)
-    fadeOccludingWall(this.doors[this.insideHouse],false,x,y,z)
-   }
-   this.insideHouse=inside
-  }
-  if(inside>=0){
-   for(const wall of this.cutaways[inside])fadeOccludingWall(wall,true,x,y,z)
-   fadeOccludingWall(this.doors[inside],true,x,y,z,true)
-  }
-  const ghostedHouse=updateGhosts(x,y,z,xray.toCamera.value,showCutaway)
-  this.props?.hideHouseInterior(ghostedHouse)
+  this.props?.updateHouseVisibility()
  }
  // Where the picture is seen from and how far it reaches (main.ts: the top view around where it
  // looks, the 3D view and the 전망대 telescope much further). Things that are hidden or stop moving

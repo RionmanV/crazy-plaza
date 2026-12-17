@@ -13,6 +13,14 @@ export function plain(m:T.Material):m is T.MeshStandardMaterial{
 }
 const isSee=(m:T.Material)=>m.customProgramCacheKey?.()==='xray2'
 const isCut=(m:T.Material)=>m.customProgramCacheKey?.()===cutKey
+// Decorations under a cutId inherit the building rules even when their
+// material was originally made for an ordinary prop.
+const sectionPaints=new WeakMap<T.MeshStandardMaterial,T.MeshStandardMaterial>()
+function sectionPaint(m:T.MeshStandardMaterial){
+ let painted=sectionPaints.get(m)
+ if(!painted){painted=cutaway(m.clone());sectionPaints.set(m,painted)}
+ return painted
+}
 // The building a cut piece belongs to (userData.cutId on an ancestor) and whether it is a floor.
 function cutOf(o:T.Object3D){
  let floor=0,owner:T.Object3D|null=o
@@ -51,9 +59,12 @@ export function merge(source:T.Object3D,cell=30,cull=false){
   const geometry=object.geometry as T.BufferGeometry
   const keep=['position','normal','xBoxMin','xBoxMax','cutInfo',...(material.map||material.alphaMap?['uv']:[]),...(material.vertexColors?['color']:[])]
   const fill:Piece['fill']={}
-  const see=isSee(material),cut=isCut(material)
+  const see=isSee(material),[id,floor]=cutOf(object)
+  if(id&&!see&&!isCut(material)&&!material.userData.indoorFixture&&material instanceof T.MeshStandardMaterial)
+   material=sectionPaint(material)
+  const cut=isCut(material)
   if(see){const {min,max}=boxOf(object);fill.xBoxMin=new Float32Array(min.toArray());fill.xBoxMax=new Float32Array(max.toArray())}
-  if(cut){const [id,floor]=cutOf(object);fill.cutInfo=new Float32Array([id,floor])}
+  if(cut)fill.cutInfo=new Float32Array([id,floor])
   if(plain(material)){
    const {r,g,b}=material.color;fill.color=new Float32Array([r,g,b])
    material=cut?paintedCut:see?paintedSee:painted

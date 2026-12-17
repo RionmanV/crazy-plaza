@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {addGhost,fadeOccludingWall} from './Ghost'
+import {registerBuilding} from './Ghost'
 import {box,cylinder,oval} from '../core/shapes'
 import {sign} from '../core/textures'
 import {villaSpots,villaParts,villaSize,villaFurniture,villaFixtures,villaDoors,villaPole,villaHomes,villaAt,villaLevel,villaAttic,type VillaPart} from '../../server/shared/villas.mjs'
@@ -37,8 +37,8 @@ export class Villas{
  }
  private build(scene:T.Scene,v:{x:number;z:number},i:number):Villa{
   const look=looks[i%looks.length],root=new T.Group();root.position.set(v.x,0,v.z);scene.add(root)
-  addGhost([root],{x:v.x,z:v.z,w:villaSize.w,d:villaSize.d,yaw:0,top:villaSize.roof+1})
-  const levels=[0,1,2,3].map(()=>{const all=new T.Group(),front=new T.Group(),east=new T.Group();all.add(front,east);root.add(all);return {all,front,east}})
+  registerBuilding([root],{x:v.x,z:v.z,w:villaSize.w,d:villaSize.d,yaw:0,top:R+villaSize.attic,floors:[0,U,R,R+villaSize.attic],floorAt:y=>y+.3})
+  const levels=[0,1,2,3].map(()=>{const all=new T.Group(),front=new T.Group(),east=new T.Group();front.userData.sectionWall=east.userData.sectionWall=true;all.add(front,east);root.add(all);return {all,front,east}})
   // The ground floor's boards, a doormat, the pole's landing cushion.
   box(levels[0].all,0xc89f74,0,.03,0,W*2-.3,.06,D*2-.3).castShadow=false
   box(levels[0].all,0x8a5a3c,-3,.065,D+.55,1.8,.02,.9).castShadow=false
@@ -153,12 +153,9 @@ export class Villas{
    const inAttic=inside&&level===2&&x-villa.root.position.x>villaAttic.left&&x-villa.root.position.x<villaAttic.right&&z-villa.root.position.z<villaAttic.front
    villa.levels.forEach((l,k)=>{
     l.all.visible=!inside||k<=level||k===3&&level===2&&!inAttic
-    fadeOccludingWall(l.front,inside&&k===level,x,y,z)
-    fadeOccludingWall(l.east,inside&&k===level,x,y,z)
    })
    for(const d of villa.doors){
     d.hinge.rotation.y=T.MathUtils.damp(d.hinge.rotation.y,doors[d.index]?-Math.PI/2:0,10,dt)
-    fadeOccludingWall(d.hinge,inside&&villaLevel(d.hinge.parent!.position.y)===level,x,y,z,true)
    }
   })
   this.effects.forEach((effect,i)=>{

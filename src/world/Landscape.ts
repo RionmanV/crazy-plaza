@@ -152,7 +152,6 @@ function bridgeDeck(group:T.Group,bridge:Bridge){
 }
 
 export class Landscape {
- private roofs:ReturnType<typeof campGround>
  private time=0
  private readonly rotor=new T.Group()
  private readonly windStreaks:T.Mesh[]=[]
@@ -214,7 +213,7 @@ export class Landscape {
     if(j%3===0)for(let k=0;k<3;k++)cylinder(staticParts,0x968d58,x+k*.08,.36,z,.025,.034,.73+(.1*k),5)
    }
   }
-  this.roofs=campGround(staticParts,scene)
+  campGround(staticParts,scene)
   const {x,z}=windmill
   cylinder(staticParts,0xdcc69d,x,2.32,z,.92,windmill.r,4.64,12)
   cylinder(staticParts,0x9b665b,x,5.31,z,0,1.14,1.35,12)
@@ -283,7 +282,6 @@ export class Landscape {
   }
  }
  update(dt:number,x:number,z:number,sees:(x:number,z:number,r:number)=>boolean=(px,pz,r)=>Math.hypot(x-px,z-pz)<r){
-  for(const hut of this.roofs)hut.roof.visible=sees(hut.x,hut.z,180)&&Math.hypot(x-hut.x,z-hut.z)>7.5
   this.time+=dt
   this.rotor.rotation.z-=dt*.87
   for(const [i,streak] of this.windStreaks.entries()){

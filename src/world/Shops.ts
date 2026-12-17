@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {box,cylinder,oval,textured,material,cutaway,type See} from '../core/shapes'
 import {sign} from '../core/textures'
-import {shops,shopWalls,shopKinds,shopWall,shopHeight,shopDoorHalf,octagonSide,shopPoint,type Shop} from '../../server/shared/shops.mjs'
+import {registerBuilding} from './Ghost'
+import {shops,shopAt,shopWalls,shopKinds,shopWall,shopHeight,shopDoorHalf,octagonSide,shopPoint,type Shop} from '../../server/shared/shops.mjs'
 import {Player} from '../character/Player'
 import {woodHammerModel} from '../weapons/HammerModel'
 import {shopFinish} from './ShopDetails'
@@ -25,6 +26,7 @@ export class Shops{
  constructor(scene:T.Scene){
   const root=new T.Group()
   shops.forEach((shop,i)=>{
+   const start=this.merchants.length
    // Built in the shop's own frame and turned half round (see shops.mjs).
    const g=new T.Group();g.position.set(shop.x,0,shop.z);g.rotation.y=Math.PI;g.userData.cutId=shopCutBase+i;root.add(g)
    if(shop.kind==='gacha')this.gacha(g,shop);else this.mart(g,shop)
@@ -37,6 +39,10 @@ export class Shops{
    scene.add(merchant.root);this.merchants.push(merchant)
    const label=new T.Sprite(new T.SpriteMaterial({map:(sign(shopKinds[shop.kind].merchant,'#3c5a48','#fff3d6',256,64).map as T.Texture),depthTest:true}))
    label.scale.set(1.6,.4,1);label.position.set(0,2.05/.8,0);label.renderOrder=3;merchant.root.add(label)
+   const actors=this.merchants.slice(start).map(m=>m.root)
+   for(const actor of actors)actor.userData.ghostActor=true
+   registerBuilding(actors,{cutId:shopCutBase+i,x:shop.x,z:shop.z,w:shop.w??shop.r!,d:shop.d??shop.r!,yaw:0,
+    top:shopHeight+4,floors:[0,shopHeight],inside:(x,_,z)=>shopAt(x,z)===i})
   })
   scene.add(merge(root,30,true))
  }

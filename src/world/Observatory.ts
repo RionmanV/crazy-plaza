@@ -3,7 +3,7 @@ import * as T from 'three'
 import {observatory,observatoryLevels,observatoryRing,observatoryScopes} from '../../server/shared/observatory.mjs'
 import {buildCabin,buildLanding,animateLift,type LiftCabin} from './LiftCabin'
 import type {MansionElevator} from '../net/Network'
-import {addGhost} from './Ghost'
+import {registerBuilding} from './Ghost'
 import {box,cylinder,mesh,material} from '../core/shapes'
 import {sign} from '../core/textures'
 import {addMover} from './cull'
@@ -31,7 +31,8 @@ export class Observatory{
   this.root.position.set(x,0,z)
   this.root.add(this.lobbyRoof,this.shaft,this.gallery,this.terrace,this.cabin)
   scene.add(this.root)
-  addGhost([this.root],{x:observatory.x,z:observatory.z,w:observatory.gallery+.5,d:observatory.gallery+.5,yaw:0,top:observatory.roof})
+  registerBuilding([this.root],{x,z,w:gallery,d:gallery,yaw:0,top:mast,floors:[0,deck,roof],round:true,floorAt:y=>y+.18,
+   inside:(px,y,pz)=>Math.hypot(px-x,pz-z)<(y>=deck-.18?gallery:lobby)})
   addMover(this.root,mast+2)
 
   cylinder(this.root,0xc9bba4,0,.025,0,lobby+.90,lobby+.90,.055,ringSegments)

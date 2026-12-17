@@ -94,6 +94,7 @@ import {prepareShaders} from './core/SteadyLights'
 import {PlazaMusic} from './core/PlazaMusic'
 import {renderCulled,addMover,warmCells,onWarm,warmRush,warmedNear} from './world/cull'
 import {loadingProgress,loadingDone,nextPaint} from './ui/Loading'
+import {behindCutWall} from './world/Ghost'
 import type {FloorMarker} from './world/CutawayActors'
 import {hasJetSet,jetSet} from '../server/shared/apparel.mjs'
 import {villaFixtures} from '../server/shared/villas.mjs'
@@ -1652,7 +1653,7 @@ renderer.setAnimationLoop((now:number)=>{
   const at=remote.avatar.root.position,marker=world.actorFloorMarker(at)
   if(marker)marker.height=groundAt(at.x,at.z,marker.height+.18,network.doors)+.13
   remote.floorMarker=marker
-  remote.avatar.root.visible=!marker&&!inWardrobe(snapshot)&&(snapshot.car??-1)<0&&!cars.isCamperRising(snapshot.id)
+  remote.avatar.root.visible=!marker&&!behindCutWall(at)&&!inWardrobe(snapshot)&&(snapshot.car??-1)<0&&!cars.isCamperRising(snapshot.id)
  }
  const placeLabel=(element:HTMLElement,at:T.Vector3,snapshot?:PlayerSnapshot,floorHeight?:number)=>{
   projected.copy(at);projected.y+=(snapshot?.jetBall?1.51:2.06)*duckScale
@@ -1660,7 +1661,7 @@ renderer.setAnimationLoop((now:number)=>{
   const riding=floorHeight===undefined&&car>=0&&cars.labelPosition(car,seatIndex,projected)
   if(floorHeight!==undefined)projected.y=floorHeight
   projected.project(camera.active)
-  element.hidden=Math.abs(projected.x)>1||Math.abs(projected.y)>1||projected.z>1
+  element.hidden=behindCutWall(at)||Math.abs(projected.x)>1||Math.abs(projected.y)>1||projected.z>1
   element.style.left=((projected.x+1)*innerWidth/2)+'px'
   element.style.top=((1-projected.y)*innerHeight/2-(riding?seatIndex*17:0))+'px'
   element.classList.toggle('car-label',riding)
@@ -1703,9 +1704,11 @@ renderer.setAnimationLoop((now:number)=>{
  // The center's bots: name tags only while you are inside on the ground floor (walls hide them otherwise).
  const inCenter=insideBuilding(center,pos.x,pos.z)&&pos.y<storey-.5
  for(const {bot,label} of clerkBots){
+  bot.root.visible=!behindCutWall(bot.root.position)
   bot.animate(dt,false)
   if(jarvisOn||!inCenter)label.hidden=true;else placeLabel(label,bot.root.position)
  }
+ dealerView.bot.root.visible=!behindCutWall(dealerView.bot.root.position)
  dealerView.bot.animate(dt,false)
  if(traderView){
   traderView.duck.animate(dt,false)
