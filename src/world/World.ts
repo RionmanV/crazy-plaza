@@ -34,6 +34,7 @@ import {BusStops} from './BusStops'
 import {BoardCafe} from './BoardCafe'
 import {BotShop} from './BotShop'
 import {DealerShop,NapCarpet} from './DealerShop'
+import {EntranceHint} from './EntranceHint'
 import {Halls} from './Halls'
 import {Villas} from './Villas'
 import {Apartments} from './Apartments'
@@ -52,6 +53,7 @@ const cone=new T.ConeGeometry(1,1,7),yAxis=new T.Vector3(0,1,0)
 const rock=new T.IcosahedronGeometry(1,0)
 
 export class World {
+ private entranceHint=new EntranceHint()
  mansion?:Mansion
  observatory!:Observatory
  private fountainWater=new T.Group()
@@ -151,6 +153,7 @@ export class World {
   for(const object of this.mapObjects)if(!object.userData.ghostActor)protectView(object)
   this.winter=new WinterScene(scene)
   this.interiorLights=new InteriorLighting(scene)
+  scene.add(this.entranceHint.mesh)
   await step(1,'맵 완성')
  }
  // The atlas is a true orthographic render of the fixed scenery, with +z down on the map. Areas
@@ -509,6 +512,7 @@ export class World {
   showFixtures(uView)
   this.viewerX=x;this.viewerY=y;this.viewerZ=z
   this.showCutaway=showCutaway
+  this.entranceHint.update(x,y,z,xray.toCamera.value,showCutaway&&!uView)
   this.halls.setViewer(x,y,z,showCutaway)
   this.dealerShop.setViewer(x,y,z,showCutaway)
   if(showCutaway)xray.player.value.set(x,y,z)
