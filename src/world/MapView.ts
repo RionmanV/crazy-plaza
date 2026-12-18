@@ -1,3 +1,4 @@
+import {mine} from '../../server/shared/mining.mjs'
 import {villageHomes} from '../../server/shared/realty.mjs'
 import {halfSize,maxHealth,obstacles,regions,pond,arena,market,houses,house,roads} from '../../server/shared/world.mjs'
 import {blocks,garages,park as centralPark,rampPoint,rampLength} from '../../server/shared/residential.mjs'
@@ -189,6 +190,7 @@ export class MapView {
    ctx.save();ctx.translate(b.x,b.z);ctx.rotate(-b.yaw);ctx.fillStyle='#99724f'
    ctx.fillRect(-b.w,-b.d,b.w*2,b.d*2);ctx.restore()
   }
+  mark(mine.x,mine.z,18,'#947760');mark(mine.x,mine.z,7,'#ffda6c')
   for(const l of lakes)mark(l.x,l.z,l.r,river.color)
 
   for(const {x,z,yaw,width,length} of bridges){
@@ -350,7 +352,7 @@ export class MapView {
    ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.lineWidth=3
    // Names that would overlap one already written are left out; zooming in brings them back.
    const taken:number[][]=[]
-   for(const r of regions){
+   for(const r of [{...mine,label:'돌빛 광산'},...regions]){
     const [lx,ry]=at(r.x,r.z),ly=ry-12,w=ctx.measureText(r.label).width/2+3
     if(lx<-w||lx>size+w||ly<0||ly>size+8)continue
     if(taken.some(([ax,ay,aw])=>Math.abs(ax-lx)<aw+w&&Math.abs(ay-ly)<15))continue

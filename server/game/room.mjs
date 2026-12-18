@@ -1,3 +1,4 @@
+import {ores,rollOre,atRock,miningMs} from '../shared/mining.mjs'
 import {canReach} from './contact.mjs'
 import {gearNames} from '../shared/gear.mjs'
 import {createRepulsors} from './repulsor.mjs'
@@ -334,6 +335,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const owned=new Set((account?.owned?.length?account.owned:starterWeapons).filter(w=>Object.hasOwn(weapons,w)))
   return {token,repulsorReady:0,repulsorTotal:0,repulsorHeld:false,repulsorPressAt:null,fireFlash:0,gold:account?.gold??null,tool:'',hookReady:0,arrowReady:0,id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
+   oreBag:account?.outdoor?.ores??{},mining:null,
    tipsFriend:account?.outdoor?.tips_friend===true,hideBag:{tiger:account?.outdoor?.tiger??0,leopard:account?.outdoor?.leopard??0,bear:account?.outdoor?.bear??0},
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
  }
@@ -1191,6 +1193,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function personalEntry(entry,p,viewer,time){
   if(!personalTo(p,viewer))return entry
   const out={...entry}
+  if(p.mining)out.miningLeft=Math.max(0,p.mining.end-time)
+  if(p===viewer&&Object.keys(p.oreBag??{}).length)out.oreBag=p.oreBag
   if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=(p.hideBag?.tiger??0)+(p.hideBag?.leopard??0)+(p.hideBag?.bear??0);out.hideBag=p.hideBag}
   if(p.wildlife)out.lootable=!!p.respawnAt&&p.lootable&&p.lootOwner===(viewer.uid??viewer.id)
   if(p.npc==='aiduck'&&ducks)out.aiduck=ducks.viewOf(p,viewer)
@@ -2247,6 +2251,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.interactReady=time+500;return
   }
   const {kind,id}=target
+  if(kind==='mine'||kind==='oreDealer'){
+   if(player.mining||miningBusy.has(player.uid)||player.flying)return
+   player.interactReady=time+400
+   if(!player.uid||!phoneStore?.mineOre||!phoneStore.sellOre)return reply(player,'광산을 이용하려면 계정으로 입장해 주세요.')
+   if(kind==='oreDealer')void oreTrade(player,true)
+   else player.mining={x:player.x,z:player.z,end:time+miningMs}
+   return
+  }
   if(kind==='wildlifeLoot'){collectWildlife(player,[...players.values()].find(p=>p.number===id));player.interactReady=time+600;return}
   if(kind==='hideTrader'){player.interactReady=time+650;return}
   if(kind==='talk'){
@@ -2311,6 +2323,38 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(open[index] && [...players.values()].some(p=>!p.respawnAt && (door.bottom===undefined?p.y<doorTop:Math.abs(p.y-door.bottom)<1) && inDoorway(door,p.x,p.z)))return
   open[index]=open[index]?0:1
  }
+ // 광산: one accepted interaction starts one job. The server alone picks and credits the ore.
+ const miningBusy=new Set()
+ async function oreTrade(p,selling){
+  const uid=p.uid
+  if(miningBusy.has(uid)||selling&&spending.has(uid))return
+  miningBusy.add(uid)
+  if(selling)spending.add(uid)
+  try{
+   const id=selling?null:rollOre(Math.random())
+   const result=selling?await phoneStore.sellOre(uid):await phoneStore.mineOre(uid,id)
+   if(!result)return reply(p,selling?'판매할 광물이 없어요.':'이 광물의 가방이 가득 찼어요.')
+   for(const other of players.values())if(other.uid===uid)other.oreBag=selling?result.bag:result
+   if(selling){
+    setGold(uid,result.gold)
+    reply(p,`광물 ${result.count}개 판매 · +${result.earned}G`)
+   }else reply(p,`${ores[id].weight<=10?'희귀 발견! ':''}${ores[id].name} 1개 획득 · ${ores[id].price}G`)
+  }catch{reply(p,'광물을 처리하지 못했어요. 다시 시도해 주세요.')}
+  finally{miningBusy.delete(uid);if(selling)spending.delete(uid)}
+ }
+ function tickMine(time){
+  for(const p of players.values()){
+   const job=p.mining
+   if(!job)continue
+   if(p.respawnAt||p.car>=0||p.bus>=0||p.flying||!atRock(p)||Math.hypot(p.x-job.x,p.z-job.z)>.85){
+    p.mining=null
+    reply(p,'채굴이 취소됐어요.')
+   }else if(time>=job.end){
+    p.mining=null
+    void oreTrade(p,false)
+   }
+  }
+ }
  function tick() {
   const time=now(),dt=Math.min(.055,Math.max(0,(time-lastTick)/1000))
   const waveFront=parkWave(time%wavePeriod)
@@ -2368,6 +2412,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   taxis?.tick(time,dt)
   buses?.tick(time,dt)
   ducks?.tick(time,dt)
+  tickMine(time)
   tendOwnedCars(time)
   tendParking(time)
   tendOwners(time)

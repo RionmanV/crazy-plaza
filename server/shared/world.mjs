@@ -1,3 +1,4 @@
+import {mine,ridge,dealer} from './mining.mjs'
 import {center} from './center.mjs'
 import {dungeon,dungeonYard,dungeonBraziers,dungeonRocks} from './dungeon.mjs'
 import {springs,halfSize,roads,isNearRoad,terrainRegions,ledges,boulders,bounceAt,bouncePadTop,mudAt,riverFlow,inCircle,windField,camp,camps,treeHouses,tents,windmill,lakes,lakeBank,lakeDocks,gateway,river,onBridge,trampolinePark,stepPiano,stage,carousel,maze,flowerClock,waterGarden,bridges,playground,playOffsets,swingFrame,seesaw,roundabout} from './terrain.mjs'
@@ -431,6 +432,9 @@ export const buildingSolids = buildings.map(b=>buildingParts(b))
 // The sunken water of the river and lakes (riverLevel), and the docks' decks just above it.
 const waterLevel=-1.8,dockTop=waterLevel+.3
 export const obstacles = [
+ {x:mine.x,z:mine.z-11.4,w:2.95,d:1.2,top:4.8},
+ {x:mine.x,z:mine.z-7.6,w:1.15,d:1.25,top:1.85},
+ ...ridge,{...mine,top:4.8},{...dealer,w:2.55,d:1.35,top:3.6},
  // The fountain at the road crossing: the basin up to its rim, the column and upper bowl above it
  // (as tall as they are drawn, so nothing invisible stands over it).
  {...fountainSite,r:2.1,top:.66},{...fountainSite,r:.98,top:2.17},

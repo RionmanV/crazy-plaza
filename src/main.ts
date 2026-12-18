@@ -45,6 +45,8 @@ import {NpcAvatar,DummyModel,BotModel} from './character/NpcModels'
 import {SlimeModel,GolemModel} from './character/MonsterModels'
 import {WildcatModel} from './character/WildcatModel'
 import {TaxiMeter} from './ui/TaxiMeter'
+import {mine,oreValue} from '../server/shared/mining.mjs'
+import {buildMine} from './world/Mine'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
 import {connectNetNotice,connectNetDebug} from './ui/NetStatus'
@@ -582,6 +584,9 @@ const dealerView=(()=>{
  return {bot,label}
 })()
 // 정글 잡화상: a duck in a straw hat behind the stall's counter, drawn on each screen only.
+const quarry=buildMine(scene)
+const oreLabel=document.createElement('span')
+oreLabel.className='npc-label';oreLabel.textContent='광물 매입상';oreLabel.hidden=true;labels.append(oreLabel)
 const traderView=hideTrader?(()=>{
  const duck=new Player({animal:'duck',color:2});duck.setClothing({hat:'straw'})
  duck.root.position.set(hideTrader.x-1.05,0,hideTrader.z);duck.root.rotation.y=Math.PI/2;scene.add(duck.root)
@@ -1074,6 +1079,7 @@ renderer.setAnimationLoop((now:number)=>{
  if(self?.failedCast&&self.failedSeq!==undefined&&self.failedSeq!==lastFailedCast){
   lastFailedCast=self.failedSeq;loadout.refund(self.failedCast)
  }
+ inventory.setOres(self?.oreBag)
  inventory.setHides(self?.hideBag??{tiger:0,leopard:0,bear:0});if(hideShop.open)hideShop.setBag(self?.hideBag??{tiger:0,leopard:0,bear:0})
  const inBus=(self?.bus??-1)>=0&&(self?.car??-1)<0
  // The big map wants the mouse too (dragging, zooming, pins), like the 가방.
@@ -1725,6 +1731,10 @@ renderer.setAnimationLoop((now:number)=>{
  }
  dealerView.bot.root.visible=!behindCutWall(dealerView.bot.root.position)
  dealerView.bot.animate(dt,false)
+ const mineDistance=Math.hypot(pos.x-mine.x,pos.z-mine.z)
+ quarry.update(mineDistance,dt,network.players)
+ if(jarvisOn||mineDistance>32)oreLabel.hidden=true
+ else placeLabel(oreLabel,quarry.duck.root.position,undefined,4.2)
  if(traderView){
   traderView.duck.animate(dt,false)
   const near=Math.hypot(pos.x-traderView.duck.root.position.x,pos.z-traderView.duck.root.position.z)<26
@@ -1952,6 +1962,8 @@ renderer.setAnimationLoop((now:number)=>{
   else if(target?.kind==='talk')promptText.textContent='시민봇과 대화'
   else if(target?.kind==='npc')promptText.textContent=(network.players.find(p=>p.npc==='custom'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)?.name??'NPC')+'와 대화'
   else if(target?.kind==='wildlifeLoot')promptText.textContent='가죽 챙기기'
+  else if(target?.kind==='mine')promptText.textContent=self?.miningLeft?'채굴 중 · '+(self.miningLeft/1000).toFixed(1)+'초':'광물 캐기 · 3초'
+  else if(target?.kind==='oreDealer')promptText.textContent=oreValue(self?.oreBag)?'광물 전부 팔기 · +'+oreValue(self?.oreBag)+'G':'광물 매입상 · 판매할 광물 없음'
   else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 팔기'
   else if(target?.kind==='grandma')promptText.textContent='코코아 할머니와 이야기'
   else if(target?.kind==='food'){const stall=foodStalls[target.id];promptText.textContent=stall?`${stall.name}에게 ${foodNames[stall.food as keyof typeof foodNames]} 받기 (무료)`:''}

@@ -1,0 +1,9 @@
+export const mine:{x:number;z:number;r:number},dealer:{x:number;z:number},miningMs:number
+export const ridge:{x:number;z:number;r:number;top:number}[]
+export type Ore='coal'|'copper'|'silver'|'gold'|'ruby'|'diamond'
+export type OreBag=Partial<Record<Ore,number>>
+export const ores:Record<Ore,{name:string;weight:number;price:number;color:number}>
+export const oreIds:Ore[]
+export function oreValue(bag?:OreBag):number
+export function rollOre(random:number):Ore
+export function atRock(p:{x:number;y?:number;z:number}):boolean

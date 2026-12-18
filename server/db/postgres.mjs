@@ -1,3 +1,4 @@
+import {oreIds,oreValue} from '../shared/mining.mjs'
 // Only the backend receives a database connection. Browser requests never contain SQL.
 import {weapons,weaponProgress,starThresholds} from '../shared/weapons.mjs'
 import {attendanceRewards,attendanceDay,attendanceState} from '../shared/attendance.mjs'
@@ -44,9 +45,11 @@ export function postgresStore(pool) {
   async saveNpc(id,def) {const row=(await pool.query('SELECT plaza.save_npc($1,$2) AS id',[id??null,JSON.stringify(def)])).rows[0];return row.id==null?null:Number(row.id)},
   async saveClerkQuests(host,def){return (await pool.query('SELECT plaza.save_clerk_quests($1,$2) AS id',[host,JSON.stringify(def)])).rows[0].id},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
+  async mineOre(uid,id){return (await pool.query('SELECT plaza.mine_ore($1,$2) AS bag',[uid,id])).rows[0].bag},
+  async sellOre(uid){return (await pool.query('SELECT plaza.sell_ore($1) AS result',[uid])).rows[0].result},
   async outdoor(uid){
-   const [status,hides]=await Promise.all([pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid]),pool.query('SELECT * FROM plaza.jungle_hides($1)',[uid])])
-   return {tips_friend:false,hides:0,...status.rows[0],tiger:hides.rows[0]?.tiger??0,leopard:hides.rows[0]?.leopard??0,bear:hides.rows[0]?.bear??0}
+   const [minerals,status,hides]=await Promise.all([pool.query('SELECT plaza.ore_bag($1) AS bag',[uid]),pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid]),pool.query('SELECT * FROM plaza.jungle_hides($1)',[uid])])
+   return {ores:minerals.rows[0].bag,tips_friend:false,hides:0,...status.rows[0],tiger:hides.rows[0]?.tiger??0,leopard:hides.rows[0]?.leopard??0,bear:hides.rows[0]?.bear??0}
   },
   async setTipsFriend(uid,enabled){await pool.query('SELECT plaza.set_tips_friend($1,$2)',[uid,enabled])},
   // 호랑이 / 표범 / 곰 가죽 (DB 064): {tiger, leopard, bear} after it, null when the bag is full.
@@ -223,7 +226,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
  const chiefClaims=new Map()
  const sessions=new Map(),owned=new Map(),learned=new Map(),gear=new Map(),attended=new Map(),npcList=new Map(),quests=new Map(),donations=new Map(),hired=new Map(),aiDucks=new Map(),gameSettings={assistant_price:1000}
  const outdoors=new Map()
- const outdoorOf=uid=>{if(!outdoors.has(uid))outdoors.set(uid,{tips_friend:false,hides:0,tiger:0,leopard:0,bear:0});return outdoors.get(uid)}
+ const outdoorOf=uid=>{if(!outdoors.has(uid))outdoors.set(uid,{ores:{},tips_friend:false,hides:0,tiger:0,leopard:0,bear:0});return outdoors.get(uid)}
  let npcSerial=0,whitelistOn=false
  const whitelisted=new Set()
  const members=new Map(),firstLoginRewards=new Set()
@@ -274,7 +277,20 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    const id=current?.[0]??++npcSerial;npcList.set(id,structuredClone(def));return id
   },
   async deleteNpc(id){for(const q of quests.values())for(const key of q.keys())if(questRef(key).npc===id)q.delete(key);return npcList.delete(id)},
-  async outdoor(uid){return {...outdoorOf(uid)}},
+  async mineOre(uid,id){
+   const bag=outdoorOf(uid).ores
+   if(!oreIds.includes(id)||bag[id]>=10000)return null
+   bag[id]=(bag[id]??0)+1
+   return {...bag}
+  },
+  async sellOre(uid){
+   const data=outdoorOf(uid),bag=data.ores,earned=oreValue(bag)
+   if(!earned)return null
+   data.ores={}
+   try{return {bag:{},count:Object.values(bag).reduce((a,b)=>a+b,0),earned,gold:await this.giveGold(uid,earned)}}
+   catch(error){for(const id in bag)data.ores[id]=(data.ores[id]??0)+bag[id];throw error}
+  },
+  async outdoor(uid){return {...outdoorOf(uid),ores:{...outdoorOf(uid).ores}}},
   async setTipsFriend(uid,enabled){outdoorOf(uid).tips_friend=enabled},
   async collectHides(uid,amount,kind){const data=outdoorOf(uid);if(!['tiger','leopard','bear'].includes(kind)||data[kind]+amount>10000)return null;data[kind]+=amount;return {tiger:data.tiger,leopard:data.leopard,bear:data.bear}},
   async sellHides(uid,{tiger=0,leopard=0,bear=0}={}){
