@@ -53,6 +53,15 @@
   <span>BGM</span>
   <button type="button" id="music-button" aria-pressed="false" aria-label="배경음악"></button>
  </div>
+ <div class="settings-row music-level">
+  <label for="music-volume">BGM 음량</label>
+  <input id="music-volume" type="range" min="0" max="100" value="19">
+  <output id="music-percent" for="music-volume">19%</output>
+ </div>
+ <div class="settings-row">
+  <span>경적 소리</span>
+  <button type="button" id="horn-button" aria-pressed="true" aria-label="경적 소리">켜짐</button>
+ </div>
  <div class="settings-row">
   <span>끼었을 때</span>
   <button id="unstuck-button" type="button">빠져나오기 (/탈출)</button>

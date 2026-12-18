@@ -32,6 +32,8 @@ export const fruits = [
  {id: 'plum', name: '자두', icon: '🫐', color: '#7b4aa8'},
 ]
 export const fruitCounts = [1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5]
+// Per seat, reset by an accepted manual action or a new deal.
+export const idleTurnMs = misses => misses === 0 ? 15000 : misses === 1 ? 10000 : 3000
 export const halli = {
  minPlayers: 2, maxPlayers: 6,
  bellShow: 1600,      // ms the bell result stays on screen
@@ -58,7 +60,7 @@ export const yacht = {
  minPlayers: 1, maxPlayers: 4,
  rolls: 3,            // rolls a turn
  bonusAt: 63, bonus: 35, // the 1~6 boxes adding up to 63 or more give 35 more
- turnMs: 60000,       // nobody acts on their turn this long: the dice roll and the best box fills by itself
+ turnMs: idleTurnMs(0),       // nobody acts on their turn this long: the dice roll and the best box fills by itself
  rollShow: 600,       // ms the dice tumble on screen after a roll
  scoreShow: 2200,     // ms the last filled box stays announced
  resultShow: 10000,   // ms the result stays before the table waits for the next game

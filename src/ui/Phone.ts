@@ -1,4 +1,5 @@
 import {ownedCars,specOf,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
+import {block,blocked,blockedNames,onBlockChange,unblock} from './Blocklist'
 import type {PhoneAction,PhoneView,PhoneFriend,DuckOrder,HomeView} from '../net/Network'
 import {listPhotos,deletePhoto,downloadPhoto,type Photo} from './PhotoAlbum'
 
@@ -12,6 +13,7 @@ const apps=[
  {id:'gallery',name:'갤러리',icon:'🖼️'},
  {id:'friends',name:'친구',icon:'💬'},
  {id:'add',name:'친구 추가',icon:'➕'},
+ {id:'blocks',name:'차단 목록',icon:'🚫'},
  {id:'party',name:'파티',icon:'🎉'},
  {id:'cars',name:'내 차',icon:'🚗'},
  {id:'home',name:'내 집',icon:'🏠'},
@@ -77,7 +79,8 @@ export class Phone{
   const back=this.button('뒤로 가기','phone-back','‹')
   const home=this.button('홈','phone-home','')
   const close=this.button('휴대폰 닫기','phone-close','×')
-  back.onclick=()=>{if(this.carEdit){this.carEdit=undefined;this.render(true)}else if(this.viewing){this.viewing=null;this.render(false)}else if(this.app)this.home();else this.close()}
+  back.onclick=()=>{if(this.carEdit){this.carEdit=undefined;this.render(true)}else if(this.viewing){this.viewing=null;this.render(false)}else if(this.app==='add')this.openApp('friends');else if(this.app)this.home();else this.close()}
+  onBlockChange(()=>{if(this.open&&this.app==='blocks')this.render(false)})
   home.onclick=()=>this.home();close.onclick=()=>this.close()
   bar.append(back,home,close)
   this.toast.setAttribute('role','status')
@@ -206,12 +209,14 @@ export class Phone{
   else if(app.id==='call')this.callApp(body,view)
   else if(app.id==='friends')this.friendsApp(body,view)
   else if(app.id==='add')this.addApp(body,view)
+  else if(app.id==='blocks')this.blockApp(body)
   else if(app.id==='party')this.partyApp(body,view)
   else if(app.id==='duck')this.duckApp(body,view)
   else if(app.id==='home')this.homeApp(body,view)
   else this.carsApp(body,view)
   if(app){
    const head=el('header','phone-app-head');head.append(this.icon(app),title)
+   if(app.id==='friends')head.append(this.action('＋ 친구 추가','phone-btn-main phone-add',()=>this.openApp('add')))
    this.screen.replaceChildren(head,body)
   }else this.screen.replaceChildren(body)
   this.seen=(this.app??'')+this.dataKey(view)
@@ -232,7 +237,7 @@ export class Phone{
    el('span','phone-widget-date',new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'long'}).format(now)))
   const gold=this.host.gold()
   if(gold!==null)widget.append(el('span','phone-widget-gold','💰 '+won(gold)))
-  const launchers=apps.map(app=>{
+  const launchers=apps.filter(app=>app.id!=='add').map(app=>{
    const button=this.button(app.name,'phone-app');button.dataset.launch=app.id
    button.append(this.icon(app),el('span','',app.name))
    const count=app.id==='friends'?Number(!!view?.bell)+(view?.friends?.filter(f=>f.state==='incoming').length??0):app.id==='party'?view?.invites.length??0:0
@@ -327,6 +332,32 @@ export class Phone{
   call.append(icon);call.title=label;call.setAttribute('aria-label',label)
   return call
  }
+ private blockApp(body:HTMLElement){
+  const names=blockedNames()
+  body.append(el('p','phone-lead','이 기기에서 차단한 사람의 채팅과 말풍선을 숨겨요.'))
+  const form=el('form','phone-search'),input=el('input')
+  input.placeholder='차단할 닉네임';input.maxLength=24;input.autocomplete='off'
+  input.setAttribute('aria-label',input.placeholder)
+  const submit=el('button','phone-btn phone-btn-danger','차단');submit.type='submit'
+  form.append(input,submit)
+  form.onsubmit=event=>{
+   event.preventDefault()
+   const name=input.value.trim()
+   if(!name||this.host.players().some(p=>p.id===this.host.me()?.id&&p.name===name)){
+    this.say('차단할 상대의 닉네임을 입력해 주세요.',false);return
+   }
+   if(blocked(name)){this.say('이미 차단한 사람이에요.',false);return}
+   block(name)
+  }
+  body.append(form)
+  body.append(this.section(`차단한 사람 ${names.length}명`,...(names.length?names.map(name=>{
+   const row=el('div','phone-item')
+   const off=this.action('차단 해제','phone-btn-soft',()=>unblock(name))
+   off.setAttribute('aria-label',name+' 님 차단 해제')
+   row.append(this.person({name},''),off)
+   return row
+  }):[this.empty('차단한 사람이 없어요.')])))
+ }
  private friendsApp(body:HTMLElement,view:PhoneView|null){
   if(this.memberOnly(body,view))return
   const friends=view!.friends!
@@ -385,11 +416,10 @@ export class Phone{
    const invite=this.action('파티 초대','phone-btn-soft',()=>this.host.send({do:'invite',id:f.id!}))
    more.append(invite)
   }
-  const remove=this.action('×','phone-btn-icon phone-unfriend',()=>{if(confirm(f.name+' 님을 친구 목록에서 지울까요?'))this.host.send({do:'unfriend',uid:f.uid})})
-  remove.title='친구 끊기';remove.setAttribute('aria-label',f.name+' 님과 친구 끊기');acts.append(remove)
+  const remove=this.action('× 친구 삭제','phone-unfriend',()=>{if(confirm(f.name+' 님을 친구 목록에서 지울까요?'))this.host.send({do:'unfriend',uid:f.uid})})
+  remove.setAttribute('aria-label',f.name+' 님 친구 삭제');more.append(remove)
   top.append(this.person(f,f.online?(inParty?'파티 중 · 접속 중':'접속 중'):'오프라인',f.online),acts)
-  row.append(top)
-  if(more.childElementCount>1)row.append(more)
+  row.append(top,more)
   return row
  }
  private addApp(body:HTMLElement,view:PhoneView|null){

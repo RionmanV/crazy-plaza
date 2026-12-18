@@ -4,10 +4,10 @@
 //  playing   – in seat order each player rolls the five dice up to three times, keeping (hold)
 //              any dice between rolls, then fills one empty box of their score card with what
 //              the dice make there (0 if nothing). Twelve boxes, twelve rounds. Doing nothing on
-//              your turn for yacht.turnMs rolls and fills your best box for you.
+//              your turn until the idle timer expires rolls and fills your best box for you.
 //  over      – the highest total wins; the result stays a moment, then the table waits again.
 // Getting up mid-game puts you out (your card stays on screen but you can't win).
-import {yachtCats, yacht, yachtScore, yachtTotals} from '../shared/boardgames.mjs'
+import {yachtCats, yacht, idleTurnMs, yachtScore, yachtTotals} from '../shared/boardgames.mjs'
 
 const cats = yachtCats.map(c => c.id)
 
@@ -81,7 +81,7 @@ export function createYacht({now, rand = Math.random}) {
  }
  function deal(time) {
   const order = [...seated.entries()].sort((a, b) => a[0] - b[0])
-  players = order.map(([slot, who]) => ({slot, id: who.id, name: who.name, scores: Object.fromEntries(cats.map(c => [c, null])), out: false}))
+  players = order.map(([slot, who]) => ({slot, id: who.id, name: who.name, misses: 0, scores: Object.fromEntries(cats.map(c => [c, null])), out: false}))
   phase = 'playing'; winner = null; last = null; turn = 0; newTurn(time)
  }
  function settle(time) {
@@ -90,25 +90,27 @@ export function createYacht({now, rand = Math.random}) {
   phase = 'waiting'
  }
  const current = id => phase === 'playing' && turn >= 0 && players[turn]?.id === id ? players[turn] : null
+ const remaining = time => Math.max(0, turnAt + idleTurnMs(players[turn].misses) - time)
  function roll(id) {
   const p = current(id)
   if (!p || rolls >= yacht.rolls) return false
   const time = now()
   for (let i = 0; i < 5; i++) if (!held[i] || rolls === 0) dice[i] = 1 + Math.floor(rand() * 6)
   if (rolls === 0) held = [false, false, false, false, false]
-  rolls++; rollSeq++; turnAt = time
+  rolls++; rollSeq++; turnAt = time; p.misses = 0
   return true
  }
  function hold(id, i) {
   const p = current(id)
   if (!p || rolls === 0 || rolls >= yacht.rolls || !(i >= 0 && i < 5)) return false
-  held[i] = !held[i]; turnAt = now()
+  held[i] = !held[i]; turnAt = now(); p.misses = 0
   return true
  }
  function score(id, cat) {
   const p = current(id)
   if (!p || rolls === 0 || !cats.includes(cat) || p.scores[cat] != null) return false
   const time = now(), points = yachtScore(cat, dice)
+  p.misses = 0
   p.scores[cat] = points
   last = {seq: ++lastSeq, id: p.id, name: p.name, cat, points, dice: [...dice], until: time + yacht.scoreShow}
   nextTurn(time)
@@ -154,10 +156,11 @@ export function createYacht({now, rand = Math.random}) {
    const time = now()
    if (phase === 'over' && time >= until) {phase = 'waiting'; players = []; winner = null; last = null; settle(time)}
    // Away from the keyboard: the dice roll and the best box fills by itself.
-   if (phase === 'playing' && turn >= 0 && time - turnAt >= yacht.turnMs) {
-    const p = players[turn]
+   if (phase === 'playing' && turn >= 0 && !remaining(time)) {
+    const p = players[turn], misses = p.misses
     if (!rolls) roll(p.id)
     score(p.id, bestBox(p.scores, dice))
+    p.misses = misses + 1
    }
   },
   view(viewer) {
@@ -172,7 +175,7 @@ export function createYacht({now, rand = Math.random}) {
     round: playing ? Math.min(cats.length, Math.min(...active().map(filled)) + 1) : 0, rounds: cats.length,
     dice: playing ? [...dice] : [0, 0, 0, 0, 0], held: playing ? [...held] : [false, false, false, false, false],
     rolls: playing ? rolls : 0, rollsLeft: playing ? yacht.rolls - rolls : 0, rollSeq,
-    turnLeft: playing ? Math.max(0, yacht.turnMs - (time - turnAt)) : 0,
+    turnLeft: playing ? remaining(time) : 0,
     players: list.map((p, i) => ({slot: p.slot, id: p.id, name: p.name, scores: {...p.scores}, ...yachtTotals(p.scores), out: !!p.out, left: !!p.left, turn: playing && i === turn, me: p.id === viewer})),
     last: last && time < last.until ? {seq: last.seq, name: last.name, cat: last.cat, points: last.points, me: last.id === viewer} : null,
     winner: phase === 'over' ? winner : null,

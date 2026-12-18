@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import {blocked} from './ui/Blocklist'
 import {Cars} from './world/Cars'
 import {specOf,seatLabel,hasHorn,canBeam,driveCar,bumpVehicles,pushFromCars,vehicleName,isAquatic,isTube,aquaticY,surfCraft,isBus,busWalk,busSeatNear,atBusDoorInside,atBusDoorOutside,hasCabin,camperTarget,camperRestSeat,camperBedSeat,canEnterCamper,selfDriving,ownedCars,type OwnedCarId} from '../server/shared/cars.mjs'
 import {parkWave,parkSurfStep,wavePeriod,parkCurrent,waveDistance,onDiveDeck,onDiveBoard,onLadder,diveLaunch,diveDrift,rideStartAt,rideAt,waterRides,raftStart,foodNames,foodStalls} from '../server/shared/waterpark.mjs'
@@ -202,6 +203,19 @@ window.setTimeout(captureMap,30000)
 const plazaLock=document.querySelector<HTMLElement>('#plaza-lock')!
 const audio=new ImpactAudio()
 const music=new PlazaMusic(document.querySelector<HTMLButtonElement>('#music-button')!)
+const hornButton=document.querySelector<HTMLButtonElement>('#horn-button')!
+let hearHorns=localStorage.getItem('plaza-horns-muted')!=='1'
+function showHornSetting(){
+ hornButton.textContent=hearHorns?'켜짐':'꺼짐'
+ hornButton.setAttribute('aria-pressed',String(hearHorns))
+}
+showHornSetting()
+hornButton.onclick=()=>{
+ hearHorns=!hearHorns
+ if(!hearHorns)audio.horn(0)
+ showHornSetting()
+ try{localStorage.setItem('plaza-horns-muted',hearHorns?'0':'1')}catch{/* Keep the live setting. */}
+}
 player.onClap=()=>audio.clap()
 window.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target instanceof Element&&e.target.closest('#touch-controls,#open-phone,#plaza-phone'))audio.unlock()})
 window.addEventListener('keydown',e=>{if(!e.repeat&&(['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code)||e.code.startsWith('Control')||e.code.startsWith('Shift')))audio.unlock()})
@@ -655,6 +669,7 @@ network.onChatReset=()=>{
  bubbles.clear()
 }
 network.onChat=messages=>{
+ messages=messages.filter(m=>m.system||m.npc||m.by===network.id||!blocked(m.from))
  const elsewhere=new Set(friendChat.add(messages,network.id))
  chat.add(messages.filter(m=>!m.bubbleOnly&&(m.channel!=='friend'||elsewhere.has(m))),network.id)
  for(const m of messages){
@@ -1206,7 +1221,7 @@ renderer.setAnimationLoop((now:number)=>{
   const loud=1-Math.hypot(car.x-pos.x,car.z-pos.z)/32
   if(loud>hornVolume){hornVolume=loud;hornReal=car.kind==='retona'}
  }
- audio.horn(playing&&!document.hidden?hornVolume:0,hornReal)
+ audio.horn(hearHorns&&playing&&!document.hidden?hornVolume:0,hornReal)
  showSeats(riding,self)
  input.showHorn(honk)
  const swept=!!self?.swept

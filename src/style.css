@@ -186,6 +186,7 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .phone-icon[data-app=gallery]{background:linear-gradient(150deg,#fff3c4,#ffb86b 50%,#ff6f91)}
 .phone-icon[data-app=friends]{background:linear-gradient(150deg,#8ef0b0,#22b573)}
 .phone-icon[data-app=add]{background:linear-gradient(150deg,#9bdcff,#3a8bff)}
+.phone-icon[data-app=blocks]{background:linear-gradient(150deg,#fff5e9,#ffafa1)}
 .phone-icon[data-app=party]{background:linear-gradient(150deg,#ffb1e0,#c04dff)}
 .phone-icon[data-app=cars]{background:linear-gradient(150deg,#ffe08a,#ff9f43)}
 .phone-icon[data-app=duck]{background:linear-gradient(150deg,#fff6c9,#ffd54a 55%,#ffab2e)}
@@ -250,6 +251,33 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 .phone-seat-modes{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:6px}
 #plaza-phone .phone-seat-modes .phone-btn[aria-pressed=true]{background:#6451c9;color:#fff;border-color:#6451c9}
 #plaza-phone .phone-unfriend{background:#ffe8ec;color:#bf2449;font-weight:900}
+#plaza-phone .phone-add{margin-left:auto;min-height:32px;padding:6px 10px}
+.phone-more summary{display:flex;align-items:center;gap:5px;min-height:26px;padding:0 6px;font-weight:700}
+.phone-more summary::after{content:'';width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}
+.phone-more[open] summary::after{transform:rotate(225deg)}
+.phone-more .phone-btn+.phone-btn{margin-left:5px}
+.phone-friend{gap:0}
+.phone-friend .phone-more{margin:0 0 0 37px}
+.phone-screen:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-who strong{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+@media(pointer:coarse),(max-width:620px),(max-height:470px){
+ #plaza-phone:has(.phone-screen:is([data-app=friends],[data-app=blocks],[data-app=add])){width:min(306px,calc(100vw - 24px))}
+ .phone-screen:is([data-app=friends],[data-app=blocks],[data-app=add]){padding-inline:10px}
+ .phone-screen:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-app-head{gap:7px;margin:0 3px 9px}
+ .phone-screen:is([data-app=friends],[data-app=blocks],[data-app=add]) h2{font-size:18px}
+ .phone-screen:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-icon{width:29px;height:29px;font-size:16px;border-radius:10px}
+ .phone-app-view:is([data-app=friends],[data-app=blocks],[data-app=add]){gap:8px}
+ .phone-app-view:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-card{padding:9px 10px 4px}
+ .phone-app-view:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-face{flex-basis:26px;height:26px;font-size:12px}
+ .phone-app-view:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-person{gap:6px;flex:1}
+ .phone-app-view:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-online::after{width:7px;height:7px}
+ #plaza-phone .phone-app-view:is([data-app=friends],[data-app=blocks],[data-app=add]) .phone-acts .phone-btn{padding:5px 8px;min-height:30px}
+ #plaza-phone .phone-friend .phone-acts .phone-btn.phone-btn-icon{width:30px;height:30px;font-size:14px;padding:0}
+ .phone-friend .phone-more{margin-left:26px}
+ .phone-friend .phone-item-top{gap:4px}
+ .phone-friend .phone-who small{font-size:11px}
+ .phone-friend .phone-more .phone-btn{padding:6px 9px}
+ .phone-screen[data-app=add] .phone-search input{font-size:16px}
+}
 .phone-hero,.phone-lock{font-size:52px;text-align:center;filter:drop-shadow(0 8px 14px #6c5ce733)}
 #plaza-phone .phone-lens{width:100%;height:130px;padding:0;border:0;border-radius:22px;background:radial-gradient(circle at 50% 50%,#3c3a52 0 26px,#1b1a24 27px 40px,#56546b 41px 44px,transparent 45px),linear-gradient(150deg,#2d2b3a,#14131b)}
 @media(hover:hover){#plaza-phone .phone-lens:hover{filter:brightness(1.16)}}
@@ -544,8 +572,11 @@ aside section{width:clamp(125px,24vw,205px)}
 #settings-dialog select,#settings-dialog button{min-height:38px;font-size:inherit}
 #settings-dialog select{max-width:60%;padding:6px 8px;border:2px solid #71603e;border-radius:10px;background:#fffaf0;color:inherit}
 #settings-dialog #graphics-status{margin:8px 0 14px;color:#58634f;font-size:13px}
-#settings-dialog #music-button{min-width:76px}
-#settings-dialog #music-button[aria-pressed=true]{background:#dcebd5}
+#settings-dialog :is(#music-button,#horn-button){min-width:76px}
+#settings-dialog :is(#music-button,#horn-button)[aria-pressed=true]{background:#dcebd5}
+#settings-dialog .music-level label{white-space:nowrap;font-size:14px}
+#music-volume{min-width:0;flex:1;margin:0;height:30px;accent-color:#347758;touch-action:pan-y}
+#music-percent{width:4ch;text-align:right;font-size:14px;font-variant-numeric:tabular-nums}
 #app-install{margin-top:12px}
 #app-install p{margin:8px 0 0;color:#58634f;font-size:13px;line-height:1.5}
 #app-install p:empty{display:none}

@@ -7,13 +7,13 @@
 //              the bell takes every face-up pile under their face-down pile and starts the next
 //              turn. Ringing when it is not five: give one card to every other player.
 //              With no cards left at all you are out; the last one with cards wins. There is
-//              no time limit: nobody's turn flips by itself and a game lasts as long as it takes.
+//              an idle turn flips automatically. Only a player can claim the bell.
 //              A flip takes a moment (halli.flipShow, random): the card shows to everyone at the
 //              same time, so the one flipping can't ring the instant they press flip — a bell
 //              before the card shows counts on the table as it was (usually wrong).
 //  over      – the result stays for a moment, then the table waits for the 방장 again (the
 //              방장 may also start the next game straight away).
-import {fruits,fruitCounts,halli} from '../shared/boardgames.mjs'
+import {fruits,fruitCounts,halli,idleTurnMs} from '../shared/boardgames.mjs'
 
 export function newDeck(rand = Math.random) {
  const deck = fruits.flatMap(f => fruitCounts.map(count => ({fruit: f.id, count})))
@@ -29,6 +29,7 @@ export function fiveOf(players) {
 
 export function createHalliGalli({now, rand = Math.random}) {
  // seats: slot -> {id, name}; the game's own players keep their cards.
+ let turnAt = 0
  let phase = 'waiting', until = 0, turn = -1, players = [], bell = null, bellSeq = 0, winner = null, seated = new Map(), sitSeq = 0, flipReady = 0, wonAt = -Infinity, late = null, turning = null
  const active = () => players.filter(p => !p.out)
  const cards = p => p.closed.length + p.open.length
@@ -36,7 +37,8 @@ export function createHalliGalli({now, rand = Math.random}) {
   // Out of cards: anything still face up stays in the middle for the next bell.
   if (!p.out && p.closed.length === 0 && p.open.length === 0) p.out = true
  }
- function nextTurn(from) {
+ function nextTurn(from, time) {
+  turnAt = time; turning = null
   const n = players.length
   for (let k = 1; k <= n; k++) {
    const p = players[(from + k) % n]
@@ -57,14 +59,14 @@ export function createHalliGalli({now, rand = Math.random}) {
   if (left.length <= 1) return finish(time)
   // Nobody can flip: whoever holds the most wins.
   if (!left.some(p => p.closed.length)) return finish(time)
-  if (turn < 0 || players[turn].out || !players[turn].closed.length) nextTurn(turn < 0 ? players.length - 1 : turn)
+  if (turn < 0 || players[turn].out || !players[turn].closed.length) nextTurn(turn < 0 ? players.length - 1 : turn, time)
  }
  function deal(time) {
   const order = [...seated.entries()].sort((a, b) => a[0] - b[0])
-  players = order.map(([slot, who]) => ({slot, id: who.id, name: who.name, closed: [], open: [], out: false, ringAt: 0}))
+  players = order.map(([slot, who]) => ({slot, id: who.id, name: who.name, closed: [], open: [], out: false, ringAt: 0, misses: 0}))
   newDeck(rand).forEach((card, i) => players[i % players.length].closed.push(card))
   phase = 'playing'; bell = null; winner = null
-  turn = 0; flipReady = time; wonAt = -Infinity; late = null; turning = null
+  turn = 0; turnAt = flipReady = time; wonAt = -Infinity; late = null; turning = null
  }
  // The card being flipped lands face up for everyone at once.
  function land(time) {
@@ -74,8 +76,15 @@ export function createHalliGalli({now, rand = Math.random}) {
   p.open.push(p.closed.shift())
   // Everyone gets at least halli.flipGap to look (from the moment it landed) before the next card turns.
   flipReady = at + halli.flipGap
-  nextTurn(players.indexOf(p)); checkEnd(time)
+  nextTurn(players.indexOf(p), at); checkEnd(time)
  }
+ function beginFlip(time, automatic) {
+  const p = players[turn], [lo, hi] = halli.flipShow
+  p.misses = automatic ? p.misses + 1 : 0
+  turning = {turn, at: time + lo + rand() * (hi - lo)}
+ }
+ const remaining = time => phase === 'playing' && turn >= 0 && !turning
+  ? Math.max(0, turnAt + idleTurnMs(players[turn].misses) - time) : 0
  function settle(time) {
   if (phase === 'playing') return
   if (phase === 'over' && time < until) return
@@ -113,8 +122,7 @@ export function createHalliGalli({now, rand = Math.random}) {
    if (phase !== 'playing' || turn < 0) return false
    const p = players[turn]
    if (p.id !== id || !p.closed.length || turning || now() < flipReady) return false
-   const [lo, hi] = halli.flipShow
-   turning = {turn, at: now() + lo + rand() * (hi - lo)}
+   beginFlip(now(), false)
    return true
   },
   ring(id) {
@@ -123,6 +131,8 @@ export function createHalliGalli({now, rand = Math.random}) {
    if (phase !== 'playing') return false
    const p = players.find(q => q.id === id && !q.out)
    if (!p || time < p.ringAt) return false
+   p.misses = 0
+   if (players[turn] === p) turnAt = time
    p.ringAt = time + halli.ringCooldown
    const fruit = fiveOf(players)
    if (fruit) {
@@ -140,7 +150,7 @@ export function createHalliGalli({now, rand = Math.random}) {
     for (const q of players) {p.closed.push(...q.open); q.open = []}
     bell = {seq: ++bellSeq, id: p.id, name: p.name, ok: true, fruit, follow, until: time + halli.bellShow}
     // A card still in the air goes back on its pile.
-    turn = players.indexOf(p); wonAt = time; flipReady = time + halli.flipGap; turning = null
+    turn = players.indexOf(p); turnAt = wonAt = time; flipReady = time + halli.flipGap; turning = null
    } else if (time - wonAt < halli.lateWindow) {
     // Someone else just took the cards: this ring was only too late, not wrong.
     late = {id: p.id, until: time + halli.bellShow}
@@ -155,6 +165,7 @@ export function createHalliGalli({now, rand = Math.random}) {
   tick() {
    const time = now()
    land(time)
+   if (phase === 'playing' && turn >= 0 && !turning && time >= flipReady && !remaining(time)) beginFlip(time, true)
    if (phase === 'over' && time >= until) {phase = 'waiting'; players = []; winner = null; bell = null; settle(time)}
   },
   // What the people at the table see (face-down piles only as a count).
@@ -166,6 +177,7 @@ export function createHalliGalli({now, rand = Math.random}) {
     game: 'halligalli', phase,
     host: this.host() ? {id: this.host().id, name: this.host().name, me: this.host().id === viewer} : null,
     canStart: phase !== 'playing' && seated.size >= halli.minPlayers && this.host()?.id === viewer,
+    turnLeft: remaining(time),
     flipIn: phase !== 'playing' ? 0 : turning ? turning.at - time + halli.flipGap : Math.max(0, flipReady - time),
     late: !!late && late.id === viewer && time < late.until,
     seated: seated.size,

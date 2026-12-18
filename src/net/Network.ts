@@ -66,7 +66,7 @@ export type YachtView={table:number;name:string;game:'yacht';phase:'waiting'|'pl
  round:number;rounds:number;dice:number[];held:boolean[];rolls:number;rollsLeft:number;rollSeq:number;turnLeft:number
  players:{slot:number;id:string;name:string;scores:Partial<Record<string,number|null>>;upper:number;bonus:number;total:number;out:boolean;left:boolean;turn:boolean;me:boolean}[]
  last:{seq:number;name:string;cat:string;points:number;me:boolean}|null;winner:{id:string;name:string;total:number;tie:boolean}|null}
-export type HalliView={table:number;name:string;game:'halligalli';phase:'waiting'|'playing'|'over';flipIn:number;late:boolean;seated:number;host:{id:string;name:string;me:boolean}|null;canStart:boolean
+export type HalliView={table:number;name:string;game:'halligalli';phase:'waiting'|'playing'|'over';flipIn:number;turnLeft:number;late:boolean;seated:number;host:{id:string;name:string;me:boolean}|null;canStart:boolean
  players:{slot:number;id:string;name:string;closed:number;open:number;top:BoardCard|null;flipping:boolean;out:boolean;left:boolean;turn:boolean;me:boolean}[]
  bell:{seq:number;id:string;name:string;ok:boolean;fruit:string|null;me:boolean;follow?:string[]}|null;winner:{id:string;name:string;cards:number}|null}
 export type Drop={id:number;kind:'cocoa'|'marshmallow';treat?:'burger'|'chicken'|'churros';x:number;y:number;z:number;yaw:number;toss?:number;lift?:number;roast:number;full:boolean;age:number}

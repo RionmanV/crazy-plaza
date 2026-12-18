@@ -9,6 +9,7 @@ export const gameNames:Record<string,string>
 export type Fruit='banana'|'strawberry'|'lime'|'plum'
 export const fruits:{id:Fruit;name:string;icon:string;color:string}[]
 export const fruitCounts:number[]
+export function idleTurnMs(misses:number):number
 export const halli:{minPlayers:number;maxPlayers:number;bellShow:number;ringCooldown:number;flipShow:[number,number];flipGap:number;lateWindow:number;resultShow:number}
 export type YachtCat='ones'|'twos'|'threes'|'fours'|'fives'|'sixes'|'choice'|'fourKind'|'fullHouse'|'smallStraight'|'largeStraight'|'yacht'
 export const yachtCats:{id:YachtCat;name:string;upper?:number;help?:string}[]

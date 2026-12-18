@@ -92,7 +92,7 @@ export class HalliGalliWindow{
   const host=view.host?'방장('+view.host.name+')':''
   this.status.textContent=view.phase==='waiting'?(view.seated<halli.minPlayers?'다른 사람을 기다리는 중… ('+halli.minPlayers+'명부터, 지금 '+view.seated+'명)':view.host?.me?view.seated+'명 모였어요! 게임 시작을 눌러요':host+'이 시작하기를 기다리는 중 · '+view.seated+'명')
    :view.phase==='over'?(view.winner?'🏆 '+view.winner.name+' 승리! (카드 '+view.winner.cards+'장)':'게임 끝')
-   :turn?(turn.me?(touch?'내 차례! 카드 뒤집기를 눌러요':'내 차례! Space로 카드를 뒤집어요'):turn.name+' 차례'):'진행 중'
+   :turn?(turn.me?(touch?'내 차례! 카드 뒤집기를 눌러요':'내 차례! Space로 카드를 뒤집어요'):turn.name+' 차례')+(turn.flipping?' · 뒤집는 중':' · '+Math.ceil(view.turnLeft/1000)+'초'):'진행 중'
   this.flip.hidden=!playing
   this.flip.disabled=!this.myTurn()||view.flipIn>0
   this.start.hidden=!view.canStart

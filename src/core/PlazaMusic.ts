@@ -16,7 +16,20 @@ export class PlazaMusic{
  private timer=0
 
  constructor(private readonly button:HTMLButtonElement){
-  this.audio.volume=.19
+  const slider=document.querySelector<HTMLInputElement>('#music-volume')!
+  const percent=document.querySelector<HTMLOutputElement>('#music-percent')!
+  const saved=Number(localStorage.getItem('plaza-bgm-volume')??19)
+  slider.value=String(Number.isFinite(saved)?saved:19)
+  const applyVolume=()=>{
+   this.audio.volume=slider.valueAsNumber/100
+   percent.value=slider.value+'%'
+   slider.setAttribute('aria-valuetext',percent.value)
+  }
+  applyVolume()
+  slider.addEventListener('input',()=>{
+   applyVolume()
+   try{localStorage.setItem('plaza-bgm-volume',slider.value)}catch{/* Keep the live setting. */}
+  })
   this.audio.preload='auto'
   this.audio.addEventListener('ended',()=>void this.refresh())
   this.audio.addEventListener('loadedmetadata',()=>this.seek(true))

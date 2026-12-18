@@ -3335,11 +3335,6 @@ test('할리갈리 rules: 56 cards dealt round, turns flip, the first right bell
   v=game.view('b');assert.deepEqual(v.players.map(p=>p.closed),[before[0]+1,before[1]-2,before[2]+1]);assert.equal(v.bell.ok,false)
   assert.equal(game.ring('b'),false,'a moment before ringing again')
  }
- // No time limit: however long a turn waits, nobody's card flips by itself.
- const before=game.view('a')
- t+=10*60000;game.tick()
- assert.deepEqual(game.view('a').players.map(p=>[p.turn,p.closed]),before.players.map(p=>[p.turn,p.closed]))
- assert.equal(game.phase,'playing')
  // Play on: whenever five show, C rings first and takes everything face up.
  let rights=0
  for(let step=0;step<4000&&game.phase==='playing';step++){
@@ -3399,6 +3394,43 @@ test('할리갈리 방장: the first to sit; when the 방장 gets up the next ea
  assert.equal(game.host().id,'a');assert.equal(game.start('c'),false);assert.equal(game.start('a'),true)
 })
 
+test('보드게임 자동 진행은 사람별로 15초, 10초, 3초, 3초 후 동작하고 직접 플레이하면 초기화된다',async()=>{
+ const {createHalliGalli}=await import('../game/halligalli.mjs')
+ const {createYacht,bestBox}=await import('../game/yacht.mjs')
+ const {halli}=await import('../shared/boardgames.mjs')
+ for(const create of [createHalliGalli,createYacht]){
+  let t=0
+  const game=create({now:()=>t,rand:()=>0})
+  game.sync([{slot:0,id:'a',name:'A'},{slot:1,id:'b',name:'B'}])
+  game.start('a')
+  const view=()=>game.view('a')
+  const manual=id=>{
+   if(game.flip){
+    t+=halli.flipGap;assert.ok(game.flip(id));t+=halli.flipShow[0];game.tick()
+   }else{
+    assert.ok(game.act(id,'roll'))
+    assert.equal(view().turnLeft,15000)
+    const v=view()
+    assert.ok(game.act(id,'score:'+bestBox(v.players.find(p=>p.id===id).scores,v.dice)))
+   }
+  }
+  for(const limit of [15000,10000,3000,3000]){
+   assert.equal(view().turnLeft,limit)
+   t+=limit-1;game.tick();assert.equal(view().turnLeft,1)
+   t++;game.tick()
+   if(game.flip){
+    assert.equal(view().players[0].flipping,true)
+    t+=halli.flipShow[0];game.tick()
+   }
+   assert.ok(view().players[1].turn)
+   assert.equal(view().turnLeft,15000)
+   manual('b')
+  }
+  manual('a');manual('b')
+  assert.equal(view().turnLeft,15000)
+ }
+})
+
 test('할리갈리 timing: after a flip the next card waits at least 1 s; a bell just after someone took the cards is late, not wrong',async()=>{
  const {createHalliGalli}=await import('../game/halligalli.mjs')
  const {halli}=await import('../shared/boardgames.mjs')
@@ -3438,7 +3470,7 @@ test('할리갈리 선착순 확정 뒤 오리는 예정 시각에 동작만 하
  const game=createHalliGalli({now:()=>t,rand:()=>.42})
  const seats=[{slot:0,id:'a',name:'주인'},{slot:1,id:'b',name:'오리',duck:true}]
  game.sync(seats);game.start('a')
- t+=120000
+ t+=14999;game.tick()
  assert.equal(game.view('a').players[0].open,0)
  for(let i=0;i<56;i++){
   const view=game.view('a'),sum={}
@@ -3516,7 +3548,7 @@ test('야추 다이스 game: up to three rolls with kept dice, one box a turn, t
  assert.equal(game.act('a','score:nonsense'),false)
  assert.equal(game.act('a','score:choice'),true);v=game.view('b')
  assert.equal(v.players[0].scores.choice,v.last.points);assert.equal(v.players[1].turn,true);assert.equal(v.rolls,0);assert.equal(v.last.name,'A')
- // B never acts: after a minute its dice roll and its best box fills by itself.
+ // B never acts: at the timeout its dice roll and its best box fills by itself.
  t+=yacht.turnMs-1;game.tick();assert.equal(game.view('a').players[1].turn,true)
  t+=1;game.tick();v=game.view('a');assert.equal(v.players[0].turn,true);assert.equal(Object.values(v.players[1].scores).filter(x=>x!=null).length,1)
  // A can't fill the same box twice.
