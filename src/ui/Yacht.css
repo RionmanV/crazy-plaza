@@ -1,0 +1,45 @@
+#yacht-dice{
+ position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(1100px,98vw);max-height:96dvh;
+ padding:12px 18px 16px;overflow:auto;border:2px solid #a87c56;border-radius:20px;
+ background:radial-gradient(ellipse at 27% 47%,#335889,#142849 72%);color:#f7f4ec;
+ box-shadow:0 5px #342135,0 14px 38px #0006;pointer-events:auto;z-index:8
+}
+#yacht-dice header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+#yacht-dice header h2{font-size:21px;margin:0}
+#yacht-dice header .board-close{position:static;float:none;margin:0;flex:none}
+#yacht-dice .yd-status{flex:1;margin:0;font-size:16px;text-align:center;font-weight:800;color:#ffe59c}
+#yacht-dice .yd-body{display:grid;grid-template-columns:54% minmax(0,1fr);gap:14px}
+.yd-left{min-width:0;text-align:center}
+.yd-right{overflow:auto;max-height:calc(96dvh - 78px);align-self:start;scrollbar-width:thin}
+.yd-dice{position:relative;width:min(100%,max(288px,calc((100dvh - 210px)*1.304)));aspect-ratio:12/9.2;margin:auto;container-type:inline-size}
+.yd-dice canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.yd-name{position:absolute;transform:translate(-50%,-50%);max-width:25%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font-size:clamp(10px,2.3cqw,14px);font-weight:800;border-radius:10px;padding:4px 8px;background:#12213aee;border:1px solid #ffffff39;pointer-events:none}
+.yd-name.turn{color:#37222a;background:#ffdc83}
+#yacht-dice .yd-die{position:absolute;transform:translate(-50%,-50%);z-index:1;width:max(12%,36px);height:max(19%,44px);
+ display:flex;align-items:end;justify-content:center;line-height:1;padding:0;border:0;box-shadow:none;background:transparent;
+ font-weight:900;color:white;text-shadow:0 1px 3px #000;font-size:clamp(10px,2.35cqw,14px);touch-action:manipulation}
+#yacht-dice .yd-die:disabled{color:transparent;text-shadow:none}
+#yacht-dice .yd-die:is(:focus-visible,:hover):enabled{outline:2px solid #ffdf8d}
+#yacht-dice .yd-die.held{color:#ffdf77}
+#yacht-dice .yd-roll,#yacht-dice .yd-start{display:block;width:85%;margin:0 auto 4px;padding:9px;font-size:16px;font-weight:850;background:#ffda75;color:#492e18}
+#yacht-dice .yd-news{min-height:1.3em;margin:6px 0;color:#ffe79a;font-weight:800;font-size:14px}
+#yacht-dice .yd-help{margin:0;font-size:12px;line-height:1.5;color:#dbcfe6}
+#yacht-dice .yd-card td.pick{background:#325179;color:#adefd8}
+@media(max-width:760px),(max-height:540px){
+ #yacht-dice{padding:7px 10px}
+ #yacht-dice .yd-body{gap:6px;grid-template-columns:48% minmax(0,1fr)}
+ #yacht-dice .yd-dice{width:min(100%,max(232px,calc((100dvh - 115px)*1.304)))}
+ #yacht-dice header h2{font-size:16px}
+ #yacht-dice .yd-status{font-size:13px}
+ #yacht-dice .yd-roll,#yacht-dice .yd-start{padding:6px;margin:0 auto;font-size:13px}
+ #yacht-dice .yd-help{display:none}
+ #yacht-dice .yd-news{font-size:12px;margin:4px 0}
+ .yd-right{max-height:calc(96dvh - 58px)}
+}
+@media(max-width:570px){
+ #yacht-dice .yd-body{grid-template-columns:1fr}
+ .yd-right{max-height:42dvh}
+}
+
+@media(pointer:coarse){#yacht-dice .yd-die{font-size:0}}

@@ -725,26 +725,6 @@ body.q-aiming,body.q-aiming canvas{cursor:none}
 @keyframes talk-in{from{transform:translate(-50%,12px);opacity:0}}
 #donate-ask .cocoa-yes{background:#c81e2a;color:#fff6e6}
 /* 할리갈리 (보드게임 카페): the table window. */
-#yacht-dice{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:14px 20px 12px;border:3px solid #3b2a5c;border-radius:20px;background:linear-gradient(180deg,#2f4f86,#243c69);color:#f4f1ff;box-shadow:0 5px #3b2a5c,0 14px 30px #0005;pointer-events:auto;z-index:7}
-#yacht-dice[hidden]{display:none}
-#yacht-dice h2{margin:0 0 6px;font-size:24px}
-#yacht-dice .yd-body{display:grid;grid-template-columns:minmax(260px,330px) 1fr;gap:16px;align-items:start}
-@media (max-width:640px){#yacht-dice .yd-body{grid-template-columns:1fr}}
-#yacht-dice .yd-status{margin:2px 0 10px;font-size:17px;font-weight:800;color:#ffe9a8}
-#yacht-dice .yd-dice{display:flex;gap:8px;justify-content:center;margin:6px 0 12px}
-#yacht-dice .yd-die{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:center;width:54px;height:54px;padding:7px;border-radius:11px;border:3px solid #d8d4c4;background:#fffdf5;box-shadow:0 3px 0 #0004;cursor:pointer;transition:transform .12s}
-#yacht-dice .yd-die i{width:9px;height:9px;border-radius:50%;background:transparent}
-#yacht-dice .yd-die i.on{background:#262033}
-#yacht-dice .yd-die.blank{opacity:.35}
-#yacht-dice .yd-die.held{border-color:#ffd54a;background:#fff4c4;transform:translateY(-6px);box-shadow:0 0 0 3px #ffd54a88,0 6px 0 #0004}
-#yacht-dice .yd-die.rolling{animation:yd-tumble .18s linear infinite}
-#yacht-dice .yd-die:disabled{cursor:default}
-@keyframes yd-tumble{0%{transform:rotate(0) translateY(0)}50%{transform:rotate(18deg) translateY(-5px)}100%{transform:rotate(-12deg) translateY(0)}}
-#yacht-dice .yd-roll,#yacht-dice .yd-start{display:block;width:100%;margin:6px 0;padding:12px;font-weight:800;font-size:18px}
-#yacht-dice .yd-start{background:#ffd54a;color:#4a2f10}
-#yacht-dice .yd-roll[hidden],#yacht-dice .yd-start[hidden]{display:none}
-#yacht-dice .yd-news{min-height:1.3em;margin:6px 0;font-weight:800;font-size:16px;color:#ffe36e}
-#yacht-dice .yd-help{margin:4px 0 0;font-size:12.5px;opacity:.8}
 #yacht-dice .yd-card{width:100%;border-collapse:collapse;font-size:14px;background:#0002;border-radius:10px;overflow:hidden}
 #yacht-dice .yd-card th,#yacht-dice .yd-card td{padding:4px 8px;border-bottom:1px solid #fff2;text-align:center;white-space:nowrap}
 #yacht-dice .yd-card tr>th:first-child{text-align:left;font-weight:700}
@@ -769,9 +749,6 @@ body:has(#halli-galli:not([hidden])) #side-buttons,body:has(#yacht-dice:not([hid
  #yacht-dice .yd-news{font-size:14px;margin:4px 0}
  #yacht-dice .yd-help{font-size:11px}
  #yacht-dice .yd-body{gap:8px}
- #yacht-dice .yd-dice{gap:5px;margin:4px 0 8px}
- #yacht-dice .yd-die{width:44px;height:44px;padding:5px;border-width:2px;border-radius:9px}
- #yacht-dice .yd-die i{width:7px;height:7px}
  #yacht-dice .yd-roll,#yacht-dice .yd-start{padding:9px;font-size:15px;margin:4px 0}
  #yacht-dice .yd-card{font-size:12px}
  #yacht-dice .yd-card th,#yacht-dice .yd-card td{padding:3px 5px}

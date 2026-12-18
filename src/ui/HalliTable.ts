@@ -1,30 +1,13 @@
 import * as T from 'three'
 import {fruits,halli} from '../../server/shared/boardgames.mjs'
-import {normalizeAppearance} from '../../server/shared/characters.mjs'
-import {buildAvatar,avatarArmParts} from '../character/AvatarModel'
-import {robotDuckKit} from '../character/RobotDuckKit'
-import {createWearMounts,setWearMeshes} from '../character/ApparelModel'
+import {character,disc,ring,paint,piece} from './BoardModels'
 import type {HalliView,BoardCard,PlayerSnapshot} from '../net/Network'
 
 type Seat=HalliView['players'][number]
 const width=12,height=9.4
-const down=new T.Vector3(0,-1,0)
 const ease=(t:number)=>t*t*(3-2*t)
 const clamp=(t:number)=>Math.min(1,Math.max(0,t))
 const reduced=matchMedia('(prefers-reduced-motion:reduce)')
-const paint=(color:number)=>new T.MeshStandardMaterial({color,roughness:.5})
-function piece(parent:T.Object3D,g:T.BufferGeometry,m:T.Material,x=0,y=0,z=0){
- const p=new T.Mesh(g,m);p.position.set(x,y,z);parent.add(p);return p
-}
-function disc(parent:T.Object3D,r:number,h:number,y:number,color:number,ratio=1){
- const p=piece(parent,new T.CylinderGeometry(r,r,h,80),paint(color),0,y)
- p.scale.z=ratio;return p
-}
-function ring(parent:T.Object3D,r:number,t:number,y:number,color:number,ratio=1){
- const p=piece(parent,new T.TorusGeometry(r,t,8,96),paint(color),0,y)
- p.rotation.x=-Math.PI/2;p.scale.y=ratio;return p
-}
-
 // Original fruit illustrations at fixed pip locations, upright for every viewer.
 function cardArt(card:BoardCard|null){
  const canvas=document.createElement('canvas');canvas.width=300;canvas.height=390
@@ -73,65 +56,6 @@ function cardArt(card:BoardCard|null){
  }
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
  return new T.MeshBasicMaterial({map,alphaTest:.5,side:T.DoubleSide})
-}
-
-function character(snapshot?:PlayerSnapshot){
- const root=new T.Group(),body=new T.Group(),face=new T.Group(),arms=[new T.Group(),new T.Group()] as const
- const look=normalizeAppearance(snapshot?.appearance),wear=createWearMounts(),robot=snapshot?.npc==='aiduck'
- const feet=buildAvatar(body,face,arms,look,wear)
- setWearMeshes(wear,snapshot?.clothing)
- if(robot)robotDuckKit(body,face)
- root.add(body);body.scale.setScalar(1.24);body.position.y=-.68
- for(const f of feet)f.visible=false
- face.position.z=-.08
- const cuff=robot?new T.Mesh(new T.CylinderGeometry(.185,.185,.115,18),paint(0x75ceff)):null
- if(cuff){
-  for(const arm of arms){
-   const {upper,palm}=avatarArmParts(arm)
-   upper.material=paint(0xeff8ff);palm.material=paint(0xc6e7ff)
-   const band=cuff.clone();band.position.y=-.24;arm.add(band)
-  }
- }
- // As the player lunges, a short upper arm swings first, then the paw
- // reaches across the table. Keep the paw round independently of arm length.
- const {upper:coat}=avatarArmParts(arms[0])
- const forearm=piece(body,new T.SphereGeometry(1,18,12),coat.material as T.Material)
- const elbow=piece(body,new T.SphereGeometry(.163,16,12),robot?paint(0x79bcf5):forearm.material as T.Material)
- const inverse=new T.Quaternion()
- const aim=new T.Vector3(),joint=new T.Vector3(),tip=new T.Vector3()
- function pose(x:number,z:number,reach:number,lift:number){
-  const a=Math.atan2(-x,-z),dist=Math.hypot(x,z)
-  root.rotation.y=a;root.position.set(x,0,z)
-  face.rotation.set(-1.02,-a-x*.1,0,'YXZ')
-  body.position.z=reach*(dist*.24)
-  for(let i=0;i<2;i++){
-   const arm=arms[i],side=i?-1:1,{upper,palm,stripes,upperPosition}=avatarArmParts(arm)
-   const t=i?0:reach
-   arm.position.set(side*.38,.77,.07)
-   tip.set(side*.54*(1-t),.77+.44*t+(i?0:lift),.39+(dist*.76/1.24-.39)*t)
-   joint.copy(arm.position).lerp(tip,.47)
-   joint.x+=side*(.095+.31*t)
-   joint.y-=.1*t
-   if(!i){
-    elbow.visible=forearm.visible=t>.01
-    elbow.position.copy(joint)
-    forearm.position.copy(joint).lerp(tip,.5)
-    aim.subVectors(tip,joint)
-    forearm.scale.set(.153,aim.length()*.54+.08,.16)
-    forearm.quaternion.setFromUnitVectors(down,aim.normalize())
-   }
-   aim.copy(tip).lerp(joint,clamp(t*4)).sub(arm.position)
-   const len=aim.length()
-   arm.quaternion.setFromUnitVectors(down,aim.normalize())
-   upper.position.set(0,-len*.48,0);upper.scale.y=len*.54+.074
-   palm.position.copy(tip).sub(arm.position).applyQuaternion(inverse.copy(arm.quaternion).invert())
-   palm.scale.setScalar(.17+.055*t)
-   for(const {mark,position} of stripes){
-    mark.position.copy(position).sub(upperPosition);mark.position.y*=upper.scale.y/.253;mark.position.add(upper.position)
-   }
-  }
- }
- return {root,pose}
 }
 
 type Place={
@@ -265,7 +189,7 @@ export class HalliTable{
    const age=now-s.strike,hit=age<430
    if(!this.dirty)return
    const reach=hit?ease(clamp(age/130))*ease(clamp((430-age)/245)):0
-   const lift=hit ? .44*Math.sin(Math.PI*reach) : 0
+   const lift=hit ? .32*Math.sin(Math.PI*reach) : 0
    avatar.pose(x,z,reach,lift)
    const t=p.flipping&&!reduced.matches?clamp((now-s.flipAt)/Math.max(1,s.landAt-s.flipAt)):1
    const travel=1-ease(t)

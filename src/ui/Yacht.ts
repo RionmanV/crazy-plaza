@@ -1,5 +1,7 @@
 import {yacht,yachtCats,yachtScore} from '../../server/shared/boardgames.mjs'
-import type {YachtView} from '../net/Network'
+import {YachtTable,tossDuration} from './YachtTable'
+import './Yacht.css'
+import type {YachtView,PlayerSnapshot} from '../net/Network'
 
 // 야추 다이스 window (보드게임 카페, shared/boardgames.mjs): opens while you sit at the 야추 table.
 // The five dice on the left (click one, or 1~5, to keep it between rolls; Space rolls), every
@@ -7,7 +9,6 @@ import type {YachtView} from '../net/Network'
 // make there; click one to fill it. The server runs the game; this only shows it.
 // Phones and tablets: no keys to name.
 const touch=matchMedia('(pointer: coarse)').matches
-const pips:Record<number,number[]>={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}
 export class YachtWindow{
  private readonly root=document.createElement('section')
  private readonly status=document.createElement('p')
@@ -16,6 +17,8 @@ export class YachtWindow{
  private readonly start=document.createElement('button')
  private readonly news=document.createElement('p')
  private readonly card=document.createElement('table')
+ private buttons:HTMLButtonElement[]=[]
+ private board?:YachtTable
  private view:YachtView|null=null
  private rollSeen=-1
  private rollingUntil=0
@@ -23,14 +26,14 @@ export class YachtWindow{
  private newsUntil=0
  constructor(private readonly onAct:(act:string)=>void,private readonly onStart:()=>void,private readonly onRoll:()=>void,private readonly onClose:()=>void){
   this.root.id='yacht-dice';this.root.hidden=true;this.root.setAttribute('role','dialog');this.root.setAttribute('aria-label','야추 다이스')
-  const title=document.createElement('h2');title.textContent='🎲 야추 다이스'
+  const title=document.createElement('h2');title.textContent='야추 다이스'
   this.status.className='yd-status'
   this.dice.className='yd-dice'
   for(let i=0;i<5;i++){
    const die=document.createElement('button');die.type='button';die.className='yd-die';die.title=(i+1)+'번 주사위 남기기 ('+(i+1)+')'
-   for(let k=0;k<9;k++)die.append(document.createElement('i'))
+   die.textContent=String(i+1)
    die.onclick=()=>this.hold(i)
-   this.dice.append(die)
+   this.buttons.push(die);this.dice.append(die)
   }
   this.roll.type='button';this.roll.className='yd-roll'
   this.roll.onclick=()=>this.rollDice()
@@ -39,16 +42,17 @@ export class YachtWindow{
   this.news.className='yd-news';this.news.setAttribute('aria-live','polite')
   this.card.className='yd-card'
   const help=document.createElement('p');help.className='yd-help'
-  help.textContent='내 차례에 주사위를 3번까지 굴려요'+(touch?'':'(Space)')+'. 굴린 뒤 남길 주사위를 누르면'+(touch?'':'(1~5)')+' 그 주사위는 다시 굴리지 않아요. 오른쪽 점수표의 빈 칸 하나를 눌러 점수를 적으면 차례가 끝나요. 1~6 칸 합이 '+yacht.bonusAt+'점 이상이면 보너스 +'+yacht.bonus+'. 12칸을 다 채우면 끝, 점수가 가장 높은 사람이 이겨요. 혼자서도 할 수 있어요.'
+  help.textContent='내 차례에 주사위를 3번까지 굴려요'+(touch?'':'(Space)')+'. 굴린 뒤 남길 주사위를 누르면'+(touch?'':'(1~5)')+' 그 주사위는 다시 굴리지 않아요. 점수표의 빈 칸 하나를 눌러 점수를 적으면 차례가 끝나요. 1~6 칸 합이 '+yacht.bonusAt+'점 이상이면 보너스 +'+yacht.bonus+'. 12칸을 다 채우면 끝, 점수가 가장 높은 사람이 이겨요. 혼자서도 할 수 있어요.'
   const left=document.createElement('div');left.className='yd-left'
-  left.append(this.status,this.dice,this.roll,this.start,this.news,help)
+  left.append(this.dice,this.roll,this.start,this.news,help)
   const right=document.createElement('div');right.className='yd-right';right.append(this.card)
   const body=document.createElement('div');body.className='yd-body';body.append(left,right)
   // ✕: stand up from the table (the same as E), which closes this window.
   const close=document.createElement('button');close.type='button';close.className='board-close';close.textContent='✕'
   close.setAttribute('aria-label','야추 다이스 닫기 (자리에서 일어나기)');close.title='닫기 · 자리에서 일어나기'+(touch?'':' (E)')
   close.onclick=()=>this.onClose()
-  this.root.append(close,title,body)
+  const head=document.createElement('header');head.append(title,this.status,close)
+  this.root.append(head,body)
   document.querySelector('#plaza-hud')!.append(this.root)
   window.addEventListener('keydown',event=>{
    if(this.root.hidden||event.repeat)return
@@ -60,37 +64,45 @@ export class YachtWindow{
  }
  get open(){return !this.root.hidden}
  private myTurn(){return this.view?.phase==='playing'&&!!this.view.players.find(p=>p.me&&p.turn)}
- private rollDice(){if(this.myTurn()&&this.view!.rollsLeft>0)this.onAct('roll')}
- private hold(i:number){if(this.myTurn()&&this.view!.rolls>0&&this.view!.rollsLeft>0)this.onAct('hold:'+i)}
- private face(die:HTMLElement,n:number){
-  const on=pips[n]??[]
-  die.querySelectorAll('i').forEach((pip,k)=>pip.classList.toggle('on',on.includes(k)))
-  die.classList.toggle('blank',!n)
- }
- update(view:YachtView|null,now:number){
+ private rollDice(){if(performance.now()>=this.rollingUntil&&this.myTurn()&&this.view!.rollsLeft>0)this.onAct('roll')}
+ private hold(i:number){if(performance.now()>=this.rollingUntil&&this.myTurn()&&this.view!.rolls>0&&this.view!.rollsLeft>0)this.onAct('hold:'+i)}
+ update(view:YachtView|null,now:number,players:PlayerSnapshot[]){
+  if(!view){
+   if(this.view){
+    this.board?.reset();this.view=null;this.root.hidden=true;this.news.textContent=''
+    this.rollSeen=-1;this.lastSeen=0;this.rollingUntil=0
+   }
+   return
+  }
+  const previous=this.view
   this.view=view
-  if(!view){this.root.hidden=true;return}
-  this.root.hidden=false
+  if(this.root.hidden)this.root.hidden=false
+  const buttons=this.buttons
+  this.board??=new YachtTable(this.dice,buttons)
   const playing=view.phase==='playing',turn=view.players.find(p=>p.turn),mine=this.myTurn()
   const host=view.host?'방장('+view.host.name+')':''
   this.status.textContent=view.phase==='waiting'?(view.host?.me?view.seated+'명 · 게임 시작을 눌러요 (혼자서도 돼요)':host+'이 시작하기를 기다리는 중 · '+view.seated+'명')
    :view.phase==='over'?(view.winner?'🏆 '+view.winner.name+(view.winner.tie?' 공동 1등! ':' 승리! ')+view.winner.total+'점':'게임 끝')
    :'라운드 '+view.round+'/'+view.rounds+' · '+(turn?(turn.me?'내 차례!':turn.name+' 차례'):'')+(turn?' · '+Math.ceil(view.turnLeft/1000)+'초':'')
   // A new roll: the dice that were not kept tumble for a moment.
-  if(view.rollSeq!==this.rollSeen){
-   if(this.rollSeen>=0&&playing&&view.rolls>0){this.rollingUntil=now+yacht.rollShow;this.onRoll()}
-   this.rollSeen=view.rollSeq
-  }
+  const fresh=view.rollSeq!==this.rollSeen&&this.rollSeen>=0&&playing&&view.rolls>0
+  if(fresh){this.rollingUntil=now+tossDuration;this.onRoll()}
+  if(!playing||!view.rolls)this.rollingUntil=0
+  this.rollSeen=view.rollSeq
   const rolling=now<this.rollingUntil
-  this.dice.querySelectorAll<HTMLButtonElement>('.yd-die').forEach((die,i)=>{
-   const tumble=rolling&&!view.held[i]
-   this.face(die,tumble?1+Math.floor(Math.random()*6):view.dice[i])
-   die.classList.toggle('rolling',tumble)
-   die.classList.toggle('held',playing&&view.held[i])
-   die.disabled=!mine||view.rolls===0||view.rollsLeft===0
+  this.board.update(view,players,1-Math.max(0,this.rollingUntil-now)/tossDuration,fresh)
+  if(now>this.newsUntil&&this.news.textContent)this.news.textContent=''
+  if(previous===view&&this.dice.classList.contains('rolling')===rolling)return
+  this.dice.classList.toggle('rolling',rolling)
+  buttons.forEach((die,i)=>{
+   const held=playing&&view.held[i]
+   die.classList.toggle('held',held)
+   die.disabled=rolling||!mine||view.rolls===0||view.rollsLeft===0
+   die.setAttribute('aria-pressed',String(held))
+   die.setAttribute('aria-label',(i+1)+'번 주사위'+(view.rolls&&!rolling?' · '+view.dice[i]+'점':'')+(held?' · 남기기 해제':' · 남기기'))
   })
-  this.roll.textContent=view.rolls===0?(touch?'🎲 굴리기':'🎲 굴리기 (Space)'):'🎲 다시 굴리기 · '+view.rollsLeft+'번 남음'
-  this.roll.disabled=!mine||view.rollsLeft===0
+  this.roll.textContent=rolling?'굴리는 중…':view.rolls===0?(touch?'🎲 굴리기':'🎲 굴리기 (Space)'):'🎲 다시 굴리기 · '+view.rollsLeft+'번 남음'
+  this.roll.disabled=rolling||!mine||view.rollsLeft===0
   this.roll.hidden=!playing
   this.start.hidden=!view.canStart
   this.start.textContent=view.phase==='over'?'▶ 다시 시작':'▶ 게임 시작'
@@ -100,7 +112,6 @@ export class YachtWindow{
    const cat=yachtCats.find(c=>c.id===view.last!.cat)
    this.news.textContent=(view.last.me?'내가':view.last.name+'님이')+' '+(cat?.name??'')+' 칸에 '+view.last.points+'점'+(view.last.cat==='yacht'&&view.last.points?' — 🎉 야추!':'')
   }
-  if(now>this.newsUntil&&this.news.textContent)this.news.textContent=''
  }
  // Rows: the twelve boxes (with the bonus after the 1~6 ones) and the total; a column each.
  private tableKey=''
