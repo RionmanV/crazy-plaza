@@ -2472,6 +2472,34 @@ test('an admin can spawn, remove the nearest citizen bot, or clear summoned bots
  assert.ok(texts(cleared).some(t=>t.includes('2명을 치웠어요')))
 })
 
+test('경찰봉은 2.8m까지 닿고 시민봇은 연타 중에도 정면을 본 뒤 반격한다',async()=>{
+ const {botMind,think,provoke}=await import('../game/bots.mjs')
+ const bot={npc:'citizen',x:0,z:5,y:0,yaw:Math.PI,attack:0,mind:botMind(0,5)}
+ const target={x:0,z:7.7,y:0}
+ provoke(bot,target,0)
+ provoke(bot,target,250)
+ assert.equal(bot.mind.swingReady,300)
+ const step=time=>think(bot,()=>true,time,.01,[])
+ assert.equal(step(300),false,'등진 채 휘두르지 않는다')
+ bot.yaw=0
+ target.y=3.8
+ assert.equal(step(310),false,'다른 층')
+ target.y=0
+ target.z=7.9
+ assert.equal(step(320),false,'사거리 밖')
+ target.z=7.7
+ assert.equal(step(330),true)
+ assert.ok(bot.moveZ>0,'도망가는 상대에게 계속 접근')
+ for(const distance of [2.7,2.9]){
+  const {room,connect,advance}=scenario()
+  const a=connect('가',{weapon:'baton',owned:['fist','baton']}),b=connect()
+  room._place(a.token,0,5,0);room._place(b.token,0,5+distance,0)
+  a.send({weapon:'baton',attack:true})
+  advance(weapons.baton.windup+20)
+  assert.equal(room._find(b.id).hp,maxHealth-(distance<=2.8?weapons.baton.damage[0]:0))
+ }
+})
+
 test('시민봇 strolls the roads, chats on E, and chases down whoever hits it with its baton',()=>{
  const {room,advance,connect}=scenario({citizens:1})
  const a=connect('철수')

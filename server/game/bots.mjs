@@ -100,8 +100,9 @@ export function provoke(bot, attacker, time) {
  if (!attacker || attacker === bot || attacker.npc && attacker.npc !== 'assistant' && attacker.npc !== 'aiduck') return
  const m=bot.mind
  ;(m.foes??=new Set()).add(attacker)
+ // A citizen reacts once on acquiring a foe. Repeated hits must not postpone the counter forever.
+ if(bot.npc!=='citizen'||!m.chase)m.swingReady=Math.max(m.swingReady,time+300)
  m.chase??=attacker; m.mode='chase'; m.talkTo=null
- bot.mind.swingReady = Math.max(bot.mind.swingReady, time + 300)
 }
 
 // 미안 to a bot that is after you: the first time it lets it go (and says so); hit it again and
@@ -237,9 +238,13 @@ export function think(bot, alive, time, dt, open) {
   const t = m.chase
   const dx = t.x - bot.x, dz = t.z - bot.z, d = Math.hypot(dx, dz)
   if (!alive(t) || d > botSight) {m.chase = null; m.mode = 'back'; m.goal = null; stop(bot); return false}
-  if (d > batonReach * .8) head(bot, t.x, t.z, 2, dt, open, time)
+  // Keep closing during the wind-up. A nearby target behind a wall still needs a route.
+  const reachable=d<=weapons.baton.range && Math.abs((t.y??0)-(bot.y??0))<=2 &&
+   clearPath(bot.x,bot.z,t.x,t.z,open,false,bot.y)
+  if (!reachable || d > batonReach * .8) head(bot, t.x, t.z, 2, dt, open, time)
   else {stop(bot); face(bot, dx, dz, dt, 14)}
-  if (d < batonReach && time >= m.swingReady && !m.swingAt && clearPath(bot.x,bot.z,t.x,t.z,open)) {
+  const facing=d<.01 || Math.sin(bot.yaw)*dx+Math.cos(bot.yaw)*dz>=d*weapons.baton.arc
+  if (reachable && facing && time >= m.swingReady && !m.swingAt) {
    m.swingAt = time + batonWindup; m.swingReady = time + batonEvery
    bot.attack++
    return true

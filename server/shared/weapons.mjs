@@ -41,7 +41,7 @@ export const weapons = {
   chain:350,recover:1120,window:720,range:3.65,arc:-.2,maxStars:3,smash:1},
  // 경찰봉: the 시민봇's stick (and any duck given one): a quick chop from overhead, two in a row at 1★.
  baton: {name:'경찰봉', damage:[22,22,24], knock:[7,12,16], windup:110, chain:420, recover:760, window:800,
-  range:2.5, arc:.3, maxStars:3, smash:0},
+  range:2.8, arc:.3, maxStars:3, smash:0},
  katana: {name:'칼', damage:[15,15,20], knock:[0,0,0], windup:80, windups:[80,80,300], chain:250, recover:670, window:650,
   range:2.9, arc:.15, ranges:[2.9,2.9,3.5], arcs:[.15,.15,.62], maxStars:3, smash:1}
 }

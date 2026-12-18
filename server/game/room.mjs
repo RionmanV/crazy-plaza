@@ -572,8 +572,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const dx=point.x-bot.x,dz=point.z-bot.z,d=Math.hypot(dx,dz)
   if(bot.wildlife&&!clearPath(bot.x,bot.z,point.x,point.z,open,false,bot.y))return
   // An admin-made NPC hits with its own weapon, reach and damage.
-  const custom=bot.npc==='custom',reach=bot.wildlife?catReach(point):(custom?bot.swing.reach:swingReach)+.3
+  const custom=bot.npc==='custom',citizen=bot.npc==='citizen'
+  const reach=bot.wildlife?catReach(point):citizen?weapons.baton.range:(custom?bot.swing.reach:swingReach)+.3
   if(d>reach||t.dodgeEnd>time||Math.abs(t.y-bot.y)>2)return
+  if(citizen&&!clearPath(bot.x,bot.z,t.x,t.z,open,false,bot.y))return
   if(d>.01&&(Math.sin(bot.yaw)*dx+Math.cos(bot.yaw)*dz)/d<.2)return
   if(guarded(t,bot))return
   const knock=custom?Math.max(7,(weapons[bot.weapon]?.knock[0]??0)*.5):7

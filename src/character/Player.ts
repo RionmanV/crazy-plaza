@@ -400,7 +400,7 @@ export class Player {
   setWearMeshes(this.wear,this.clothing)
   this.arm.add(this.hammer)
   this.hammerGrip.material=coatMaterial(characters[next.animal].colors[next.color].fur)
-  this.arm.add(this.katana,this.baseballBat)
+  this.arm.add(this.katana,this.baton,this.baseballBat)
   this.baseballBat.visible=this.weapon==='baseball_bat'
   this.katanaGrip.material=this.batonGrip.material=this.hammerGrip.material
   this.arm.add(this.repulsor)
