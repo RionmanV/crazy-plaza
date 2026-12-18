@@ -98,7 +98,7 @@ export function updateSections(x:number,y:number,z:number,eye:T.Vector3,enabled:
  const now=performance.now(),step=Math.min(1,Math.max(0,now-last)/200);last=now
  cut.player.value.set(x,y,z)
  cut.dir.value.set(eye.x,eye.z).normalize()
- cut.a.value=0
+ cut.a.value=cut.progress.value=cut.floorA.value=cut.ceiling.value=0
  for(const slot of cut.outside.value)slot.set(0,0)
  hiddenHouses.clear();coveredSites.length=0
  const slope=eye.y>.05?1/eye.y:0 // Normalized direction toward the camera.
@@ -122,6 +122,7 @@ export function updateSections(x:number,y:number,z:number,eye:T.Vector3,enabled:
   if(active!==b.active){
    b.pieces??=collect(b)
    for(const p of b.pieces)p.mesh.material=active?p.clipped:p.normal
+   if(!active)b.section.levels.value.set(0,0,0,0)
    b.active=active
   }
   const covered=active&&!interior

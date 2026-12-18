@@ -505,6 +505,23 @@ test('sprint is faster and dodge is bounded by three-second cooldown',()=>{
  assert.equal(second.dodges,2)
 })
 
+test('근접 공격은 다른 층, 사다리, 비행 중인 상대에게 위아래로 닿지 않는다',async()=>{
+ const {diveLadder:l}=await import('../shared/waterpark.mjs')
+ for(const mode of ['위층','아래층','사다리','비행 대상','비행 공격자','같은 층']){
+  const {room,connect,advance}=scenario(),a=connect('가',{gear:['bamboo']}),b=connect('나',{gear:['bamboo']})
+  const p=room._find(a.id),q=room._find(b.id)
+  const ladder=mode==='사다리',x=ladder?l.x:0,z=ladder?l.face+l.dir*.5:5
+  room._place(a.token,x,z,mode==='아래층'?3.8:ladder?2:0)
+  room._place(b.token,x,z,mode==='위층'?3.8:ladder?2.55:0)
+  if(mode==='비행 대상')Object.assign(q,{y:.5,flying:true,tool:'bamboo'})
+  a.send({attack:true})
+  if(mode==='비행 공격자')Object.assign(p,{y:.5,flying:true,tool:'bamboo'})
+  advance(windupFor('fist',0)+20)
+  assert.equal(q.hp,maxHealth-(mode==='같은 층'?weapons.fist.damage[0]:0),mode)
+  if(mode!=='같은 층')assert.equal(p.landed,0,mode)
+ }
+})
+
 function duel(weapon,stars=0){
  const {advance,connect}=scenario()
  const a=connect(undefined,{uid:'a',weapon,stars:{[weapon]:stars},owned:['fist','hammer',weapon]}),b=connect()

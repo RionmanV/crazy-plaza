@@ -1,3 +1,4 @@
+import {canReach} from './contact.mjs'
 import {bag,halls,hallAt,hallPoint,ringAt} from '../shared/realty.mjs'
 import {pushed} from './falls.mjs'
 import {clearAt,moveAcross,groundAt,houseAt} from '../shared/world.mjs'
@@ -37,7 +38,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
  }
  const visible=(p,q)=>distance(line(p,q.x-p.x,q.z-p.z,distance(p,q)),q)<.1
  const targetable=(p,q,time)=>q!==p&&active(q)&&q.car<0&&q.bus<0&&!q.ridingLift&&q.dodgeEnd<=time&&
-  Math.abs(q.y-p.y)<1.7&&!guarded(q,p)
+  canReach(p,q)&&!guarded(q,p)
  function hit(p,q,id,damage=weapons[id].damage[0]){
   hurt(q,damage,p)
   q.hit++;q.hitWeapon=id;p.landed++
@@ -181,12 +182,12 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
     const next={x:from.x+(dest.x-from.x)*t,z:from.z+(dest.z-from.z)*t}
     if(back&&!fx.back){fx.hits.clear();fx.back=true}
     if(distance(next,fx.point)>2.5||!flightClear(next.x,next.z,a.y+.65,doors)){effects.delete(fx);continue}
-    for(const q of players.values())if(!fx.hits.has(q)&&targetable(p,q,time)&&segment(fx.point,next,q)<.8){
+    for(const q of players.values())if(!fx.hits.has(q)&&canReach(fx.a,q)&&targetable(p,q,time)&&segment(fx.point,next,q)<.8){
      fx.hits.add(q);hit(p,q,kind,weapons[kind].damage[0]+(back?fx.returnBonus:0))
     }
     fx.point=next
    }else if(kind==='brush'&&time>=end){
-    for(const q of players.values())if(targetable(p,q,time)&&Math.abs(a.y-q.y)<1.7&&segment(a,b,q)<1.15)hit(p,q,kind,weapons[kind].damage[0]+fx.bonus)
+    for(const q of players.values())if(targetable(p,q,time)&&canReach(a,q)&&segment(a,b,q)<1.15)hit(p,q,kind,weapons[kind].damage[0]+fx.bonus)
     add(p,'ink',time,300,a,b)
    }else if(kind==='spring'&&time>=fx.next){
     fx.next+=1000

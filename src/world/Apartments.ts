@@ -83,8 +83,9 @@ export class Apartments{
     }
     continue
    }
-   // Floors go with the hall: shown wherever you are inside, not drawn from outside.
-   if(p.kind==='slab'){this.part(rooms[p.level][1],p);continue}
+   // The slab is also the ceiling below. Keep it with the structure even when
+   // the next storey's furniture is culled in the U view.
+   if(p.kind==='slab'){this.part(frame[p.level],p);continue}
    this.part(p.area>=0?rooms[p.level][p.area]:p.near?near[p.level][p.x>=W-.55?1:0]:frame[p.level],p)
   }
   apartmentLevels.forEach((y,floor)=>{
