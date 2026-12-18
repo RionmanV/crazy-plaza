@@ -573,7 +573,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(bot.wildlife&&!clearPath(bot.x,bot.z,point.x,point.z,open,false,bot.y))return
   // An admin-made NPC hits with its own weapon, reach and damage.
   const custom=bot.npc==='custom',reach=bot.wildlife?catReach(point):(custom?bot.swing.reach:swingReach)+.3
-  if(d>reach||t.dodgeEnd>time||!canReach(bot,t))return
+  if(d>reach||t.dodgeEnd>time||Math.abs(t.y-bot.y)>2)return
   if(d>.01&&(Math.sin(bot.yaw)*dx+Math.cos(bot.yaw)*dz)/d<.2)return
   if(guarded(t,bot))return
   const knock=custom?Math.max(7,(weapons[bot.weapon]?.knock[0]??0)*.5):7
@@ -1043,8 +1043,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(command.attack===true||command.beamHeld===true)rays.rifle(player,time,aim,player.weapon)
    } else if(player.weapon==='bow'){
     rays.bowString(player,time,command.beamHeld===true,aim)
-   } else if(player.flying){
-    player.punchAt=0;player.baseballDrawAt=null
    } else if(holdMelee(player.weapon,player.stars[player.weapon])){
     heldMeleeInput(player,command,time)
    } else if(!player.jetBall&&player.weapon!=='roller'&&player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
@@ -2646,15 +2644,15 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     // A skill centred on the caster (아이스 에이지) goes off wherever they are by now.
     if(!rule.range&&!caster.respawnAt){strike.x=caster.x;strike.z=caster.z;strike.y=caster.y}
     if(rule.freeze)for(const target of players.values()){
-     if(target===caster||target.respawnAt||target.car>=0||target.npc==='dummy'||!canReach(strike,target)||guarded(target,strike)||guarded(target,caster))continue
-     if(Math.hypot(target.x-strike.x,target.z-strike.z)>rule.radius+playerRadius)continue
+     if(target===caster||target.respawnAt||target.car>=0||target.npc==='dummy'||guarded(target,strike)||guarded(target,caster))continue
+     if(Math.hypot(target.x-strike.x,target.z-strike.z)>rule.radius+playerRadius||Math.abs(target.y-caster.y)>3)continue
      target.frozenUntil=time+rule.freeze;target.hitAt=time;target.hitWeapon=strike.skill
      Object.assign(target,{dodgeEnd:0,punchAt:0,knockX:0,knockZ:0,rolling:false,jetBall:false,moving:false})
      if(target.flying){target.flying=false}
     }
     // Harmless skills (the firework) only look and sound.
     if(rule.damage||rule.knock)for(const target of players.values()) {
-     if(target===caster || target.respawnAt || target.dodgeEnd>time || !canReach(strike,target)||guarded(target,strike)||guarded(target,caster))continue
+     if(target===caster || target.respawnAt || target.dodgeEnd>time || Math.abs(target.y-strike.y)>3 || guarded(target,strike)||guarded(target,caster))continue
      const dx=target.x-strike.x,dz=target.z-strike.z,dist=Math.hypot(dx,dz)
      if(dist>rule.radius+playerRadius)continue
      target.hit++
@@ -2695,7 +2693,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     return along>-1.4-reach&&along<.8+reach&&Math.abs(side)<rule.radius+reach
    }
    for(const target of players.values()){
-    if(target===wave.caster||target.respawnAt||target.car>=0||target.dodgeEnd>time||!canReach(wave,target)||wave.hit.has(target)||target.waveRide||guarded(target,wave)||guarded(target,wave.caster))continue
+    if(target===wave.caster||target.respawnAt||target.car>=0||target.dodgeEnd>time||Math.abs(target.y-wave.y)>2.4||wave.hit.has(target)||target.waveRide||guarded(target,wave)||guarded(target,wave.caster))continue
     if(!inside(target.x,target.z,playerRadius))continue
     wave.hit.add(target);target.hit++;target.hitWeapon=wave.skill
     hurt(target,rule.damage,wave.caster)
@@ -2717,7 +2715,6 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(wave.rolled>=rule.range){releaseWave(wave);waves.splice(i,1)}
   }
   for(const attacker of players.values())while(attacker.punchAt&&time>=attacker.punchAt&&!attacker.respawnAt){
-   if(attacker.flying||attacker.climb){attacker.punchAt=0;break}
    const w=weapons[attacker.punchWeapon]||weapons.fist,side=Math.min(attacker.combo,w.damage.length-1)
    const flurry=attacker.punchWeapon==='katana'&&side===2
    const baseball=attacker.punchWeapon==='baseball_bat',charged=baseball&&attacker.combo===3

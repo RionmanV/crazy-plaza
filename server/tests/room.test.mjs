@@ -505,20 +505,24 @@ test('sprint is faster and dodge is bounded by three-second cooldown',()=>{
  assert.equal(second.dodges,2)
 })
 
-test('근접 공격은 다른 층, 사다리, 비행 중인 상대에게 위아래로 닿지 않는다',async()=>{
+test('근접 공격은 비행 여부가 아니라 타격 시점의 높이 차이를 사용한다',async()=>{
  const {diveLadder:l}=await import('../shared/waterpark.mjs')
- for(const mode of ['위층','아래층','사다리','비행 대상','비행 공격자','같은 층']){
+ for(const [mode,hit] of [['위층',false],['아래층',false],['사다리',false],['낮은 비행',true],['높은 비행',false],['비행 공격자',true],['점프 공격',true],['같은 층',true]]){
   const {room,connect,advance}=scenario(),a=connect('가',{gear:['bamboo']}),b=connect('나',{gear:['bamboo']})
   const p=room._find(a.id),q=room._find(b.id)
   const ladder=mode==='사다리',x=ladder?l.x:0,z=ladder?l.face+l.dir*.5:5
   room._place(a.token,x,z,mode==='아래층'?3.8:ladder?2:0)
   room._place(b.token,x,z,mode==='위층'?3.8:ladder?2.55:0)
-  if(mode==='비행 대상')Object.assign(q,{y:.5,flying:true,tool:'bamboo'})
-  a.send({attack:true})
-  if(mode==='비행 공격자')Object.assign(p,{y:.5,flying:true,tool:'bamboo'})
+  const fly=(who,y)=>Object.assign(who,{y,flying:true,tool:'bamboo'})
+  if(mode==='낮은 비행')fly(q,1.5)
+  if(mode==='높은 비행'||mode==='점프 공격')fly(q,2.3)
+  if(mode==='비행 공격자')fly(p,1.5)
+  a.send({attack:true,jump:mode==='점프 공격',tool:p.flying?'bamboo':undefined})
   advance(windupFor('fist',0)+20)
-  assert.equal(q.hp,maxHealth-(mode==='같은 층'?weapons.fist.damage[0]:0),mode)
-  if(mode!=='같은 층')assert.equal(p.landed,0,mode)
+  if(mode==='비행 공격자')assert.ok(p.flying)
+  if(mode==='점프 공격')assert.ok(p.y>.3&&q.flying)
+  assert.equal(q.hp,maxHealth-(hit?weapons.fist.damage[0]:0),mode)
+  assert.equal(p.landed,Number(hit),mode)
  }
 })
 
