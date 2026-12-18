@@ -1,20 +1,99 @@
 import type {SkillName} from '../../server/shared/skills.mjs'
-import blinkIcon from '../assets/blink.webp'
 
-// Icons for skills (the rules and names live in server/shared/skills.mjs).
+// Each tile is a standalone SVG image so repeated slots can share gradient names.
+const ink='#422338',cream='#fffada',orange='#ff862c'
+const path=(d:string,fill:string,stroke='none',width=0)=>`<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`
+const line=(d:string,color=cream,width=4)=>path(d,'none',color,width)
+const oval=(x:number,y:number,w:number,h:number,color:string,stroke='none',width=0)=>`<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="${color}" stroke="${stroke}" stroke-width="${width}"/>`
+const star=(x:number,y:number,r:number,color=cream)=>`<path transform="translate(${x} ${y}) scale(${r/10})" fill="${color}" d="M0-12Q1-2 10 0Q1 2 0 12Q-1 2-10 0Q-1-2 0-12"/>`
+const gradient=(id:string,a:string,b:string)=>`<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`
+const group=(transform:string,art:string)=>`<g transform="${transform}">${art}</g>`
+function tile(top:string,bottom:string,art:string){
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" stroke-linejoin="round" stroke-linecap="round">
+ <defs>${gradient('bg',top,bottom)}${gradient('gold','#fff589','#ffb51b')}${gradient('blue','#ebffff','#63ceff')}
+ <clipPath id="edge"><rect x="3" y="3" width="90" height="90" rx="20"/></clipPath></defs>
+ <g clip-path="url(#edge)">
+ <rect width="96" height="96" fill="url(#bg)"/>
+ ${oval(48,52,39,39,'#ffffff12')}${oval(48,52,29,29,'#ffffff14')}
+ ${line('M8 41V24Q8 8 24 8H72Q88 8 88 24','#ffffff55',5)}
+ ${art}</g>
+ <rect x="3" y="3" width="90" height="90" rx="20" fill="none" stroke="${ink}" stroke-width="5"/>
+ </svg>`
+ return `<img class="blink-skill-icon" src="data:image/svg+xml,${encodeURIComponent(svg)}" alt="" draggable="false">`
+}
+
+type Pose='stand'|'dash'|'lift'|'kick'|'fly'
+function duck(x:number,y:number,size:number,pose:Pose='stand',blue=false,angle=0,flip=false){
+ const coat=blue?'url(#blue)':'url(#gold)',edge=blue?'#202d58':ink,w=size<.75?5:3.6
+ const shape=(d:string,c=coat)=>path(d,c,edge,w)
+ const run=pose==='dash',kick=pose==='kick',raised=pose==='lift'||pose==='fly'
+ const feet=run?shape('M-14 10L-29 4Q-37 1-34 13L-31 21Q-29 25-24 21L-12 19Z',orange)+
+  shape('M5 17L21 13Q29 2 32 12L33 21Q35 25 29 26L7 29Z',orange)
+  :oval(-10,27,9,5,orange,edge,w)+(kick?shape('M5 15L30 8L35-1Q41-7 45 2L49 14Q51 19 45 20L8 25Z',orange):oval(10,27,9,5,orange,edge,w))
+ const body=shape('M-16 2Q-24 6-26 1Q-30 20-12 26Q12 33 18 18Q22 6 12 0Z')+oval(4,18,11,8,'#fff3c2')
+ const wing=raised?shape('M-15 16Q-40 4-35-25Q-32-34-24-30L-22-4L-10 6Z'):
+  run||kick?shape('M-4 10Q-13 0-30-1Q-30 13-13 17Q-4 19-4 10Z'):
+  shape('M-15 5Q-24 6-21 16Q-13 23-7 13')
+ const head=shape('M-22-12Q-22-25-8-28Q-13-36-2-32L3-30Q12-37 10-28Q24-24 24-9Q24 7 2 8Q-22 9-22-12Z')+
+  line('M-15-16Q-13-22-7-22','#fffcd5',4)+oval(-10,-4,5,2.7,'#ff9463')+
+  oval(2,-11,3.3,4.5,ink)+oval(18,-12,2.7,4,ink)+oval(3,-13,1.15,1.4,'white')+
+  shape('M7-4Q11-9 17-5L25-4Q30 0 21 3Q9 6 5 1Q3-2 7-4Z',orange)
+ return group(`translate(${x} ${y}) rotate(${angle}) scale(${flip?-size:size} ${size})`,feet+body+
+  (raised?shape('M12 16L24-30Q35-34 36-21Q37 6 16 17Z'):'')+head+wing)
+}
+const streaks=line('M6 27H28M-5 44H38M8 59H24','#bbfffe',5)+line('M12 35H21M17 77H46','#fffba2',3)
+const burst=(x:number,y:number)=>group(`translate(${x} ${y})`,
+ path('M-9-5L-15-28L-2-16L7-33L7-13L26-23L13-5L27 0L11 7L16 23L0 12L-13 19L-7 4Z','#ffdb38',ink,3)+
+ path('M-6-2L0-12L4-6L14-10L8 0L16 6L3 5L1 13Z','white'))
+const rocket=Array.from({length:10},(_,i)=>group(`rotate(${36*i} 48 40)`,
+ line('M48 29Q47 21 48 17',i%2?'#ff879d':'#ffdb51',5)+oval(48,10,2.5,3,cream))).join('')
+const frost=Array.from({length:6},(_,i)=>group(`rotate(${60*i} 48 40)`,
+ line('M48 40V13M38 18L48 26L58 18','#1964bf',9)+line('M48 40V13M38 18L48 26L58 18','white',5))).join('')
+const exchange=path('M20 24Q38 4 61 16L63 7L76 27L52 30L57 23Q38 16 20 24Z','#fff7b5',ink,3)
 export const skillIcons:Record<SkillName,string>={
- carry:'<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#26736c"/><path stroke="#ffdfa2" stroke-width="4" fill="none" d="M20 34V9M9 19 20 8l11 11M6 10V5h28v5"/></svg>',
- toss:'<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#3e5897"/><circle cx="9" cy="29" r="6" fill="#ffdea3"/><path stroke="#ffdea3" stroke-width="4" fill="none" d="M7 19Q18 2 33 19M33 9v11H22"/></svg>',
- kick:'<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#ad3929"/><path fill="#ffdfa2" d="M4 12h21l4-6 5 3-3 13H16L11 34 3 30z"/><path stroke="white" stroke-width="2" d="M25 26l6 6M20 27l2 7M32 24l5 3"/></svg>',
- lightning:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#3d4f7c" stroke="#5a4428" stroke-width="2.2"/><path d="M9 14a7 6 0 0 1 9-5 8 7 0 0 1 14 3 5 5 0 0 1-2 9H11a5 5 0 0 1-2-7z" fill="#dfe7f5"/><path d="M21 18l-5 9h5l-3 9 9-12h-5l3-6z" fill="#ffe14d" stroke="#5a4428" stroke-width="1.6" stroke-linejoin="round"/></svg>',
- wave:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#2f7fb0" stroke="#5a4428" stroke-width="2.2"/><path d="M6 31c3-11 9-18 18-18 6 0 9 4 8 8-1 3-5 4-7 2 2 0 3-2 2-4-1-1-4-1-6 1-4 4-4 9-3 11z" fill="#bfeaff" stroke="#5a4428" stroke-width="1.6" stroke-linejoin="round"/><path d="M5 33c4-2 7 2 11 0s7 2 11 0 6 1 8 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="30" cy="12" r="1.6" fill="#fff"/><circle cx="34" cy="16" r="1.2" fill="#fff"/></svg>',
- firework:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#3b2f63" stroke="#5a4428" stroke-width="2.2"/><g stroke-width="2.2" stroke-linecap="round"><path d="M20 17V9M20 17l6-5M20 17l8 1M20 17l5 6M20 17l-6-5M20 17l-8 1M20 17l-5 6" stroke="#ffd34d"/><path d="M20 9v-1M27 11l1-1M29 18h1M14 11l-1-1M11 18h-1" stroke="#ff5d73"/></g><circle cx="20" cy="17" r="2.4" fill="#fff"/><path d="M20 33v-9" stroke="#fff3c4" stroke-width="2" stroke-dasharray="2 2"/><ellipse cx="10" cy="30" rx="2.2" ry="1.4" fill="#ffb7c9" transform="rotate(-30 10 30)"/><ellipse cx="30" cy="31" rx="2.2" ry="1.4" fill="#ffe58a" transform="rotate(25 30 31)"/></svg>',
- // 아이스 에이지: a frosty snowflake over a ring of ice spikes.
- iceAge:'<svg viewBox="0 0 40 40" aria-hidden="true"><defs><radialGradient id="ice-bg" cx=".5" cy=".55" r=".6"><stop offset="0" stop-color="#7fd3ff"/><stop offset="1" stop-color="#1f5f9a"/></radialGradient></defs><rect x="3" y="3" width="34" height="34" rx="9" fill="url(#ice-bg)" stroke="#5a4428" stroke-width="2.2"/><path d="M6 33l3-8 2 8 3-11 3 11 3-13 3 13 3-11 3 11 2-8 3 8z" fill="#e6f8ff" stroke="#2a6f9c" stroke-width="1.2" stroke-linejoin="round"/><g stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M20 7v16M13 11l14 8M27 11l-14 8"/><path d="M18 8l2 2 2-2M18 22l2-2 2 2M13.6 13.4l2.4-.6-.4-2.6M26.4 16.6l-2.4.6.4 2.6M26 10.8l-.4 2.6 2.4.6M14 19.2l.4-2.6-2.4-.6" stroke-width="1.4"/></g><circle cx="20" cy="15" r="2" fill="#bff0ff"/></svg>',
- blink:`<img class="blink-skill-icon" src="${blinkIcon}" alt="" draggable="false">`,
- swap:'<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#5c39ae"/><path d="M6 13h26l-7-7m9 21H8l7 7" stroke="#ffec84" stroke-width="4" fill="none"/></svg>',
- giant:'<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#ad402a"/><path d="M6 19 20 5l14 14h-8v15H14V19Z" fill="#ffd065"/></svg>',
- spring:'<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#178479"/><path d="M15 6h10v9h9v10h-9v9H15v-9H6V15h9Z" fill="#a8ffb6"/></svg>',
- haste:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="9" fill="#087967"/><path fill="none" stroke="#baff86" stroke-width="5" d="m10 10 9 10-9 10m12-20 9 10-9 10"/></svg>',
- stealth:'<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="3" width="34" height="34" rx="9" fill="#263c49" stroke="#142b37" stroke-width="2"/><path d="M7 15q7-4 13 0t13 0M7 21q7-4 13 0t13 0M7 27q7-4 13 0t13 0" fill="none" stroke="#527988" stroke-width="1.3"/><path d="M10 29c0-5 3-8 6-9v-5a4 4 0 0 1 8 0v5c3 1 6 4 6 9" fill="#344f5b" fill-opacity=".55" stroke="#bceee9" stroke-width="1.5" stroke-dasharray="15 3 5 3" stroke-linecap="round"/></svg>',
+ giant:tile('#ff944f','#ae2148',
+  path('M13 51Q9 29 26 20L19 14L43 10L36 34L31 28Q19 33 13 51Z',cream,ink,3)+
+  star(81,16,6)+duck(60,48,1.1)+duck(21,69,.49)),
+ haste:tile('#27d9b1','#075468',streaks+star(26,13,5)+
+  path('M35 37Q12 24 0 30L12 38L4 43Q21 38 34 47Z','#ff5050',ink,3)+
+  duck(53,46,1.04,'dash',false,16)+line('M18 68H35M4 53H13','white',4)),
+ carry:tile('#63ceac','#115371',line('M16 34V19M10 26L16 19L22 26M80 34V19M74 26L80 19L86 26',cream,4)+
+  duck(48,27,.57,'stand',true,-6,true)+duck(48,65,.74,'lift')),
+ toss:tile('#9184ff','#34397b',line('M12 43Q22 11 53 14M23 41Q30 22 48 23','#ffdf81',4)+
+  duck(29,62,.79,'lift',false,16)+duck(67,35,.6,'fly',true,52)+star(77,72,7)),
+ kick:tile('#ff7551','#a21e44',burst(76,47)+
+  path('M13 78Q45 84 74 38Q62 85 13 78Z','#ffe88a')+duck(32,53,.94,'kick',false,-19)),
+ swap:tile('#be84ff','#47218e',exchange+group('rotate(180 48 48)',exchange)+
+  duck(25,49,.62)+duck(71,47,.62,'stand',true,0,true)),
+ spring:tile('#17cbaf','#0d5767',
+  oval(48,70,39,15,'#2bdfd1',ink,4)+oval(48,69,29,9,'#047f95','#cefffb',3)+
+  path('M33 70Q41 47 15 50Q26 33 47 51Q64 32 83 49Q57 45 63 70Q51 76 33 70Z','url(#blue)',ink,3)+
+  line('M46 68L45 54M54 63V59','white',3)+
+  path('M39 10H57V22H69V39H57V51H39V39H27V22H39Z','#7fff82',ink,4)+
+  line('M44 16V27H33','white',4)+star(15,30,6)+star(78,58,6)),
+ blink:tile('#606afa','#391069',
+  oval(28,50,17,33,'#3b206d','#82ffff',5)+oval(27,50,11,25,'#925bff')+
+  line('M17 41H60M6 56H44M21 67H54','#adfaff',4)+duck(60,48,.88,'stand',false,5)+
+  star(42,29,11)+star(79,70,9)+star(75,12,5)),
+ stealth:tile('#455781','#131532',
+  line('M8 37H34M64 63H90M7 73H51M53 21H80','#8689da',3)+
+  `<g opacity=".48">${duck(47,49,1,'stand',true)}</g>`+
+  line('M22 44Q18 25 36 21M59 21Q75 26 70 42M27 71Q37 81 49 78','#afffff',3)+
+  path('M8 54H51L38 60H8ZM45 65H90V70H58Z','#2d3059')+star(77,26,7)+star(16,64,4)),
+ lightning:tile('#7765cd','#221d58',
+  path('M24 54C3 54 5 28 24 28C27 8 55 5 62 23C77 18 94 45 74 53Z','#a3bbec',ink,4)+
+  path('M14 41Q13 31 27 32Q34 5 56 23Q39 18 37 36Q24 33 14 41Z','white')+
+  path('M46 30H69L51 51H65L30 88L40 60H26Z','#ffd12c',ink,4)+
+  path('M48 34H58L36 55Z',cream)+star(75,67,7)+star(15,62,5)),
+ wave:tile('#47cdeb','#194bb3',
+  path('M4 75Q21 72 29 42C41-1 92 12 85 44Q80 63 62 49Q72 48 67 39Q56 34 53 51Q52 70 92 68V96H4Z','#166ad8',ink,4)+
+  path('M8 77Q33 72 42 40Q45 66 76 74Q52 73 39 60Q28 78 8 77Z','#4be4ff')+
+  path('M20 55Q27 46 24 38Q21 29 33 29Q34 13 48 17Q59 6 69 19Q90 19 86 40Q89 57 71 56Q60 55 60 46Q68 50 70 42Q67 32 55 37Q49 40 44 36Q33 41 20 55Z','url(#blue)',ink,3)+
+  line('M9 81Q22 74 36 79T64 79T90 77','white',4)+oval(16,23,4,4,'white')+star(52,24,7)),
+ iceAge:tile('#49ccff','#242b9a',frost+
+  path('M8 80L13 54L29 73L32 59L43 76L49 59L58 76L68 56L69 73L84 52L88 81Q49 94 8 80Z','url(#blue)','#162c63',3)+
+  path('M48 28L59 40L48 52L37 40Z','#81f5ff','white',4)+star(16,39,5)+star(79,39,5)),
+ firework:tile('#783777','#251344',rocket+star(48,40,11)+
+  line('M42 84Q43 72 48 60','#ffb95a',4)+star(21,72,8,'#7cffff')+star(75,68,9,'#ff91bc')+
+  line('M61 74L65 81M11 48L15 46','#fff79a',4))
 }
