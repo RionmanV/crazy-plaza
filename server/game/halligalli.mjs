@@ -126,9 +126,19 @@ export function createHalliGalli({now, rand = Math.random}) {
    p.ringAt = time + halli.ringCooldown
    const fruit = fiveOf(players)
    if (fruit) {
+    // Finish the ducks' already planned strokes visually. Never call ring()
+    // again: the first player has won, even if the next turn starts early.
+    const follow = []
+    for (const q of active()) {
+     const seat = seated.get(q.slot)
+     if (q === p || !seat?.duck || seat.id !== q.id) continue
+     // A player can beat even the duck's first observation of the card.
+     const at = Number.isFinite(seat.reactionAt) ? seat.reactionAt : time + 400 + rand() * 500
+     follow.push({id:q.id, at:Math.max(time + 140, at)})
+    }
     // Every face-up pile goes under the ringer's face-down pile; the ringer flips next.
     for (const q of players) {p.closed.push(...q.open); q.open = []}
-    bell = {seq: ++bellSeq, id: p.id, name: p.name, ok: true, fruit, until: time + halli.bellShow}
+    bell = {seq: ++bellSeq, id: p.id, name: p.name, ok: true, fruit, follow, until: time + halli.bellShow}
     // A card still in the air goes back on its pile.
     turn = players.indexOf(p); wonAt = time; flipReady = time + halli.flipGap; turning = null
    } else if (time - wonAt < halli.lateWindow) {
@@ -160,14 +170,18 @@ export function createHalliGalli({now, rand = Math.random}) {
     late: !!late && late.id === viewer && time < late.until,
     seated: seated.size,
     players: list.map((p, i) => ({slot: p.slot, id: p.id, name: p.name, closed: p.closed.length, open: p.open.length, top: p.open.at(-1) ?? null, flipping: !!turning && turning.turn === i, out: !!p.out, left: !!p.left, turn: phase === 'playing' && i === turn, me: p.id === viewer})),
-    bell: bell && time < bell.until ? {seq: bell.seq, id: bell.id, name: bell.name, ok: bell.ok, fruit: bell.fruit, me: bell.id === viewer} : null,
+    bell: bell && time < bell.until ? {seq: bell.seq, id: bell.id, name: bell.name, ok: bell.ok, fruit: bell.fruit, me: bell.id === viewer,
+     follow: bell.follow?.filter(hit=>time>=hit.at).map(hit=>hit.id)} : null,
     winner: phase === 'over' ? winner : null,
    }
   },
   // The room tells the table who sits on which chair every tick: [{slot, id, name}].
   sync(list) {
    for (const slot of [...seated.keys()]) if (!list.some(s => s.slot === slot && s.id === seated.get(slot).id)) this.leave(slot)
-   for (const s of list) if (seated.get(s.slot)?.id !== s.id) this.sit(s.slot, {id: s.id, name: s.name})
+   for (const s of list) {
+    if (seated.get(s.slot)?.id !== s.id) this.sit(s.slot, {id:s.id, name:s.name, duck:s.duck})
+    if (s.duck) seated.get(s.slot).reactionAt = s.reactionAt
+   }
   },
   get phase() {return phase},
  }

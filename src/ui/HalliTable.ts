@@ -60,7 +60,7 @@ function cardArt(card:BoardCard|null){
 
 type Place={
  id:string;look:string;avatar:ReturnType<typeof character>;label:HTMLDivElement;card:T.Mesh<T.PlaneGeometry,T.Material>
- shadow:T.Mesh;halo:T.Mesh;back:T.Mesh;face:string;flipAt:number;landAt:number;strike:number
+ shadow:T.Mesh;halo:T.Mesh;back:T.Mesh;face:string;flipAt:number;landAt:number;revealAt:number;strike:number
 }
 export class HalliTable{
  private scene=new T.Scene()
@@ -74,6 +74,7 @@ export class HalliTable{
  private lastView?:HalliView
  private lastSize=0
  private latest=-Infinity
+ private revealingUntil=0
  private inMotion=false
  private localAt=-Infinity
  private dirty=true
@@ -121,7 +122,7 @@ export class HalliTable{
    this.scene.add(avatar.root,card,back)
    const halo=ring(this.scene,.79,.052,.09,0xffd864)
    const shadow=disc(this.scene,.81,.02,.066,0x143c34,.81)
-   s={id:p.id,look,avatar,label,card,halo,shadow,back,face:'',flipAt:0,landAt:0,strike:-Infinity}
+   s={id:p.id,look,avatar,label,card,halo,shadow,back,face:'',flipAt:0,landAt:0,revealAt:-Infinity,strike:-Infinity}
    this.places.set(p.id,s)
   }else if(snapshot&&look!==s.look){
    this.scene.remove(s.avatar.root);s.avatar=character(snapshot);s.look=look;this.scene.add(s.avatar.root);this.dirty=true
@@ -144,7 +145,7 @@ export class HalliTable{
  }
  reset(){
   for(const s of this.places.values())this.remove(s)
-  this.localAt=this.latest=-Infinity;this.lastView=undefined;this.dirty=true
+  this.localAt=this.latest=-Infinity;this.revealingUntil=0;this.lastView=undefined;this.dirty=true
  }
  update(view:HalliView,players:PlayerSnapshot[],now:number){
   const size=this.board.clientWidth
@@ -156,7 +157,7 @@ export class HalliTable{
    for(const s of this.places.values())if(!view.players.some(p=>p.id===s.id))this.remove(s)
    this.lastView=view
   }
-  const moving=now-this.latest<440||view.players.some(p=>p.flipping)
+  const moving=now-this.latest<440||now<this.revealingUntil||view.players.some(p=>p.flipping)
   this.dirty||=moving||this.inMotion
   this.inMotion=moving
   if(!fresh&&!this.dirty)return
@@ -183,7 +184,12 @@ export class HalliTable{
      halo.visible=p.turn;avatar.root.visible=!p.left;shadow.visible=!p.left
      if(p.flipping&&!s.landAt){
       s.flipAt=now;s.landAt=now+Math.max(1,view.flipIn-halli.flipGap)
-     }else if(!p.flipping){s.landAt=0}
+     }else if(!p.flipping&&s.landAt){
+      s.landAt=0
+      if(p.top&&!p.left&&!reduced.matches){
+       s.revealAt=now;this.revealingUntil=now+100;this.inMotion=true
+      }
+     }
     }
    }
    const age=now-s.strike,hit=age<430
@@ -196,13 +202,15 @@ export class HalliTable{
    card.visible=!!p.top||!p.left&&!p.flipping
    card.material=this.art(p.top)
    card.position.set(dx*2.59,.115,dz*1.79)
-   // Do not expose the incoming face until the authoritative flip lands.
-   // The previous face remains in play throughout the server's flip delay.
-   back.visible=p.flipping
-   if(p.flipping){
+   // Approach edge-on while the face is secret. Even on a slow connection
+   // the back must never turn past the edge and show up a second time.
+   const reveal=p.top&&!p.flipping&&!reduced.matches?clamp((now-s.revealAt)/100):1
+   card.rotation.z=-Math.PI*.5*(1-reveal)**2
+   back.visible=p.flipping&&!reduced.matches
+   if(back.visible){
     const side=Math.sin(Math.PI*t)*.4
     back.position.set(card.position.x+dx*.8*travel+dz*side,.16+.68*Math.sin(Math.PI*t),card.position.z+dz*.68*travel-dx*side)
-    back.rotation.z=travel*Math.PI;back.rotation.y=travel*.23
+    back.rotation.z=t*Math.PI*.5;back.rotation.y=travel*.23
    }
   })
   if(!this.dirty)return

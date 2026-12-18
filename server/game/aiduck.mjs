@@ -20,7 +20,7 @@ import {carousel} from '../shared/terrain.mjs'
 import {carouselBody} from '../shared/world.mjs'
 import {tools} from '../shared/equipment.mjs'
 import {emoteIds} from '../shared/emotes.mjs'
-import {cafeTables,gameNames,fruits} from '../shared/boardgames.mjs'
+import {cafeTables,gameNames,fruits,yachtCats} from '../shared/boardgames.mjs'
 import {yachtPlan} from './yacht.mjs'
 import {head,stop,face} from './bots.mjs'
 import {createFollower} from './follow.mjs'
@@ -47,6 +47,8 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
 
  // A duck with nobody's things: fists only, its own name, no memory.
  function reset(duck) {
+  duck.fun = {}
+  duck.boardMemory = null
   Object.assign(duck, {
    ownerUid: null, ownerName: '', awaySince: 0, name: aiDuck.name, persona: '', history: [], plan: {kind: 'follow'}, queue: [], waitUntil: 0,
    asking: false, pending: null, listenUntil: 0, direct: false, pulse: {}, wantWeapon: 'fist', wantTool: '', owned: new Set(['fist']), stars: {fist: 0}, gear: new Set(), restNoted: -Infinity,
@@ -285,6 +287,7 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
   if (seat.kind === 'spinner') {duck.pulse.steer = 1; return}
   if (seat.kind !== 'cafeChair') return
   const g = boardOf(duck)
+  if (g) observeGame(duck, owner, g)
   if (g?.game === 'yacht') return playYacht(duck, owner, g, time, fun)
   if (!g || g.game !== 'halligalli') return
   const me = g.players.find(p => p.me)
@@ -479,18 +482,62 @@ export function createDucks({players, cars, open, addNpc, input, say, reply, fin
    persona: duck.persona, history: duck.history, heard,
   }
  }
- // The board game it sits at, in one line.
+ // Remember confirmed public results, not the inputs the bot hoped would succeed.
+ function observeGame(duck, owner, g) {
+  if (duck.boardMemory?.table !== g.table)
+   duck.boardMemory = {table:g.table, name:g.name, events:[]}
+  const m = duck.boardMemory
+  const me = g.players.find(p=>p.me)
+  const note = text => {m.events.push(text); if (m.events.length>5) m.events.shift()}
+  if (g.phase==='playing' && m.phase!=='playing') {
+   m.open=0; m.held=''; m.events=[]
+   note(g.host?.me?'내가 방장으로 게임 시작':'새 판 시작')
+  }
+  if (me && g.game==='halligalli') {
+   if (me.open>m.open && me.top) note(`내가 뒤집은 카드 ${fruitNames[me.top.fruit]} ${me.top.count}개`)
+   m.open=me.open
+   const b=g.bell
+   if (b && m.bell!==b.seq) {
+    m.bell=b.seq
+    const who=b.me?'내가':b.id===owner.id?'주인이':b.name+'님이'
+    note(who+(b.ok?` ${fruitNames[b.fruit]} 5개에 먼저 종을 쳐서 카드 획득`:' 종을 잘못 쳐서 벌칙'))
+   }
+   if (b?.follow?.includes(duck.id) && m.late!==b.seq) {
+    m.late=b.seq; note('나도 한발 늦게 종을 쳤어. 벌칙 없음')
+   }
+  }
+  if (me && g.game==='yacht') {
+   if (me.turn && g.rolls && m.roll!==g.rollSeq) {
+    m.roll=g.rollSeq; note(`내 ${g.rolls}번째 굴리기 ${g.dice.join(' ')}`)
+   }
+   const held=me.turn?g.dice.filter((_,i)=>g.held[i]).join(' '):''
+   if (held && held!==m.held) note('내가 남긴 눈 '+held)
+   m.held=held
+   if (g.last && m.score!==g.last.seq) {
+    m.score=g.last.seq
+    const cat=yachtCats.find(c=>c.id===g.last.cat)
+    note(`${g.last.me?'내가':g.last.name+'님이'} ${cat.name} 칸에 ${g.last.points}점 기록`)
+   }
+  }
+  if (g.winner && m.phase!=='over') note(`판 종료 · ${g.winner.id===duck.id?'내가':g.winner.name+'님이'} ${g.winner.tie?'공동 ':''}승리`)
+  m.phase=g.phase
+ }
  function gameLine(duck, owner) {
   const g = boardOf(duck)
-  if (!g) return ''
+  if (g) observeGame(duck, owner, g)
+  const m=duck.boardMemory
+  const recent=m?.events.length?' · 최근 기록 '+m.events.join(' → '):''
+  if (!g) return recent?'지금은 자리에서 일어남 · 직전 게임 '+m.name+recent:''
   const name = p => p.me ? '나' : p.id === owner.id ? '주인' : p.name
+  if (g.phase==='over') return g.name+' 종료'+recent
+  if (g.phase==='waiting') return `${g.name} 대기 중 · ${g.seated}명 앉음 · 방장 ${g.host?name(g.host):'없음'}`+recent
+  if (!g.players.some(p=>p.me)) return g.name+' 진행 중 · 나는 다음 판 대기 중'+recent
   if (g.game === 'yacht' && g.phase === 'playing') {
    const players=g.players.map(p=>`${name(p)} ${p.total}점${p.turn?'←차례':''}${p.out?'(나감)':''}`).join(', ')
-   const last=g.last?` · 직전 득점 ${g.last.name} ${g.last.cat} ${g.last.points}점`:''
-   return `${g.name} ${g.round}/${g.rounds}라운드 · ${players} · 주사위 ${g.dice.join(' ')} · 남은 굴리기 ${g.rollsLeft}회${last} (굴리기·점수 칸은 내가 알아서 함)`
+   const dice=g.rolls?g.dice.map((n,i)=>g.held[i]?n+'(남김)':n).join(' '):'아직 굴리기 전'
+   return `${g.name} ${g.round}/${g.rounds}라운드 · ${players} · 주사위 ${dice} · 남은 굴리기 ${g.rollsLeft}회`+recent
   }
-  if (g.phase !== 'playing') return `${g.name} 대기 중 · ${g.seated}명 앉음 · 방장 ${g.host ? (g.host.me ? '나' : g.host.name) : '없음'}${g.winner ? ` · 지난 판 승자 ${g.winner.name}` : ''} (방장이 2명 이상일 때 시작, 내가 방장이면 알아서 시작)`
-  return `${g.name} 게임 중 · ` + g.players.map(p => `${name(p)} ${p.closed}장${p.top ? `(위 ${fruitNames[p.top.fruit]}${p.top.count})` : ''}${p.turn ? '←차례' : ''}${p.out ? '(탈락)' : ''}`).join(', ') + ' (뒤집기·종은 내가 알아서 함)'
+  return `${g.name} 게임 중 · ` + g.players.map(p => `${name(p)} 남은 ${p.closed}장, 낸 ${p.open}장${p.top ? `(위 ${fruitNames[p.top.fruit]}${p.top.count})` : ''}${p.flipping?' 뒤집는 중':p.turn?'←차례':''}${p.out?'(탈락)':''}`).join(', ') + recent
  }
  function remember(duck, me, text) {duck.history.push({me, text}); while (duck.history.length > aiDuck.history) duck.history.shift()}
  // Out loud (a bubble over it, the owner's chat), or, while the owner talks with it 1대1

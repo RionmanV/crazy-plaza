@@ -2102,7 +2102,11 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   boardGames.forEach((game,table)=>{
    if(!game)return
    const list=[]
-   for(const p of players.values()){const seat=tableOf(p);if(seat&&seat.table===table&&(!p.npc||p.npc==='aiduck'))list.push({slot:seat.slot,id:p.id,name:p.name})}
+   for(const p of players.values()){
+    const seat=tableOf(p)
+    if(seat&&seat.table===table&&(!p.npc||p.npc==='aiduck'))
+     list.push({slot:seat.slot,id:p.id,name:p.name,duck:p.npc==='aiduck',reactionAt:p.fun?.fiveAt})
+   }
    game.sync(list);game.tick()
   })
  }

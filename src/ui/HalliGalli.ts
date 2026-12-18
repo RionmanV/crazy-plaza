@@ -22,6 +22,7 @@ export class HalliGalliWindow{
  private readonly news=document.createElement('p')
  private view:BoardView|null=null
  private bellSeen=0
+ private followed=new Set<string>()
  private newsUntil=0
  constructor(private readonly onFlip:()=>void,private readonly onRing:()=>void,private readonly onStart:()=>void,private readonly onBell:(ok:boolean)=>void,private readonly onClose:()=>void){
   this.root.id='halli-galli';this.root.hidden=true;this.root.setAttribute('role','dialog');this.root.setAttribute('aria-label','할리갈리')
@@ -75,7 +76,7 @@ export class HalliGalliWindow{
   if(!view){
    if(this.view){
     this.table?.reset();this.view=null;this.root.hidden=true;this.news.textContent=''
-    this.bellSeen=0;this.lateShown=false;this.lastRing=-Infinity
+    this.bellSeen=0;this.followed.clear();this.lateShown=false;this.lastRing=-Infinity
    }
    return
   }
@@ -99,6 +100,7 @@ export class HalliGalliWindow{
   this.bell.disabled=!playing||!view.players.some(p=>p.me&&!p.out)
   this.bell.hidden=!playing
   if(view.bell&&view.bell.seq!==this.bellSeen){
+   this.followed.clear()
    this.bellSeen=view.bell.seq;this.newsUntil=now+halli.bellShow
    const who=view.bell.me?'내가':view.bell.name+'님이'
    this.news.textContent=view.bell.ok?'🔔 '+who+' 종을 쳤어요! '+fruitOf(view.bell.fruit!).icon+' 5개 — 펼친 카드를 모두 가져가요':'🔔 땡! '+who+' 잘못 쳤어요 — 모두에게 1장씩 줘요'
@@ -106,6 +108,11 @@ export class HalliGalliWindow{
    const id=view.bell.id??view.players.find(p=>p.name===view.bell?.name&&p.me===view.bell?.me)?.id
    if(id)this.table.confirm(id,view.bell.me,now)
    this.onBell(view.bell.ok)
+  }
+  for(const id of view.bell?.follow??[]){
+   if(this.followed.has(id))continue
+   this.followed.add(id)
+   if(view.players.some(p=>p.id===id&&!p.left))this.table.strike(id,now)
   }
   // Rang just after someone else took the cards: only late, no penalty.
   if(view.late&&!this.lateShown){this.news.textContent='😅 아깝다! 한발 늦었어요 (벌칙 없음)';this.news.dataset.ok='true';this.newsUntil=now+halli.bellShow}

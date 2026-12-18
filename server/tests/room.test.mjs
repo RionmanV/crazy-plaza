@@ -3431,6 +3431,36 @@ test('할리갈리 timing: after a flip the next card waits at least 1 s; a bell
  assert.fail('no five came up')
 })
 
+test('할리갈리 선착순 확정 뒤 오리는 예정 시각에 동작만 하고 카드나 차례를 바꾸지 않는다',async()=>{
+ const {createHalliGalli}=await import('../game/halligalli.mjs')
+ const {halli}=await import('../shared/boardgames.mjs')
+ let t=0
+ const game=createHalliGalli({now:()=>t,rand:()=>.42})
+ const seats=[{slot:0,id:'a',name:'주인'},{slot:1,id:'b',name:'오리',duck:true}]
+ game.sync(seats);game.start('a')
+ t+=120000
+ assert.equal(game.view('a').players[0].open,0)
+ for(let i=0;i<56;i++){
+  const view=game.view('a'),sum={}
+  for(const {top} of view.players)if(top)sum[top.fruit]=(sum[top.fruit]??0)+top.count
+  if(Object.values(sum).includes(5)){
+   seats[1].reactionAt=t+610
+   game.sync(seats)
+   assert.ok(game.ring('a'))
+   const won=game.view('a')
+   t+=609;assert.deepEqual(game.view('a').bell.follow,[])
+   t++;const after=game.view('a')
+   assert.deepEqual(after.bell.follow,['b'])
+   assert.equal(after.bell.id,'a')
+   assert.deepEqual(after.players,won.players)
+   assert.equal(game.view('b').late,false)
+   return
+  }
+  t+=halli.flipGap;game.flip(view.players.find(p=>p.turn).id);t+=halli.flipShow[1]
+ }
+ assert.fail('과일 5개가 나오지 않음')
+})
+
 test('할리갈리 fair flip: the one flipping cannot ring the instant they flip — a bell before the card lands counts the table as it was',async()=>{
  const {createHalliGalli,fiveOf}=await import('../game/halligalli.mjs')
  const {halli}=await import('../shared/boardgames.mjs')
@@ -4269,13 +4299,16 @@ test('AI 오리 plays like a player: picks the seesaw from what it sees and rock
   await new Promise(r=>setTimeout(r,0))
  }
  assert.ok(duckFlipped,'the duck flips its cards');assert.ok(duckRang,'the duck rings the bell on five')
+ await tell('누가 먼저 쳤어?',500)
+ assert.match(seen.at(-1).game,/내가 .+ 5개에 먼저 종/)
 })
 
 test('AI 오리 plays 야추 다이스 with its owner: sits at the table, starts, rolls, keeps dice and fills its boxes to the end',async()=>{
  const {seats}=await import('../shared/plaza-interactions.mjs')
  const {cafeTables}=await import('../shared/boardgames.mjs')
  const {bestBox}=await import('../game/yacht.mjs')
- const {advance,connect,take,room}=duckScenario(heard=>heard.includes('야추')?{actions:[act('sit',{item:'야추'})]}:{})
+ const seen=[]
+ const {advance,connect,take,room}=duckScenario((heard,v)=>{seen.push(v);return heard.includes('야추')?{actions:[act('sit',{item:'야추'})]}:{}})
  const owner=connect('주인',{uid:'boss',admin:true})
  advance(200);take(owner)
  const wait=async(ms,each=()=>{})=>{let f;for(let t=0;t<ms;t+=100){advance(100);f=owner.send(each(f)??{});await new Promise(r=>setTimeout(r,0))}return f}
@@ -4300,6 +4333,9 @@ test('AI 오리 plays 야추 다이스 with its owner: sits at the table, starts
  const duckCard=f.board.players.find(p=>p.id===d.id)
  assert.ok(Object.values(duckCard.scores).every(x=>x!=null),'the duck filled all twelve boxes');assert.ok(held,'it kept dice between rolls')
  assert.ok(f.board.winner)
+ advance(100);owner.send({chat:'오리야 방금 몇 점 냈어?',chatRequest:2});await wait(300)
+ assert.match(seen.at(-1).game,/내가 .+ 칸에 \d+점 기록/)
+ assert.match(seen.at(-1).game,/판 종료/)
 })
 
 test('AI 오리 does a list of actions in order (walks to the carousel square, then gets on a horse as it comes round)',async()=>{
