@@ -3330,6 +3330,7 @@ test('보드게임 카페: sitting on the 할리갈리 table\'s chairs joins the
  assert.equal(frame.board.phase,'playing');assert.deepEqual(frame.board.players.map(p=>p.closed),[28,28])
  advance(50);frame=a.send({boardFlip:true});advance(halli.flipShow[1]);frame=a.send();assert.equal(frame.board.players[0].open,1)
  advance(50);frame=b.send({boardRing:true});assert.ok(frame.board.bell)
+ assert.equal(frame.board.bell.id,b.id);assert.equal(a.send().board.bell.id,b.id)
  // Someone not at the table sees no game.
  const c=connect('구경꾼');advance(50);assert.equal(c.send().board,null)
  // Getting up (E) leaves the game: the other one wins.

@@ -160,7 +160,7 @@ export function createHalliGalli({now, rand = Math.random}) {
     late: !!late && late.id === viewer && time < late.until,
     seated: seated.size,
     players: list.map((p, i) => ({slot: p.slot, id: p.id, name: p.name, closed: p.closed.length, open: p.open.length, top: p.open.at(-1) ?? null, flipping: !!turning && turning.turn === i, out: !!p.out, left: !!p.left, turn: phase === 'playing' && i === turn, me: p.id === viewer})),
-    bell: bell && time < bell.until ? {seq: bell.seq, name: bell.name, ok: bell.ok, fruit: bell.fruit, me: bell.id === viewer} : null,
+    bell: bell && time < bell.until ? {seq: bell.seq, id: bell.id, name: bell.name, ok: bell.ok, fruit: bell.fruit, me: bell.id === viewer} : null,
     winner: phase === 'over' ? winner : null,
    }
   },

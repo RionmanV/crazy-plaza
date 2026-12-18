@@ -756,63 +756,18 @@ body.q-aiming,body.q-aiming canvas{cursor:none}
 #yacht-dice .yd-card td.pick:hover{background:#ffd54a;color:#3b2a10}
 #yacht-dice .yd-card tr.sub td,#yacht-dice .yd-card tr.sub th{font-size:12px;opacity:.85}
 #yacht-dice .yd-card tr.total td,#yacht-dice .yd-card tr.total th{font-size:16px;font-weight:900;color:#ffe9a8;border-bottom:0}
-#halli-galli{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(780px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:14px 22px 12px;border:3px solid #6b3f22;border-radius:20px;background:linear-gradient(180deg,#3f7a4f,#2f6040);color:#fff8e6;box-shadow:0 5px #6b3f22,0 14px 30px #0005;pointer-events:auto;z-index:7}
-#halli-galli[hidden]{display:none}
-#halli-galli h2{margin:0;font-size:24px}
-#halli-galli .hg-status{margin:4px 0 12px;font-size:18px;font-weight:700;color:#ffe9a8}
-#halli-galli .hg-seats{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-#halli-galli .hg-seat{display:grid;justify-items:center;gap:5px;width:132px;padding:8px 6px 6px;border-radius:12px;background:#0002;border:2px solid transparent}
-#halli-galli .hg-seat b{font-size:14px;max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#halli-galli .hg-seat small{font-size:13px;opacity:.85;white-space:nowrap}
-#halli-galli .hg-seat.me{background:#fff2}
-#halli-galli .hg-seat.turn{border-color:#ffd54a;box-shadow:0 0 10px #ffd54a88}
-#halli-galli .hg-seat.out{opacity:.45}
-#halli-galli .hg-card{width:84px;height:116px;border-radius:9px;background:#fffdf6;border:3px solid #ccc;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:1px;font-size:24px;line-height:1.05;box-shadow:0 2px 0 #0003}
-#halli-galli .hg-card.n1{font-size:48px}
-#halli-galli .hg-card.n2{font-size:36px;flex-direction:column}
-#halli-galli .hg-card.flipping{animation:hg-flip .35s ease-in-out infinite alternate}
-@keyframes hg-flip{from{transform:rotateY(0)}to{transform:rotateY(80deg) translateY(-6px)}}
-#halli-galli .hg-card.empty{background:#ffffff22;border:2px dashed #fff6;color:#fff9;font-size:20px}
-#halli-galli .hg-card[data-fruit="lime"] span{filter:hue-rotate(55deg) saturate(1.3)}
-#halli-galli .hg-middle{display:flex;align-items:center;justify-content:center;gap:24px;margin:12px 0 4px}
-#halli-galli .hg-bell{display:grid;justify-items:center;align-content:center;width:112px;height:112px;border-radius:50%;border:4px solid #8a5a16;background:radial-gradient(circle at 35% 30%,#fff4c2,#f2c14e 55%,#c8902a);font-size:52px;line-height:1;cursor:pointer;box-shadow:0 4px #6b3f22}
-#halli-galli .hg-bell small{font-size:13px;font-weight:800;color:#5a3a10}
-#halli-galli .hg-bell:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px #6b3f22}
-#halli-galli .hg-bell:disabled{filter:grayscale(.6);opacity:.7;cursor:default}
-#halli-galli .hg-flip{padding:16px 26px;font-weight:800;font-size:18px}
-#halli-galli .hg-news{min-height:1.3em;margin:6px 0;text-align:center;font-weight:800;font-size:18px}
-#halli-galli .hg-news[data-ok="true"]{color:#ffe36e}
-#halli-galli .hg-news[data-ok="false"]{color:#ffb0a0}
-#halli-galli .hg-help{margin:4px 0 0;font-size:13px;opacity:.8}
-#halli-galli.rang .hg-bell{animation:hg-ring .5s ease-out}
-@keyframes hg-ring{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}45%{transform:rotate(12deg)}70%{transform:rotate(-6deg)}}
-#halli-galli .hg-start{display:block;width:min(320px,100%);margin:12px auto 2px;padding:12px;font-weight:800;font-size:19px;background:#ffd54a;color:#4a2f10}
-#halli-galli .hg-start[hidden]{display:none}
-/* ✕ on both board-game windows: stand up from the table. */
-#halli-galli .board-close,#yacht-dice .board-close{position:sticky;top:0;float:right;margin:-4px -10px 0 8px;width:36px;height:36px;padding:0;border-radius:50%;font-size:17px;line-height:1;font-weight:900;z-index:1}
-#halli-galli,#yacht-dice{max-height:calc(100dvh - 24px)}
+#yacht-dice .board-close{position:sticky;top:0;float:right;margin:-4px -10px 0 8px;width:36px;height:36px;padding:0;border-radius:50%;font-size:17px;line-height:1;font-weight:900;z-index:1}
+#yacht-dice{max-height:calc(100dvh - 24px)}
 /* The menu buttons on the right sit above the HUD: hide them while a board game is open. */
 body:has(#halli-galli:not([hidden])) #side-buttons,body:has(#yacht-dice:not([hidden])) #side-buttons{visibility:hidden}
 /* Phones (narrow, or held sideways): everything smaller so the whole table fits on the screen. */
 @media (max-width:640px),(max-height:520px){
- #halli-galli,#yacht-dice{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:10px 12px 8px;border-radius:16px;z-index:8}
- #halli-galli h2,#yacht-dice h2{font-size:18px}
- #halli-galli .board-close,#yacht-dice .board-close{width:32px;height:32px;font-size:15px;margin:-2px -4px 0 6px}
- #halli-galli .hg-status,#yacht-dice .yd-status{margin:2px 0 6px;font-size:14px}
- #halli-galli .hg-seats{gap:6px}
- #halli-galli .hg-seat{width:84px;padding:5px 3px 4px;gap:3px}
- #halli-galli .hg-seat b{font-size:11.5px;max-width:78px}
- #halli-galli .hg-seat small{font-size:10.5px}
- #halli-galli .hg-card{width:54px;height:74px;font-size:15px;border-width:2px;border-radius:7px}
- #halli-galli .hg-card.n1{font-size:30px}
- #halli-galli .hg-card.n2{font-size:23px}
- #halli-galli .hg-middle{gap:14px;margin:8px 0 2px}
- #halli-galli .hg-bell{width:84px;height:84px;font-size:38px}
- #halli-galli .hg-bell small{font-size:11px}
- #halli-galli .hg-flip{padding:12px 16px;font-size:15px}
- #halli-galli .hg-start{margin:8px auto 2px;padding:9px;font-size:16px}
- #halli-galli .hg-news,#yacht-dice .yd-news{font-size:14px;margin:4px 0}
- #halli-galli .hg-help,#yacht-dice .yd-help{font-size:11px}
+ #yacht-dice{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);padding:10px 12px 8px;border-radius:16px;z-index:8}
+ #yacht-dice h2{font-size:18px}
+ #yacht-dice .board-close{width:32px;height:32px;font-size:15px;margin:-2px -4px 0 6px}
+ #yacht-dice .yd-status{margin:2px 0 6px;font-size:14px}
+ #yacht-dice .yd-news{font-size:14px;margin:4px 0}
+ #yacht-dice .yd-help{font-size:11px}
  #yacht-dice .yd-body{gap:8px}
  #yacht-dice .yd-dice{gap:5px;margin:4px 0 8px}
  #yacht-dice .yd-die{width:44px;height:44px;padding:5px;border-width:2px;border-radius:9px}
@@ -826,7 +781,7 @@ body:has(#halli-galli:not([hidden])) #side-buttons,body:has(#yacht-dice:not([hid
 /* Held sideways (short and wide): dice beside the score card again, the help line hidden. */
 @media (max-height:520px) and (min-width:560px){
  #yacht-dice .yd-body{grid-template-columns:minmax(220px,260px) 1fr}
- #halli-galli .hg-help,#yacht-dice .yd-help{display:none}
+ #yacht-dice .yd-help{display:none}
 }
 
 .quest-tabs{display:flex;gap:6px;margin-bottom:10px}

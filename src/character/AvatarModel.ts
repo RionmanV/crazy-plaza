@@ -232,6 +232,7 @@ export function buildAvatar(body:T.Group,face:T.Group,arms:readonly [T.Group,T.G
 
 type DanceArm={upper:T.Mesh;palm:T.Mesh;lower?:T.Mesh;fur:number;stripes:{mark:T.Mesh;position:T.Vector3}[];upperPosition:T.Vector3;palmPosition:T.Vector3;palmScale:T.Vector3}
 const danceArms=new WeakMap<T.Group,DanceArm>()
+export function avatarArmParts(arm:T.Group){return danceArms.get(arm)!}
 const elbow=new T.Vector3(),wrist=new T.Vector3(),arc=new T.Vector3(),downArm=new T.Vector3(0,-1,0)
 const upperTarget=new T.Quaternion(),inverseArm=new T.Quaternion(),palmTarget=new T.Quaternion()
 

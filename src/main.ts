@@ -1080,7 +1080,7 @@ renderer.setAnimationLoop((now:number)=>{
  questLog.refresh()
  talkDialog.show(playing?network.dialog:null,self?.name??'')
  const board=playing?network.board:null
- halliGalli.update(board?.game==='halligalli'?board:null,performance.now())
+ halliGalli.update(board?.game==='halligalli'?board:null,performance.now(),network.players)
  yachtDice.update(board?.game==='yacht'?board:null,performance.now())
  const liftConnected=network.state==='online'
  const estateLift=liftConnected||network.state==='retry'?network.mansion.lift:null
