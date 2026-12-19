@@ -1,5 +1,9 @@
 // 광장 북서쪽 돌빛 광산. Coordinates are shared by collisions, interaction and scenery.
-export const mine={x:-280,z:-260,r:4.2}
+import {landmarkPosition} from './map-layout.mjs'
+export const mine={...landmarkPosition('mine'),r:4.2}
+export const smith={x:mine.x-11,z:mine.z+2}
+export const nearSmith=p=>Math.abs(p.y??0)<.8&&Math.hypot(p.x-smith.x,p.z-smith.z)<3.9
+export const digTime=stars=>miningMs-200*Math.max(0,Math.min(3,stars|0))
 export const dealer={x:mine.x+11,z:mine.z+2}
 export const miningMs=3000
 export const ores={

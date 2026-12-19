@@ -158,13 +158,14 @@ export function createAdminServer({store, plaza, music, port=8090}) {
   // 상점 판매 목록 (설정 탭): what the 오리 상점, 옷가게 and 스킬 가게 sell and for how much.
   const shopState = async () => {
    const goods = await store.shopGoods()
-   return {shops: shopIds.map(id => ({id, name: shopTitles[id],
+   return {shops: shopIds.filter(id=>id!=='smith').map(id => ({id, name: shopTitles[id],
     goods: goods.filter(g => g.shop === id).map(g => ({kind: g.kind, item: g.item, name: goodName(g.kind, g.item), price: g.price})),
     catalog: shopCatalog(id)}))}
   }
   if (req.method==='GET'&&path==='/shops') return shopState()
   if (req.method==='POST'&&path.startsWith('/shops/')) {
    const shop = path.slice('/shops/'.length), list = normalizeShopGoods(shop, body?.goods)
+   if(shop==='smith')throw fail(400,'곡괭이 상인은 곡괭이만 500G에 판매해요.')
    if (!list) throw fail(400, '그 가게에서 팔 수 있는 물건인지, 겹치지 않는지, 가격이 0 이상 10억 이하의 정수인지 확인해 주세요')
    const saved = await store.setShopGoods(shop, list)
    plaza.setShopGoods?.(saved)

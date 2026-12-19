@@ -56,6 +56,8 @@ kbd{font:750 11px system-ui;padding:2px 5px;background:#fff3d8;color:#3c4736;bor
 @keyframes bubble-in{from{opacity:0;transform:translateY(10px) scale(.8)}}
 #plaza-names span{position:absolute;transform:translate(-50%,-95%);padding:2px 7px;border-radius:7px;background:#25382be5;color:#fff3d5;font-size:12px;white-space:nowrap}
 /* 시민봇 and 허수아비: a cool blue name tag; the dummy's running damage count sits at its feet. */
+#plaza-names span.dig-label{min-width:102px;text-align:center;padding:3px 9px;border:2px solid #ffdfa1;border-radius:9px;color:white;background:linear-gradient(90deg,#138f79 var(--fill),#28232be8 var(--fill));text-shadow:0 1px 3px #142323;font-weight:800;z-index:4;transition:background-color .15s}
+#plaza-names span.dig-label.found{background:#513923;color:#ffe48b}
 #plaza-names span.npc-label{background:#1f3a4ee5;color:#d9f3ff}
 #plaza-names span.npc-label.npc-hostile{background:#5a1f24e8;color:#ffd9d6}
 #plaza-names span.dummy-tally{transform:translate(-50%,0);padding:1px 10px;border-radius:9px;background:#1b1410d9;color:#ffd64a;font-size:17px;font-weight:800;letter-spacing:.5px;font-variant-numeric:tabular-nums;text-shadow:0 1px 0 #7a3c00;border:1px solid #ffd64a66}

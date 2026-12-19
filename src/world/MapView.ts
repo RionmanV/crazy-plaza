@@ -352,7 +352,7 @@ export class MapView {
    ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.lineWidth=3
    // Names that would overlap one already written are left out; zooming in brings them back.
    const taken:number[][]=[]
-   for(const r of [{...mine,label:'돌빛 광산'},...regions]){
+   for(const r of regions.filter(r=>r.label!=='돌빛 광산')){
     const [lx,ry]=at(r.x,r.z),ly=ry-12,w=ctx.measureText(r.label).width/2+3
     if(lx<-w||lx>size+w||ly<0||ly>size+8)continue
     if(taken.some(([ax,ay,aw])=>Math.abs(ax-lx)<aw+w&&Math.abs(ay-ly)<15))continue
@@ -395,6 +395,20 @@ export class MapView {
   }
   // Homes: a pin in the size's colour with a little white house on it (mine always; one picked in
   // the 부동산 list with a pulsing ring).
+  // Draw above both the rendered terrain and snow at every zoom.
+  const [mx,mz]=at(mine.x,mine.z)
+  if(mx>=-12&&mx<size+12&&mz>=-12&&mz<size+12){
+   ctx.save();ctx.translate(mx,mz)
+   ctx.beginPath();ctx.arc(0,0,full?10:7,0,Math.PI*2)
+   ctx.fillStyle='#513a2d';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#ffde89';ctx.stroke()
+   if(full){
+    ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.lineWidth=3
+    ctx.strokeStyle='#fff2cc';ctx.strokeText('돌빛 광산',0,-15);ctx.fillText('돌빛 광산',0,-15)
+   }
+   ctx.rotate(.7);ctx.lineCap='round';ctx.lineWidth=2.5;ctx.strokeStyle='#ffc673'
+   ctx.beginPath();ctx.moveTo(0,5);ctx.lineTo(0,-4);ctx.stroke()
+   ctx.strokeStyle='#eefcff';ctx.beginPath();ctx.moveTo(-5,-1);ctx.quadraticCurveTo(0,-6,5,-1);ctx.stroke();ctx.restore()
+  }
   const pin=(home:{x:number;z:number;color:string;label:string},ring:boolean)=>{
    const [hx,hz]=at(home.x,home.z),k=full?1.4:.8
    if(ring){

@@ -2,6 +2,7 @@
 // The first name of each list is the id used in code; the rest are aliases (Korean first).
 export const weaponNames = {
  boomerang:['부메랑','boomerang'],
+ pickaxe:['곡괭이','pickaxe'],
  pan:['프라이팬','pan'],
  brush:['붓펜','brush'],
  rod:['낚싯대','rod','낚시대'],

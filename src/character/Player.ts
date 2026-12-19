@@ -83,6 +83,7 @@ function compactModel(){
  return {group,shell,tip}
 }
 export class Player {
+ miningProgress:number|null=null
  sidearm:CompactGun|null=null
  sideKick=0
  private readonly extras=carriedTricks()
@@ -869,7 +870,8 @@ export class Player {
   const pace=run?1.3:1
   const s=this.combat.update(dt)
   const extras=this.extras
-  extras.hand.visible=!holdingPhone&&!down&&!holdingRide&&['pan','brush','rod','boomerang'].includes(this.weapon)
+  extras.hand.visible=!holdingPhone&&!down&&!holdingRide&&['pickaxe','pan','brush','rod','boomerang'].includes(this.weapon)
+  extras.pickaxe.visible=this.weapon==='pickaxe'
   extras.pan.visible=this.weapon==='pan'
   extras.rod.visible=this.weapon==='rod'
   extras.brush.visible=this.weapon==='brush'
@@ -961,6 +963,26 @@ export class Player {
   }else if(hammer)this.poseHammer(s.side,s.charge,s.swing,step)
   else if(isHammer(this.weapon))this.poseHammer(0,0,0,step)
   else if(this.weapon==='katana')this.poseKatana(katana?s:undefined,stab,step)
+  else if(this.weapon==='pickaxe'){
+   this.poseBaton(s.weapon==='baton'?s:undefined,step)
+   const work=this.miningProgress
+   // Five swings per vein. Lift slowly, accelerate into the stone, then recoil.
+   const phase=((work??0)*5)%1
+   const lift=work===null?s.charge:Math.sin(Math.min(1,phase/.56)*Math.PI/2)**2
+   const strike=work===null?s.swing:Math.min(1,Math.max(0,(phase-.56)/.21))**2
+   const raised=lift*(1-strike)
+   const hit=work===null?strike:strike*(1-Math.max(0,phase-.8)*5)
+   const rest=1-raised-hit
+   this.arm.rotation.set(-.42*rest-2.68*raised-1.63*hit,-.1*hit,.09*rest)
+   this.arm.position.set(.49-.12*hit,.79+.24*raised,.04+.1*hit)
+   extras.hand.rotation.x=1.02*rest+2.84*raised+(work===null?2.99:1.98)*hit
+   if(work!==null&&!down){
+    this.otherArm.rotation.set(-.8-.66*hit,0,-.22)
+    this.otherArm.position.set(-.49,.78,.09+.15*hit)
+    this.body.rotation.x+=.14*hit-.12*raised
+    this.body.position.y-=.09*hit
+   }
+  }
   else if(this.weapon==='baton'||this.weapon==='pan')this.poseBaton(s.weapon==='baton'?s:undefined,step)
   else if(this.baseballBat.visible)this.poseBaseball(s.weapon==='baseball_bat'?s:undefined,dt)
   else this.poseFists(s.side,s.charge,s.swing,step,tuck)

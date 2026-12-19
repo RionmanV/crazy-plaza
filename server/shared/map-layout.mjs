@@ -56,6 +56,7 @@ export const landmarkTypes = {
  reedsLake:{name:'갈대 호수',x:-100,z:208,half:24},
  pond:{name:'물결 연못',x:32,z:-32,half:11},
  camp:{name:'모닥불 야영지',x:-104,z:-28,half:17},
+ mine:{name:'돌빛 광산',x:-280,z:-260,half:27},
  windmill:{name:'풍차',x:-13,z:-111,half:4},
  eastSpring:{name:'광장 온천',x:69,z:50.5,half:7},
  forestSpring:{name:'숲 온천',x:-92,z:-100,half:7},
@@ -82,7 +83,7 @@ export function riverMouths(layout){
 // Base roads with a name instead of their end points: the ring road and the mansion's two roads
 // (those move with the mansion, so their end points do).
 // So are the paths of buildings the editor moves: each villa's path and driveway, a hall's doorway.
-export const namedRoads = {'plaza-ring':{name:'광장 순환도로',closed:true,minWidth:8,maxWidth:20},'city-ring':{name:'도시 순환도로',closed:true},'mansion-approach':{name:'대저택 진입로'},'mansion-drive':{name:'대저택 차고 길'},'observatory-approach':{name:'전망대 길'},'jungle-approach':{name:'정글 진입로'}}
+export const namedRoads = {'plaza-ring':{name:'광장 순환도로',closed:true,minWidth:8,maxWidth:20},'city-ring':{name:'도시 순환도로',closed:true},'mansion-approach':{name:'대저택 진입로'},'mansion-drive':{name:'대저택 차고 길'},'observatory-approach':{name:'전망대 길'},'mine-approach':{name:'광산 진입로'},'jungle-approach':{name:'정글 진입로'}}
 export function namedRoad(key) {
  if(Object.hasOwn(namedRoads,key))return namedRoads[key]
  if(/^estate-[\w-]+-(drive|approach)$/.test(key))return {name:key.endsWith('drive')?'대저택 차고 길':'대저택 진입로'}

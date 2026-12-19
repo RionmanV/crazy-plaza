@@ -53,7 +53,7 @@ const roadNames:Record<RoadType,string>={paved:'보도블록 길',asphalt:'아�
 const roadType=(kind:string):kind is RoadType=>Object.hasOwn(roadTypes,kind)
 const shopType=(kind:string):kind is ShopType=>shopTypes.includes(kind as ShopType)
 const landmark=(kind:string):kind is LandmarkId=>Object.hasOwn(landmarkTypes,kind)
-const natureKinds:readonly LandmarkId[]=['starlightLake','reedsLake','pond','eastSpring','forestSpring','camp','windmill']
+const natureKinds:readonly LandmarkId[]=['starlightLake','reedsLake','pond','eastSpring','forestSpring','camp','windmill','mine']
 const facilityKinds:readonly LandmarkId[]=['botShop','dealerShop','boardCafe','center','dungeon','napCarpet','christmasTree','charity','market','arena','fountain']
 const singletonShops:readonly LandmarkId[]=['botShop','dealerShop']
 const riverName='두 호수 사이 물길'

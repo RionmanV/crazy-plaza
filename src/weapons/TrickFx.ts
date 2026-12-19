@@ -1,3 +1,4 @@
+import {pickaxeModel} from './Pickaxe'
 import * as T from 'three'
 import type {TrickEffect} from '../net/Network'
 
@@ -48,8 +49,9 @@ export function carriedTricks(){
  const boomerang=returning();boomerang.scale.setScalar(.8);boomerang.rotation.x=Math.PI/2
  const hand=new T.Group()
  hand.position.set(0,-.29,.08);hand.rotation.x=1.1
- hand.add(rod,brush,pan,boomerang)
- return {hand,umbrella,pan,rod,brush,boomerang}
+ const pickaxe=pickaxeModel()
+ hand.add(pickaxe,rod,brush,pan,boomerang)
+ return {hand,pickaxe,umbrella,pan,rod,brush,boomerang}
 }
 
 function build(kind:TrickEffect['kind']){

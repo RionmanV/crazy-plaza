@@ -1,4 +1,4 @@
-export type ShopId='mart'|'apparel'|'skills'|'dojo'
+export type ShopId='smith'|'mart'|'apparel'|'skills'|'dojo'
 export type ShopGood={shop:ShopId;kind:'weapon'|'gear'|'skill';item:string;price:number}
 export const shopIds:ShopId[]
 export const shopTitles:Record<ShopId,string>

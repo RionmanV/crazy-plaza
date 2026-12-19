@@ -18,6 +18,7 @@ export const isCompactGun=id=>id==='uzi'||id==='glock'
 export const toolGun=id=>id==='uziTool'?'uzi':id==='glockTool'?'glock':null
 export const weapons = {
  boomerang:{name:'부메랑',damage:[22],knock:[0],windup:0,chain:0,recover:1600,window:0,range:12,arc:.15,maxStars:3,smash:0},
+ pickaxe:{name:'곡괭이',damage:[18],knock:[9],windup:200,chain:0,recover:850,window:0,range:2.65,arc:.3,maxStars:3,smash:0},
  pan:{name:'프라이팬',damage:[25],knock:[14],windup:160,chain:0,recover:820,window:0,range:2.8,arc:.15,maxStars:3,smash:0},
  brush:{name:'붓펜',damage:[45],knock:[0],windup:0,chain:0,recover:1900,window:0,range:9,arc:.15,maxStars:3,smash:0},
  rod:{name:'낚싯대',damage:[18],knock:[0],windup:0,chain:0,recover:650,window:0,range:13,arc:.15,maxStars:3,smash:0},

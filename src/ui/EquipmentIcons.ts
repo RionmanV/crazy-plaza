@@ -48,6 +48,7 @@ export const weaponIcons:Record<WeaponName,string>={
   box(14,20,34,13,3,'#7088ad')+box(24,11,17,9,3,steel)+box(37,10,7,11,2,cyan)+
   box(52,22,9,12,2,steel)+line('M19 25h11',ice,3)+line('M38 25v4m5-4v4')+line('M5 27v5',gold,3),-35),
  boomerang:icon(path(gold,'M5 46 24 12Q32 4 40 12L59 46Q59 56 49 51L32 30 15 51Q5 56 5 46Z')+line('M14 31l10 6m17 0 10-6',red,5)),
+ pickaxe:icon(shaft('M32 16v40',wood,7)+path(steel,'M4 26Q13 8 32 9Q51 8 60 26L38 19H26Z')+box(26,8,12,14,2,gold)+shine('M11 20L22 14')+line('M28 46h8m-8 6h8',brown,3),38),
  pan:icon(shaft('M32 37v21',wood,7)+dot(32,23,19,steel,3)+dot(32,23,13,ink)+shine('M22 21q1-6 8-7'),36),
  brush:icon(shaft('M32 8v32',wood,8)+box(24,31,16,8,2,gold)+path(ink,'M25 39q-6 9 8 21 12-14 6-21Z')+shine('M29 42l2 6'),35),
  rod:icon(shaft('M9 56 31 9',wood,5)+line('M31 9q23 1 21 32v8a6 6 0 1 1-12 0l4 2')+dot(52,35,5,red,2)+dot(19,42,6,gold,2)),

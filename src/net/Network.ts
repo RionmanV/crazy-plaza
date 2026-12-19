@@ -89,7 +89,7 @@ export interface PlayerSnapshot {
  phonePose?:PhonePose
  ridePush?:number
  clothing?:Apparel
- rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;miningLeft?:number;oreBag?:import('../../server/shared/mining.mjs').OreBag;hideBag?:{tiger:number;leopard:number;bear:number};wildlife?:'tiger'|'leopard'|'bear';lootable?:boolean
+ rolling?:boolean;hookLeft?:number;arrowLeft?:number;toolLeft?:number;slipped?:number;flying?:boolean;diving?:boolean;sliding?:number;ride?:number;surfing?:boolean;flightMode?:FlightMode|null;flightBoost?:number;bambooCharge?:number;hides?:number;miningLeft?:number;miningDuration?:number;mined?:import('../../server/shared/mining.mjs').Ore;oreBag?:import('../../server/shared/mining.mjs').OreBag;hideBag?:{tiger:number;leopard:number;bear:number};wildlife?:'tiger'|'leopard'|'bear';lootable?:boolean
  swept?:boolean
  fireFlash?:number;beaming?:boolean;repulsorLeft?:number;repulsorTotal?:number;rifleLeft?:number;sidearm?:'uzi'|'glock';compactReload?:number;haste?:number;akRounds?:number;akReload?:number;bowDraw?:number;bowShots?:number
  climbing?:boolean;wideRoller?:boolean;baseballDraw?:number;baseballLeft?:number

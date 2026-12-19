@@ -45,7 +45,7 @@ import {NpcAvatar,DummyModel,BotModel} from './character/NpcModels'
 import {SlimeModel,GolemModel} from './character/MonsterModels'
 import {WildcatModel} from './character/WildcatModel'
 import {TaxiMeter} from './ui/TaxiMeter'
-import {mine,oreValue} from '../server/shared/mining.mjs'
+import {mine,oreValue,nearSmith,ores,digTime} from '../server/shared/mining.mjs'
 import {buildMine} from './world/Mine'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
@@ -585,6 +585,18 @@ const dealerView=(()=>{
 })()
 // 정글 잡화상: a duck in a straw hat behind the stall's counter, drawn on each screen only.
 const quarry=buildMine(scene)
+const smithLabel=document.createElement('span')
+smithLabel.className='npc-label';smithLabel.textContent='곡괭이 상인';smithLabel.hidden=true
+const digLabel=document.createElement('span')
+digLabel.className='dig-label';digLabel.hidden=true
+labels.append(smithLabel,digLabel)
+function miningPose(avatar:Player,p?:PlayerSnapshot){
+ avatar.miningProgress=p?.miningLeft&&p.miningDuration?Math.max(0,1-p.miningLeft/p.miningDuration):null
+ if(avatar.miningProgress!==null){
+  const pos=avatar.root.position
+  avatar.root.rotation.y=Math.atan2(mine.x-pos.x,mine.z-pos.z)
+ }
+}
 const oreLabel=document.createElement('span')
 oreLabel.className='npc-label';oreLabel.textContent='광물 매입상';oreLabel.hidden=true;labels.append(oreLabel)
 const traderView=hideTrader?(()=>{
@@ -1026,6 +1038,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  remote.lodDt=(remote.lodDt??0)+dt
  if(camera.scoping||Math.hypot(pos.x-me.x,pos.z-me.z)<lodRange||(remote.lodTick=(remote.lodTick??0)+1)%3===0){
   if(remote.avatar instanceof Player)remote.avatar.carrying=!!snapshot.carrying
+  if(remote.avatar instanceof Player)miningPose(remote.avatar,snapshot)
   remote.avatar.animate(snapshot.frozen?0:remote.lodDt,snapshot.moving,snapshot.running,snapshot.hp===0);remote.lodDt=0
  }
  if(remote.tally){const text=(snapshot.dealt??0).toLocaleString('ko-KR');if(remote.tally.textContent!==text)remote.tally.textContent=text;remote.tally.classList.toggle('zero',!snapshot.dealt)}
@@ -1350,7 +1363,10 @@ renderer.setAnimationLoop((now:number)=>{
   else if(network.state==='online'){
    const target=chooseInteraction(footsteps,network.players,network.doors,useYaw,network.cars)
    const owned=()=>({fist:arsenal.get('fist'),gear:arsenal.gear,skills:new Set<string>(arsenal.skills)})
-   if(target?.kind==='shop'){
+   if(target?.kind==='smith'){
+    shop.showListed('smith',network.gold,network.trade,owned());quarry.seller.emote('wave');interacting=false
+   }
+   else if(target?.kind==='shop'){
     if(shops[target.id].kind==='mart')shop.showListed('mart',network.gold,network.trade,owned())
     else shop.show(target.id,network.gold,network.trade)
     interacting=false
@@ -1388,7 +1404,7 @@ renderer.setAnimationLoop((now:number)=>{
   }
  }
  {const talking=clerks.find(c=>c.id===centerDesk.who);if(talking&&Math.hypot(pos.x-talking.x,pos.z-talking.z)>clerkReach+2.5)centerDesk.close()}
- if(shop.open&&(shop.dealer?!nearDealer(pos):shop.listed==='mart'?shops[counterNear(pos.x,pos.z,pos.y)]?.kind!=='mart':
+ if(shop.open&&(shop.dealer?!nearDealer(pos):shop.listed==='smith'?!nearSmith(pos):shop.listed==='mart'?shops[counterNear(pos.x,pos.z,pos.y)]?.kind!=='mart':
   shop.listed==='parking'?!parkingSpots.some(spot=>canReachOutdoorParking(pos,spot)):shop.listed==='realty'?!shop.atRealty(pos.x,pos.z,pos.y):shop.listed?!nearHallKeeper(shop.listed,pos.x,pos.z,pos.y):
   shop.machine>=0?!canUseGacha(pos,shop.machine):counterNear(pos.x,pos.z,pos.y)!==shop.shop))shop.close()
  {const bot=assistantMenu.open?network.players.find(p=>p.id===assistantMenu.who):undefined;if(assistantMenu.open&&(!bot||(bot.car??-1)>=0||Math.hypot(pos.x-bot.x,pos.z-bot.z)>5))assistantMenu.close();else assistantMenu.update(bot)}
@@ -1735,6 +1751,16 @@ renderer.setAnimationLoop((now:number)=>{
  quarry.update(mineDistance,dt,network.players)
  if(jarvisOn||mineDistance>32)oreLabel.hidden=true
  else placeLabel(oreLabel,quarry.duck.root.position,undefined,4.2)
+ if(jarvisOn||mineDistance>32)smithLabel.hidden=true
+ else placeLabel(smithLabel,quarry.seller.root.position,undefined,4.2)
+ if(!jarvisOn&&self&&(self.miningLeft||self.mined)){
+  const find=self.mined&&ores[self.mined]
+  const progress=find?100:100*(1-(self.miningLeft??0)/(self.miningDuration||3000))
+  digLabel.style.setProperty('--fill',progress+'%')
+  digLabel.classList.toggle('found',!!find)
+  digLabel.textContent=find?find.name+' +1 · '+find.price+'G':'채굴 '+Math.floor(progress)+'%'
+  placeLabel(digLabel,pos,undefined,pos.y+3.15)
+ }else digLabel.hidden=true
  if(traderView){
   traderView.duck.animate(dt,false)
   const near=Math.hypot(pos.x-traderView.duck.root.position.x,pos.z-traderView.duck.root.position.z)<26
@@ -1816,6 +1842,7 @@ renderer.setAnimationLoop((now:number)=>{
  player.setPhonePose(phonePose)
  player.carrying=!!self?.carrying
  if(self?.heldBy){pos.set(self.x,self.y??0,self.z);vy=0;history.clear()}
+ miningPose(player,self)
  player.animate(frozen?0:hitstop>0?dt*.06:dt,moving,running,self?.hp===0)
  const rewindTarget=tool==='rewind'&&alive?network.toys.rewindPreview:undefined
  rewindSilhouette.update(now,player.root,playing&&network.state==='online'&&arsenal.gear.has('rewind'),rewindTarget,network.snapshotAt,renderer)
@@ -1962,7 +1989,8 @@ renderer.setAnimationLoop((now:number)=>{
   else if(target?.kind==='talk')promptText.textContent='시민봇과 대화'
   else if(target?.kind==='npc')promptText.textContent=(network.players.find(p=>p.npc==='custom'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)?.name??'NPC')+'와 대화'
   else if(target?.kind==='wildlifeLoot')promptText.textContent='가죽 챙기기'
-  else if(target?.kind==='mine')promptText.textContent=self?.miningLeft?'채굴 중 · '+(self.miningLeft/1000).toFixed(1)+'초':'광물 캐기 · 3초'
+  else if(target?.kind==='smith')promptText.textContent='곡괭이 상점 · 500G'
+  else if(target?.kind==='mine')promptText.textContent=weapon!=='pickaxe'?'곡괭이를 장착하세요':self?.miningLeft?'채굴 중 · '+(self.miningLeft/1000).toFixed(1)+'초':'광물 캐기 · '+digTime(arsenal.stars('pickaxe'))/1000+'초'
   else if(target?.kind==='oreDealer')promptText.textContent=oreValue(self?.oreBag)?'광물 전부 팔기 · +'+oreValue(self?.oreBag)+'G':'광물 매입상 · 판매할 광물 없음'
   else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 팔기'
   else if(target?.kind==='grandma')promptText.textContent='코코아 할머니와 이야기'

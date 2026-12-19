@@ -1,4 +1,3 @@
-import {mine} from './mining.mjs'
 import {sampleCurve,distanceToSegment,distanceToLine} from './curve.mjs'
 import {jungleArea,inJungle,jungleEntrance} from './jungle.mjs'
 import {cityArea,inCity,ringX,ringPoint,cityRoadSpecs} from './city.mjs'
@@ -242,8 +241,9 @@ export function plazaRoadsFor(layout,ring=layout.baseRoads?.['plaza-ring']?.poin
  specs.push({...road(4.2,'#d6c2a8',observatoryRoadFor(layout)),key:'observatory-approach'},...cityRoadSpecs)
  const start=nearestOnLines(-180,jungleEntrance.z,[closedCurve(ring,4)])
  if(start&&!layout.baseRoads?.['plaza-ring']?.removed){
-  const fork=nearestOnLines(-212,-221,[closedCurve(ring,4)])
-  if(fork)specs.push({...road(8,'#bf9970',[fork,[-237,-228],[-251,-239],[mine.x+18,mine.z+11],[mine.x+5,mine.z+10]]),key:'mine-approach',kind:'trail'})
+  const mine=landmarkPosition('mine',layout)
+  const fork=nearestOnLines(mine.x+18,mine.z+11,[closedCurve(ring,4)])
+  if(fork)specs.push({...road(8,'#bf9970',[fork,[fork[0]*.6+(mine.x+18)*.4,fork[1]*.6+(mine.z+11)*.4],[mine.x+18,mine.z+11],[mine.x+5,mine.z+10]]),key:'mine-approach',kind:'trail'})
   specs.push({...road(5.4,'#b29a73',[start,[-260,128],[-365,145],[jungleEntrance.x,jungleEntrance.z]]),key:'jungle-approach',kind:'trail'})
  }
  const sites=[...(layout.removed?.includes('homes:mansion')?[]:[{...mansionHome,...layout.homes?.mansion,id:'mansion'}]),...layout.additions.filter(a=>a.kind==='mansion')]
@@ -498,6 +498,7 @@ export const bounceAt = (x,z)=>bouncePads.find(p=>inCircle(x,z,p))
 export const springAt = (x,z)=>springs.some(p=>inCircle(x,z,p))
 export const mudAt = (x,z)=>mudPatches.some(p=>inCircle(x,z,p))
 export const terrainRegions = [
+ {...landmarkPosition('mine'),label:'돌빛 광산',r:21,color:'#997657'},
  {...waterpark,color:'#dcc8a3'},
  {...camp,label:'모닥불 야영지',color:'#c8b399'},
 ]

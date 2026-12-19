@@ -1,4 +1,4 @@
-import {ores,rollOre,atRock,miningMs} from '../shared/mining.mjs'
+import {ores,rollOre,atRock,nearSmith,mine as oreRock,digTime} from '../shared/mining.mjs'
 import {canReach} from './contact.mjs'
 import {gearNames} from '../shared/gear.mjs'
 import {createRepulsors} from './repulsor.mjs'
@@ -1049,7 +1049,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     rays.bowString(player,time,command.beamHeld===true,aim)
    } else if(holdMelee(player.weapon,player.stars[player.weapon])){
     heldMeleeInput(player,command,time)
-   } else if(!player.jetBall&&player.weapon!=='roller'&&player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
+   } else if(!player.mining&&!player.jetBall&&player.weapon!=='roller'&&player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
     if(['boomerang','brush','rod'].includes(player.weapon))tricks.attack(player,time,aim)
     else{
      if(player.weapon==='pan')player.parryUntil=time+(player.stars.pan>=3?500:player.stars.pan>=1?380:280)
@@ -1193,7 +1193,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function personalEntry(entry,p,viewer,time){
   if(!personalTo(p,viewer))return entry
   const out={...entry}
-  if(p.mining)out.miningLeft=Math.max(0,p.mining.end-time)
+  if(p.mining){out.miningLeft=Math.max(0,p.mining.end-time);out.miningDuration=p.mining.duration}
+  if(p.mined&&time-p.mined.at<2000)out.mined=p.mined.id
   if(p===viewer&&Object.keys(p.oreBag??{}).length)out.oreBag=p.oreBag
   if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=(p.hideBag?.tiger??0)+(p.hideBag?.leopard??0)+(p.hideBag?.bear??0);out.hideBag=p.hideBag}
   if(p.wildlife)out.lootable=!!p.respawnAt&&p.lootable&&p.lootOwner===(viewer.uid??viewer.id)
@@ -1942,11 +1943,12 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const trade=(ok,text)=>{player.trade={id:++tradeId,ok,text}}
   if(player.buyReady>time)return
   player.buyReady=time+700
-  const at=shop==='mart'?shops[counterNear(player.x,player.z,player.y)]?.kind==='mart':nearHallKeeper(shop,player.x,player.z,player.y)
+  const at=shop==='smith'?nearSmith(player):shop==='mart'?shops[counterNear(player.x,player.z,player.y)]?.kind==='mart':nearHallKeeper(shop,player.x,player.z,player.y)
   if(!at)return trade(false,'가게 주인 앞에서만 살 수 있어요.')
   const good=shopGoods.find(g=>g.shop===shop&&g.kind===kind&&g.item===item),name=goodName(kind,item)
   if(!good)return trade(false,'지금은 팔지 않는 물건이에요.')
   if(!player.uid||!onShopBuy)return trade(false,'골드를 쓰려면 계정으로 입장해야 해요.')
+  if(shop==='smith'&&player.stars.pickaxe>=3)return trade(false,'곡괭이는 이미 3성이에요.')
   if(shop==='dojo'&&item==='fist'&&player.stars.fist>=3)return trade(false,'주먹은 이미 3성이에요.')
   if(kind==='gear'&&player.gear.has(item)||kind==='skill'&&player.skills.has(item))return trade(false,`이미 ${name}을(를) 가지고 있어요.`)
   if(spending.has(player.uid))return
@@ -2256,7 +2258,13 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.interactReady=time+400
    if(!player.uid||!phoneStore?.mineOre||!phoneStore.sellOre)return reply(player,'광산을 이용하려면 계정으로 입장해 주세요.')
    if(kind==='oreDealer')void oreTrade(player,true)
-   else player.mining={x:player.x,z:player.z,end:time+miningMs}
+   else if(player.weapon!=='pickaxe'||!player.owned.has('pickaxe'))reply(player,'곡괭이를 장착해 주세요. 맞은편 곡괭이 상인에게 살 수 있어요.')
+   else{
+    const duration=digTime(player.stars.pickaxe)
+    player.mined=null
+    player.yaw=Math.atan2(oreRock.x-player.x,oreRock.z-player.z)
+    player.mining={x:player.x,z:player.z,end:time+duration,duration}
+   }
    return
   }
   if(kind==='wildlifeLoot'){collectWildlife(player,[...players.values()].find(p=>p.number===id));player.interactReady=time+600;return}
@@ -2338,7 +2346,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(selling){
     setGold(uid,result.gold)
     reply(p,`광물 ${result.count}개 판매 · +${result.earned}G`)
-   }else reply(p,`${ores[id].weight<=10?'희귀 발견! ':''}${ores[id].name} 1개 획득 · ${ores[id].price}G`)
+   }else{
+    p.mined={id,at:now()}
+    reply(p,`${ores[id].weight<=10?'희귀 발견! ':''}${ores[id].name} 1개 획득 · ${ores[id].price}G`)
+   }
   }catch{reply(p,'광물을 처리하지 못했어요. 다시 시도해 주세요.')}
   finally{miningBusy.delete(uid);if(selling)spending.delete(uid)}
  }
@@ -2346,7 +2357,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const p of players.values()){
    const job=p.mining
    if(!job)continue
-   if(p.respawnAt||p.car>=0||p.bus>=0||p.flying||!atRock(p)||Math.hypot(p.x-job.x,p.z-job.z)>.85){
+   p.yaw=Math.atan2(oreRock.x-p.x,oreRock.z-p.z)
+   if(p.weapon!=='pickaxe'||p.respawnAt||p.car>=0||p.bus>=0||p.flying||!atRock(p)||Math.hypot(p.x-job.x,p.z-job.z)>.85){
     p.mining=null
     reply(p,'채굴이 취소됐어요.')
    }else if(time>=job.end){
@@ -2789,6 +2801,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(spin)damage=12
     if(level>=3&&flurry&&!next)damage=13
     if(level>=3&&attacker.punchWeapon==='baton'&&side===2)damage=26
+    if(attacker.punchWeapon==='pickaxe')damage+=2*level
     if(level>=2&&attacker.punchWeapon==='pan')damage=29
     hurt(target,attacker.giantUntil>time?Math.round(damage*1.2):damage,attacker)
     let knock=charged?22+36*chargePower:w.knock[side]

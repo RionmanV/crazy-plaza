@@ -106,6 +106,7 @@ export class ShopWindow{
    if(!this.open||this.revision!==revision)return
    const list=goods.filter(g=>g.shop===shop)
    this.line.textContent=!list.length?keeper+': 아직 들여온 물건이 없어요. 다음에 또 오세요!':
+    shop==='smith'?'곡괭이를 장착하고 바위 옆에서 E를 누르세요. 같은 곡괭이를 사면 경험치가 올라요.':
     shop==='dojo'?'곰 사범 · 주먹은 수련마다 경험치 +1. 기술은 K에서 장착하고 링 안에서만 대련하세요.':
     shop==='apparel'?keeper+': 어서 오세요! 마음에 드는 옷은 입어 보고 사세요.':shop==='skills'?keeper+': 어서 오게. 배우고 싶은 마법을 골라 보게나.':keeper+': 어서 오세요! 무엇을 드릴까요?'
    this.list.replaceChildren(...list.map(({kind,item,price})=>{

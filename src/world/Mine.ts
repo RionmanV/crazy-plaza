@@ -1,5 +1,7 @@
 import * as T from 'three'
-import {mine,dealer,ridge,ores,miningMs} from '../../server/shared/mining.mjs'
+import {mine,dealer,ridge,ores,smith} from '../../server/shared/mining.mjs'
+import {pickaxeModel} from '../weapons/Pickaxe'
+import {editableRoads} from '../../server/shared/terrain.mjs'
 import {Player} from '../character/Player'
 
 export function buildMine(scene:T.Scene){
@@ -42,10 +44,14 @@ export function buildMine(scene:T.Scene){
  }
  part(site,cube,oak,0,4.5,-10.6,6.6,.6,.78)
  sign(0,4.68,-10.1,'돌빛 광산')
- const forkX=-226-mine.x,forkZ=-218-mine.z
- part(site,cube,wood,forkX,1.32,forkZ,.28,2.64,.28)
- sign(forkX+.16,2.42,forkZ+.05,'← 돌빛 광산',1.25)
- sign(forkX-.16,2.42,forkZ-.05,'돌빛 광산 →',1.25+Math.PI)
+ const road=editableRoads.find(r=>r.key==='mine-approach')
+ if(road){
+  const [[x,z],[u,v]]=road.points,a=Math.atan2(u-x,v-z),dx=Math.sin(a),dz=Math.cos(a)
+  const fx=x-mine.x+dx*14+dz*5.4,fz=z-mine.z+dz*14-dx*5.4
+  part(site,cube,wood,fx,1.32,fz,.28,2.64,.28)
+  sign(fx-dx*.16,2.42,fz-dz*.16,'돌빛 광산',a+Math.PI)
+  sign(fx+dx*.16,2.42,fz+dz*.16,'돌빛 광산',a)
+ }
  const cart=new T.Group();site.add(cart);cart.position.set(0,0,-7.6)
  part(cart,cube,iron,0,.88,0,2.25,1.1,2.5)
  for(const s of [-1,1])for(const t of [-1,1])part(cart,new T.CylinderGeometry(.36,.36,.2,10),0x24282c,s*1.08,.49,t*.78,1,1,1).rotation.z=1.57
@@ -64,39 +70,35 @@ export function buildMine(scene:T.Scene){
   const a=i*2.4,r=6.8+i%10
   part(site,stone,i%2?0x908070:0xa7907b,r*Math.cos(a),.035,r*Math.sin(a),.14+.09*(i%4),.13,.26)
  }
- const stall=new T.Group();site.add(stall);stall.position.set(dealer.x-mine.x,0,dealer.z-mine.z)
+ function stand(x:number,z:number,title:string,cloth:number){
+ const stall=new T.Group();site.add(stall);stall.position.set(x-mine.x,0,z-mine.z)
  for(const s of [-1,1])part(stall,cube,wood,s*2.28,1.65,0,.21,3.3,.24)
  part(stall,cube,wood,0,.52,1,4.9,1,.7)
  part(stall,cube,oak,0,1.07,1,5.1,.16,.91)
  for(let i=-4;i<=4;i++){
-  const color=i%2?0xf9dc92:0x28756e
+  const color=i%2?0xf9dc92:cloth
   part(stall,cube,color,i*.59,3.22,-.96,.59,.18,2.3).rotation.x=.18
   part(stall,cube,color,i*.59,2.88,.2,.59,.34,.12)
  }
- sign(stall.position.x,3.34,stall.position.z+.35,'광물 매입')
+ sign(stall.position.x,3.34,stall.position.z+.35,title)
+ return stall
+ }
+ const shop=stand(smith.x,smith.z,'곡괭이 500G',0xaa492c)
+ for(const s of [-1,1]){
+  const tool=pickaxeModel();tool.position.set(s*1.48,1.34,1);tool.rotation.set(0,Math.PI/2,-.45*s);shop.add(tool)
+ }
+ const seller=new Player({animal:'duck',color:3});seller.root.position.set(smith.x,.34,smith.z+.36);scene.add(seller.root)
+ const stall=stand(dealer.x,dealer.z,'광물 매입',0x28756e)
  for(const [i,o] of Object.values(ores).entries())part(stall,gem,o.color,(i-2.5)*.71,1.36,1,.23,.32,.23)
  const duck=new Player({animal:'duck',color:1});duck.setClothing({hat:'straw'})
  duck.root.position.set(dealer.x,.34,dealer.z+.36);scene.add(duck.root)
- const picks=new Map<string,T.Group>()
- function update(distance:number,dt:number,actors:readonly {id:string;x:number;z:number;miningLeft?:number}[]){
-  site.visible=distance<170;duck.root.visible=distance<90
-  if(duck.root.visible)duck.animate(dt,false)
-  for(const pick of picks.values())pick.visible=false
-  if(site.visible)for(const p of actors){
-   if(!p.miningLeft)continue
-   let pick=picks.get(p.id)
-   if(!pick){
-    pick=new T.Group();site.add(pick);picks.set(p.id,pick)
-    part(pick,cube,oak,0,.61,0,.105,1.45,.105)
-    part(pick,cube,iron,0,1.27,0,.2,.19,.92)
-    for(const side of [-1,1])part(pick,new T.ConeGeometry(.13,.48,5),0xbac6cc,0,1.2,.62*side,1,1,1).rotation.x=side*1.83
-   }
-   const a=Math.atan2(mine.x-p.x,mine.z-p.z),t=(miningMs-p.miningLeft)/500
-   pick.visible=true;pick.position.set(p.x-mine.x+.46*Math.sin(a),1.12,p.z-mine.z+.46*Math.cos(a))
-   pick.rotation.order='YXZ';pick.rotation.set(.68-.98*Math.cos(t*Math.PI*2),a,0)
+ function update(distance:number,dt:number,actors:readonly {miningLeft?:number}[]){
+  site.visible=distance<170
+  seller.root.visible=duck.root.visible=distance<90
+  if(duck.root.visible){
+   duck.animate(dt,false);seller.animate(dt,false)
+   rock.scale.y=actors.some(p=>p.miningLeft)?1-.012*Math.sin(performance.now()*.022):1
   }
-  for(const [id,pick] of picks)if(!pick.visible){site.remove(pick);picks.delete(id)}
-  if(site.visible)rock.scale.y=1-(picks.size?.017:0)*Math.sin(performance.now()*.022)
  }
- return {duck,update}
+ return {duck,seller,update}
 }
