@@ -8,11 +8,11 @@ export const dealer={x:mine.x+11,z:mine.z+2}
 export const miningMs=3000
 export const ores={
  coal:{name:'석탄',weight:600,price:1,color:0x384150},
- copper:{name:'구리',weight:250,price:2,color:0xef884e},
- silver:{name:'은',weight:100,price:4,color:0xd0dcf4},
- gold:{name:'금',weight:40,price:10,color:0xffc639},
- ruby:{name:'루비',weight:9,price:35,color:0xfb4161},
- diamond:{name:'다이아몬드',weight:1,price:150,color:0x57eeff}
+ copper:{name:'구리',weight:250,price:3,color:0xef884e},
+ silver:{name:'은',weight:100,price:5,color:0xd0dcf4},
+ gold:{name:'금',weight:40,price:12,color:0xffc639},
+ ruby:{name:'루비',weight:9,price:40,color:0xfb4161},
+ diamond:{name:'다이아몬드',weight:1,price:170,color:0x57eeff}
 }
 export const oreIds=Object.keys(ores)
 export function rollOre(random){

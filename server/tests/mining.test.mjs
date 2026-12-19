@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createPlaza} from '../game/room.mjs'
@@ -31,7 +32,10 @@ test('광산: 광물별 확률과 가격',()=>{
   counts[id]=(counts[id]??0)+1
  }
  for(const id of oreIds)assert.equal(counts[id],ores[id].weight)
- assert.equal(oreValue(counts),2365)
+ assert.equal(oreValue(counts),2860)
+ const sql=readFileSync(new URL('../../db/migrations/079_ore_marshmallow_prices.sql',import.meta.url),'utf8')
+ const prices=Object.fromEntries([...sql.matchAll(/WHEN '(\w+)' THEN (\d+)/g)].map(([,id,value])=>[id,Number(value)]))
+ assert.deepEqual(prices,Object.fromEntries(oreIds.map(id=>[id,ores[id].price])))
 })
 test('광산: 3초에 하나, 재입력과 이동 취소, 저장 후 상인에게 한 번만 판매',async()=>{
  const store=memoryStoreForTests()

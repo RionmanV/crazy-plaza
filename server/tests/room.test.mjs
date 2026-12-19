@@ -3032,7 +3032,7 @@ test('3D view (rayPitch): the rifle shot climbs or drops toward the crosshair; w
  assert.equal(player(frame,b.id).hp,maxHealth-2*weapons.rifle.damage[0])
 })
 
-test('우는 아이 (027·028 마이그레이션): 잘 구운 마시멜로를 주면 대화창(멈춘 채 다음으로 진행) 뒤 10G, 반복 퀘스트',async()=>{
+test('우는 아이 (027·028·079 마이그레이션): 잘 구운 마시멜로를 주면 대화창(멈춘 채 다음으로 진행) 뒤 7G, 반복 퀘스트',async()=>{
  const {normalizeNpc}=await import('../shared/npcs.mjs')
  const {readFileSync}=await import('node:fs')
  const sql=readFileSync(new URL('../../db/migrations/027_baton_crying_kid.sql',import.meta.url),'utf8')
@@ -3041,7 +3041,9 @@ test('우는 아이 (027·028 마이그레이션): 잘 구운 마시멜로를 �
  assert.deepEqual(normalizeNpc(seed),{...seed,quest:{...seed.quest,repeat:false}},'the seeded settings are exactly what the admin program would save')
  // ...and 028 makes it a repeat quest.
  assert.equal(readFileSync(new URL('../../db/migrations/028_repeat_quests.sql',import.meta.url),'utf8').includes("jsonb_set(def,'{quest,repeat}','true')"),true)
- const def=normalizeNpc({...seed,quest:{...seed.quest,repeat:true}})
+ const prices=readFileSync(new URL('../../db/migrations/079_ore_marshmallow_prices.sql',import.meta.url),'utf8')
+ const reward=Number(prices.match(/jsonb_set\(def,'\{quest,reward\}','(\d+)'/)?.[1])
+ const def=normalizeNpc({...seed,quest:{...seed.quest,repeat:true,reward}})
  const finished=[]
  const {room,advance,connect}=scenario({onQuest:{start:async()=>{},finish:async(uid,id,reward,repeat)=>{finished.push([uid,id,reward,repeat]);return String(1000+reward*finished.length)}}})
  room.setNpcs([{id:7,def}])
@@ -3091,8 +3093,8 @@ test('우는 아이 (027·028 마이그레이션): 잘 구운 마시멜로를 �
  assert.equal(frame.dialog,null)
  for(let i=0;i<5;i++)await new Promise(done=>setImmediate(done))
  advance(50);step({dialogNext:next})
- assert.deepEqual(finished,[['u1',7,10,true]])
- assert.equal(frame.gold,'1010')
+ assert.deepEqual(finished,[['u1',7,7,true]])
+ assert.equal(frame.gold,'1007')
  // Free to walk again.
  for(let i=0;i<5;i++){advance(100);step({x:1,z:0,dialogNext:next})}
  assert.ok(me.x>x)
@@ -3107,6 +3109,7 @@ test('우는 아이 (027·028 마이그레이션): 잘 구운 마시멜로를 �
  for(let i=0;i<5;i++)await new Promise(done=>setImmediate(done))
  advance(50);step({dialogNext:next})
  assert.equal(finished.length,2)
+ assert.equal(frame.gold,'1014')
  // Left alone, a talk window closes by itself after a minute (and still pays).
  me.snack=.4;talk()
  assert.ok(frame.dialog)
