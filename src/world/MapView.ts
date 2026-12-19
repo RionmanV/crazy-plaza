@@ -292,10 +292,10 @@ export class MapView {
  }
  toggleHelp(){this.help.hidden=!this.help.hidden;this.map.hidden=true;this.shownHome=null}
  escape(){this.map.hidden=true;this.help.hidden=true;this.shownHome=null}
- update(now:number,player:Point,others:readonly Point[],state:string,playerCount:number|null,hp:number,respawn:number,cap=maxHealth){
+ update(now:number,player:Point,others:readonly Point[],state:string,playerCount:number|null,hp:number,respawn:number,cap=maxHealth,shieldLeft=0){
   this.playerX=player.x;this.playerZ=player.z
   const status=state==='online'?(playerCount===null?'광장 접속 중':`광장 ${playerCount}명`):state==='locked'?'광장 입장 잠김':state==='replaced'?'다른 곳에서 접속 중':state==='retry'?'재연결 중 · 혼자 둘러보기':'광장 연결 중…'
-  this.status.textContent=status
+  this.status.textContent=shieldLeft>0?'부활 보호 '+shieldLeft+'초 · 공격 시 해제':status
   this.hp.style.width=(Math.max(0,Math.min(1,hp/cap))*100)+'%'
   this.hpLabel.textContent=(hp>0?Math.max(.1,Number(hp.toFixed(1))):0)+' / '+cap
   this.respawn.hidden=state!=='locked'&&state!=='replaced'&&respawn<=0

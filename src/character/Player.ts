@@ -82,7 +82,21 @@ function compactModel(){
  group.add(shell,handle,tip);group.visible=false
  return {group,shell,tip}
 }
+const shieldShell=new T.SphereGeometry(1.17,24,16)
+const shieldGlass=new T.MeshBasicMaterial({color:0x73efff,transparent:true,opacity:.16,depthWrite:false})
+const shieldHalo=new T.RingGeometry(.83,.91,48).rotateX(-Math.PI/2)
+const haloPaint=new T.MeshBasicMaterial({color:0x9cffff,transparent:true,opacity:.84,depthWrite:false,side:T.DoubleSide})
 export class Player {
+ private respawnShield?:T.Group
+ showRespawnShield(seconds=0){
+  if(seconds>0&&!this.respawnShield){
+   const shell=new T.Mesh(shieldShell,shieldGlass),halo=new T.Mesh(shieldHalo,haloPaint)
+   shell.position.y=.91;halo.position.y=.045
+   this.respawnShield=new T.Group()
+   this.respawnShield.add(shell,halo);this.root.add(this.respawnShield)
+  }
+  if(this.respawnShield)this.respawnShield.visible=seconds>0
+ }
  miningProgress:number|null=null
  sidearm:CompactGun|null=null
  sideKick=0

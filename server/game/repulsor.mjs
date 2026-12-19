@@ -70,6 +70,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   }
   if(gun==='ak47'&&(p.akReloadUntil??0)>time)return
   if(!compact&&startAttack(p,gun,time)<0)return
+  p.shieldUntil=0
   p.gunSlowUntil=time+gunSlow.ms
   if(gun==='ak47'){
    const rule=magazine(gun,p.stars.ak47)
@@ -115,6 +116,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
   const drawn=time-p.bowDrawAt>=bowDraw(p.stars.bow)-bow.slack
   p.bowDrawAt=null
   if(!drawn)return
+  p.shieldUntil=0
   p.bowReady=time+bow.recover;p.bowShots=(p.bowShots??0)+1
   const y=p.y+bow.height
   const dx=aim?aim[0]-p.x:0,dz=aim?aim[2]-p.z:0,flat=Math.hypot(dx,dz)
@@ -130,6 +132,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
  function fire(p,time){
   if(!allowed(p,time)||beams.has(p)||time<p.repulsorReady)return
   cooldown(p,time,repulsor.bolt.cooldown)
+  p.shieldUntil=0
   p.fireFlash=++nextId
   bolts.push({...muzzle(p),by:p.id,id:p.fireFlash,source:p,travelled:0})
  }
@@ -187,6 +190,7 @@ export function createRepulsors(players,doors,onHit,vehicleTarget=p=>p){
    }
    if(!active){
     if(time<p.repulsorReady||p.repulsorPressAt===null||time-p.repulsorPressAt<repulsor.holdTime)continue
+    p.shieldUntil=0
     p.repulsorPressAt=null
    }
    const from=muzzle(p),{distance,victim}=trace(from,p.stars.repulsor>=2?15:repulsor.beam.range,p,time,targets)

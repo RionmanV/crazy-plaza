@@ -1039,6 +1039,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
  if(camera.scoping||Math.hypot(pos.x-me.x,pos.z-me.z)<lodRange||(remote.lodTick=(remote.lodTick??0)+1)%3===0){
   if(remote.avatar instanceof Player)remote.avatar.carrying=!!snapshot.carrying
   if(remote.avatar instanceof Player)miningPose(remote.avatar,snapshot)
+  if(remote.avatar instanceof Player)remote.avatar.showRespawnShield(snapshot.shieldLeft)
   remote.avatar.animate(snapshot.frozen?0:remote.lodDt,snapshot.moving,snapshot.running,snapshot.hp===0);remote.lodDt=0
  }
  if(remote.tally){const text=(snapshot.dealt??0).toLocaleString('ko-KR');if(remote.tally.textContent!==text)remote.tally.textContent=text;remote.tally.classList.toggle('zero',!snapshot.dealt)}
@@ -1843,6 +1844,7 @@ renderer.setAnimationLoop((now:number)=>{
  player.carrying=!!self?.carrying
  if(self?.heldBy){pos.set(self.x,self.y??0,self.z);vy=0;history.clear()}
  miningPose(player,self)
+ player.showRespawnShield(self?.shieldLeft)
  player.animate(frozen?0:hitstop>0?dt*.06:dt,moving,running,self?.hp===0)
  const rewindTarget=tool==='rewind'&&alive?network.toys.rewindPreview:undefined
  rewindSilhouette.update(now,player.root,playing&&network.state==='online'&&arsenal.gear.has('rewind'),rewindTarget,network.snapshotAt,renderer)
@@ -1903,7 +1905,7 @@ renderer.setAnimationLoop((now:number)=>{
   }
   // 네트워크: people beyond what is sent in full show on the map from their once-a-second spots.
   const farMarks=network.far.filter(f=>!known.has(f[0])&&f[0]!==network.id).map(([id,x,z,npc])=>({id,x,z,yaw:0,npc:npc?'npc':undefined}))
-  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},farMarks.length?[...visibleOthers,...farMarks]:visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth)
+  map.update(now,{id:network.id,x:pos.x,z:pos.z,yaw:mapYaw},farMarks.length?[...visibleOthers,...farMarks]:visibleOthers,network.state,network.playerCount,self?.hp??maxHealth,self?.respawn??0,self?.maxHp??maxHealth,self?.shieldLeft)
   const rule=weapons[weapon],last=(baseballCharged?self?.combo??0:attackState.combo)+1>=comboHits(weapon,arsenal.stars(weapon))
   const recover=(last?rule.recover:rule.chain)/1000
   hotbar.tool(tool,tool==='bamboo'?flight.bambooCharge:((tool==='arrow'?self?.arrowLeft:tool==='hook'?self?.hookLeft:self?.toolLeft)??0)/1000,!!self?.umbrella||flight.flying&&mode==='bamboo'||tool==='magnet'&&!!network.toys.magnets.some(m=>m.who===network.id))

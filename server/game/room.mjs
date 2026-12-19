@@ -88,7 +88,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const open = doors.map(()=>0)
  const fires=campfires.map(()=>false)
  // 무적 구역 (shared/havens.mjs) and house walls: such a hit lands on nothing.
- const guarded=(target,attacker)=>!!seats[target.sitting]?.nap||!!seats[target.sitting]?.tent||shielded(target,attacker,houseAt)
+ const respawnShieldMs=15000
+ const protectedAfterDeath=p=>p.shieldUntil>0&&p.shieldUntil>now()
+ const guarded=(target,attacker)=>protectedAfterDeath(target)||!!seats[target.sitting]?.nap||!!seats[target.sitting]?.tent||shielded(target,attacker,houseAt)
  const rays=createRepulsors(players,open,(attacker,target,damage,time,weapon='repulsor')=>{
   if(guarded(target,attacker))return
   hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
@@ -298,6 +300,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  const allLifts=Object.values(lifts)
  function spawn(player) {
+  if(!player.npc&&player.respawnAt)player.shieldUntil=now()+respawnShieldMs
   player.climb=null
   placeDuck(player)
   if(player.npc||wakeAtBed(player))return
@@ -725,7 +728,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  // by: whoever dealt it (a 시민봇 goes after them; a 허수아비 just adds it up and never falls).
  function hurt(player,damage,by,ignoreDefense=false){
-  if(player.ridingLift)return
+  if(player.ridingLift||protectedAfterDeath(player))return
   if(player.npc==='decoy'){toys.pop(player,now());return}
   // Remembered for a 비서봇 on 호위; a 비서봇 hits back.
   if(by&&by!==player){player.hurtBy=by;player.hurtAt=now()}
@@ -776,6 +779,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const contactX=from.x+dx*along,contactZ=from.z+dz*along,contactY=from.y+dy*along
    if(Math.hypot(target.x-contactX,target.z-contactZ)>.9||Math.abs(target.y-contactY)>.85||
      !clearAt((target.x+contactX)/2,(target.z+contactZ)/2,open,contactY))continue
+   source.shieldUntil=0
    source.jetHits.set(target.id,time+jetSet.hitCooldown)
    hurt(target,jetSet.damage,source);target.hit++;target.hitWeapon='jetBall'
   }
@@ -982,11 +986,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    player.rolling=rolling
    player.flightUp=command.flightUp===true;player.flightDown=command.flightDown===true
    const toolAllowed=!havenAt(player.x,player.z)
-   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&player.tool==='hook'&&player.car<0&&!rolling&&player.hookReady<=time)hooks.fire(player,time)
+   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&player.tool==='hook'&&player.car<0&&!rolling&&player.hookReady<=time){player.shieldUntil=0;hooks.fire(player,time)}
    if(toolAllowed&&!player.jetBall&&command.toolUse===true&&player.tool==='arrow')arrows.aim(player,command.arrowTarget,time)
    // Right button held on empty ground: steer the arrow there (harmless, ignores the cooldown).
    if(player.tool==='arrow'){if(toolAllowed&&!player.jetBall&&command.arrowSteer!==undefined)arrows.steer(player,command.arrowSteer,time);else arrows.release(player,time)}
-   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&Object.hasOwn(gadgets,player.tool)&&!rolling)toys.use(player,player.tool,command,time)
+   if(toolAllowed&&!player.jetBall&&command.toolUse===true&&Object.hasOwn(gadgets,player.tool)&&!rolling){
+    const used=toys.use(player,player.tool,command,time)
+    if(used&&(player.tool==='banana'||player.tool==='magnet'))player.shieldUntil=0
+   }
    toys.hold(player,toolAllowed&&command.toolHeld===true,time)
    // In deep water Space kicks up towards the surface and Ctrl dives.
    if(swimming&&jump)player.vy=Math.max(player.vy,3.4)
@@ -1014,7 +1021,9 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     player.casts++;player.castSkill=skill;player.castAt=time;player.castX=at.x;player.castZ=at.z;player.castFromX=player.x;player.castFromZ=player.z
     // A wave rolls from the caster toward the aim; other skills strike the aimed spot.
     if(['swap','spring','carry','toss','kick'].includes(skill)){
-     if(!tricks.cast(player,skill,at,time)){
+     if(tricks.cast(player,skill,at,time)){
+      if(skill!=='spring')player.shieldUntil=0
+     }else{
       player.skillReady[skill]=time
       player.failedCast=skill;player.failedAt=time;player.failedSequence=player.casts
       reply(player,skill==='spring'?'샘을 놓을 수 없는 곳이에요.':'기술을 쓸 수 있는 상대가 가까이 없어요.')
@@ -1025,10 +1034,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     else if(skill==='haste')player.hasteUntil=time+rule.duration
     else if(selfCast)player.stealthUntil=time+rule.duration
     else if(rule.speed){
+     player.shieldUntil=0
      const dx=at.x-player.x,dz=at.z-player.z,length=Math.hypot(dx,dz)
      const ux=length>.01?dx/length:Math.sin(player.yaw),uz=length>.01?dz/length:Math.cos(player.yaw)
      waves.push({skill,caster:player,x:player.x,y:player.y,z:player.z,ux,uz,home:houseAt(player.x,player.z),start:time+rule.delay,rolled:0,hit:new Set(),carried:new Set()})
-    }else player.strikes.push({skill,x:at.x,z:at.z,y:player.y,at:time+rule.delay})
+    }else{
+     if(rule.damage||rule.freeze)player.shieldUntil=0
+     player.strikes.push({skill,x:at.x,z:at.z,y:player.y,at:time+rule.delay})
+    }
    }
    if(!player.diving&&!jet&&!swimming&&!rolling&&!player.flying&&player.car<0 && command.dodge===true && player.dodgeReady<=time) {
     const moving=Math.hypot(x,z)>.01
@@ -1050,7 +1063,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    } else if(holdMelee(player.weapon,player.stars[player.weapon])){
     heldMeleeInput(player,command,time)
    } else if(!player.mining&&!player.jetBall&&player.weapon!=='roller'&&player.car<0 && command.attack===true && player.dodgeEnd<=time && startAttack(player,player.weapon,time,60,player.stars[player.weapon])>=0) {
-    if(['boomerang','brush','rod'].includes(player.weapon))tricks.attack(player,time,aim)
+    if(['boomerang','brush','rod'].includes(player.weapon)){player.shieldUntil=0;tricks.attack(player,time,aim)}
     else{
      if(player.weapon==='pan')player.parryUntil=time+(player.stars.pan>=3?500:player.stars.pan>=1?380:280)
      beginMelee(player,time)
@@ -1060,6 +1073,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   return quiet?accepted:snapshot(player,time)
  }
  function beginMelee(player,time){
+  player.shieldUntil=0
   player.attack++
   player.punchStage=0
   const flurry=player.weapon==='katana'&&player.combo===2
@@ -1183,6 +1197,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    guest:p.guest||undefined,
    casts:p.casts,castSkill:p.castSkill,castX:p.castX,castZ:p.castZ,castFromX:p.castFromX??p.x,castFromZ:p.castFromZ??p.z,grants:p.grants,emote:p.emote??'',emotes:p.emotes??0,snack:p.snack==null||p.respawnAt?null:+p.snack.toFixed(3),cocoa:p.respawnAt?0:p.cocoa||0,sips:p.sips??0,roasting:!!p.roasting,eats:p.eats??0,ate:p.ate??0,
    cooldown:Math.max(0,(p.dodgeReady-time)/1000),frozen:p.respawnAt?0:Math.max(0,(p.frozenUntil??0)-time),jetBall:!!p.jetBall&&!p.respawnAt,jetLeft:Math.max(0,((p.jetReady??0)-time)/1000),respawn:Math.max(0,(p.respawnAt-time)/1000),
+   ...(p.shieldUntil>time?{shieldLeft:Math.ceil((p.shieldUntil-time)/1000)}:{}),
    ...(!p.respawnAt&&p.stealthUntil>time?{stealth:p.stealthUntil-time}:{}),
    ...(p.npc&&p.npc!=='decoy'?{npc:p.npc,dealt:Math.round(p.dealt),bonks:p.bonks,bonkX:p.bonkX,bonkZ:p.bonkZ,angry:!!p.mind?.chase}:{}),
    ...(p.npc==='custom'?{robot:p.robot,npcId:p.npcId,monster:p.monster,talk:!!(p.def.lines.length||p.questsOffered?.length),attitude:p.def.attitude,invincible:!p.def.attackable,size:p.size??1,pose:p.pose??'stand'}:{})
@@ -2506,6 +2521,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      (ground<0||garageGround(target.x,target.z)<0)&&target.y<ground-1.3)continue
     if(!carOverlap(target.x,target.z,car,.25)||guarded(target,null))continue
     const driver=driverOf(car)
+    if(driver)driver.shieldUntil=0
     pushed(target,driver,time)
     target.carHitAt=time+1000;hurt(target,damage,driver);target.hit++;target.hitWeapon='car'
     const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+speed

@@ -21,6 +21,7 @@ export function createArrows(players, strike, guarded=()=>false) {
    ? [...players.values()].find(p => p.id === targetId && p !== owner && alive(p) && Math.hypot(p.x - owner.x, p.z - owner.z) <= arrowRange)
    : null
   if (target) {
+   owner.shieldUntil=0
    // A fresh launch from the shoulder gets a little kick towards the target.
    if (!arrow.target && Math.hypot(arrow.vx, arrow.vz) < 4) {
     const dx = target.x - arrow.x, dz = target.z - arrow.z, d = Math.hypot(dx, dz) || 1
