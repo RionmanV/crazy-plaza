@@ -1,4 +1,5 @@
-import {ores,rollOre,atRock,nearSmith,veins,digTime,dailyDigs,mineLimit,canWear} from '../shared/mining.mjs'
+import {ores,rollOre,atRock,nearSmith,veins,digTime,dailyDigs,mineLimit} from '../shared/mining.mjs'
+import {canWear} from '../shared/titles.mjs'
 import {canReach} from './contact.mjs'
 import {gearNames} from '../shared/gear.mjs'
 import {createRepulsors} from './repulsor.mjs'
@@ -73,7 +74,7 @@ import {napMinute,napGold,napDailyMinutes,napDailyGold,napDay} from '../shared/n
 // the new balance, or null when the gold is not enough. clock: wall time for the day/night cycle.
 // citizens: how many 시민봇 walk the plaza (the live server has one; tests ask for them).
 // onQuest: {start(uid, npcId), finish(uid, npcId, reward) -> new gold or null, drop(uid, npcId)} for the admin-made NPCs' quests.
-export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, linger = 45000, capacity: maxPlayers = 32, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, taxis: withTaxis = false, buses: withBuses = false} = {}) {
+export function createPlaza(now = () => performance.now(), {onEquip, onGrant, onCoin, onBuy, onGacha, onBuyCar, onNap, onNapToday, onShopBuy, onBuyHome, onHomeGuests, onHomes, onPark, onUnpark, onSellHome, onHomeSeen, onPlaces, onQuest, onLoot, onDonate, onCharity, onHire, onFire, clock = Date.now, citizens = 0, linger = 45000, capacity: maxPlayers = 32, grandmaNpc = false, bellNpc = false, dungeonNpcs = false, wildlifeNpcs = false, assistants = false, aiDucks = false, duckBrain = null, duckStore = null, duckDailyUsd = 3, phoneStore = null, betaActive = true, taxis: withTaxis = false, buses: withBuses = false} = {}) {
  const players = new Map()
  const plays=playOffsets.map(()=>createPlayground()),playground=plays[0]
  const playFor=seat=>plays[seat.site??0]
@@ -141,7 +142,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  let helpers=null,ducks=null,taxis=null,buses=null
  const spending=new Set()
  // 휴대폰 (phone.mjs): friends and gold through phoneStore (DB 043), parties, the paid car call.
- const phone=createPhone({players,reply,setGold,spending,store:phoneStore,now:()=>now(),duckOf:uid=>ducks?.duckOf(uid)??null,
+ const phone=createPhone({clock,players,reply,setGold,spending,store:phoneStore,now:()=>now(),duckOf:uid=>ducks?.duckOf(uid)??null,
   carSeats:p=>places.get(p.uid)?.seatAccess??{},setCarSeats,callCar:(p,car)=>{
   const called=ownedCar(p,car,false);if(called)reply(p,'내 '+vehicleName(ownedCars[car])+'를 불렀어요.');return called
  }})
@@ -164,6 +165,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   // Only homes on the map: the database also has rows for 중형주택 the editor has not placed.
   for(const h of list)if(h&&typeof h.home==='string'&&homeIds.includes(h.home))homeStates.set(h.home,{home:h.home,price:Number(h.price),forSale:h.forSale!==false,owner:h.owner??null,ownerName:h.ownerName??null,guests:Array.isArray(h.guests)?h.guests:[],paid:h.paid==null?null:Number(h.paid)})
   homesVersion++
+  for(const p of players.values())if(!p.honors?.owner&&myHome(p))checkTitles(p)
   // A home sold again or taken back starts with empty spaces (the database did the same).
   for(const [key,p] of parked)if(homeStates.get(p.home)?.owner!==p.owner)parked.delete(key)
   for(const car of cars)if(car.parkedAt&&homeStates.get(car.parkedAt.home)?.owner!==carOwners.get(car.id))car.parkedAt=null
@@ -339,7 +341,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   return {token,repulsorReady:0,repulsorTotal:0,repulsorHeld:false,repulsorPressAt:null,fireFlash:0,gold:account?.gold??null,tool:'',hookReady:0,arrowReady:0,id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
    miner:account?.outdoor?.miner??{},
-   title:canWear(account?.outdoor?.miner?.title,account?.outdoor?.miner?.total)?account.outdoor.miner.title:'',
+   honors:{...account?.outdoor?.miner?.honors},
+   title:canWear(account?.outdoor?.miner?.title,account?.outdoor?.miner?.honors)?account.outdoor.miner.title:account?.uid?'뉴비':'',
    oreBag:account?.outdoor?.ores??{},mining:null,
    tipsFriend:account?.outdoor?.tips_friend===true,hideBag:{tiger:account?.outdoor?.tiger??0,leopard:account?.outdoor?.leopard??0,bear:account?.outdoor?.bear??0},
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
@@ -355,6 +358,19 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(player.uid&&player.bambooCharge<bambooCapacity)savedBamboo.set(player.uid,{charge:player.bambooCharge,at:time})
   save(player);rememberSpot(player);players.delete(player.token);closeDialog(player)
   taxis?.left(player,time)
+ }
+ function checkTitles(p){
+  if(!p.uid||p.npc||!p.honors)return
+  const h=p.honors
+  const training=Number(p.stars.fist>=3)+['carry','toss','kick'].filter(id=>p.skills.has(id)).length
+  if(h.dojo!==4)h.dojo=Math.min(training,3)
+  const beta=betaActive&&!h.beta,owner=!h.owner&&!!myHome(p),dojo=training===4&&h.dojo!==4
+  if(!phoneStore?.unlockTitles||(!beta&&!owner&&!dojo))return
+  Promise.resolve(phoneStore.unlockTitles(p.uid,beta,owner,dojo)).then(()=>{
+   if(beta)h.beta=1
+   if(owner)h.owner=1
+   if(dojo)h.dojo=4
+  }).catch(()=>console.warn('칭호 지급 실패'))
  }
  function join(nickname, account, appearance, clothing) {
   removeStale(now())
@@ -381,6 +397,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   placeDuck(player)
   if(!backWhereLeft(player))wakeAtBed(player)
   players.set(token,player)
+  checkTitles(player)
   if(taxiNotices.has(player.uid)){reply(player,taxiNotices.get(player.uid));taxiNotices.delete(player.uid)}
   return {token,id:player.id,name:player.name,chatCursor:player.chatSeen,weapon:player.weapon,stars:player.stars,skills:[...player.skills],locked:lockedAccounts!==null||whitelist!==null}
  }
@@ -752,7 +769,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(!player.npc&&phoneStore?.recordDeath){
     const reason=({fall:'낙하',car:'차량 충돌',jetBall:'제트볼'})[cause]??weapons[cause]?.name??skills[cause]?.name??cause??'환경'
     const event={uid:player.uid??null,who:player.name,otherId:by?.npc?null:by?.uid??null,otherName:by?.name??'환경',reason}
-    Promise.resolve().then(()=>phoneStore.recordDeath(event)).catch(()=>console.warn('사망 기록 저장 실패'))
+    Promise.resolve().then(()=>phoneStore.recordDeath(event)).then(()=>{player.honors.deaths=(player.honors.deaths??0)+1}).catch(()=>console.warn('사망 기록 저장 실패'))
    }
   }
   if(player.wildlife&&before>0&&!player.hp){
@@ -1994,6 +2011,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      if(kind==='weapon'){p.owned.add(item==='fists'?'fist':item);p.stars[item]??=0}
      if(kind==='gear')p.gear.add(item)
      if(kind==='skill')p.skills.add(item)
+     if(shop==='dojo')checkTitles(p)
      p.grants++
     }
     if(shop==='dojo'&&item==='fist')return trade(true,`주먹 경험치 +1 · ${player.stars.fist}성 · -${price}G`)
@@ -2379,7 +2397,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    const result=selling?await phoneStore.sellOre(uid):await phoneStore.mineOre(uid,id,rock)
    if(!result)return reply(p,selling?'판매할 광물이 없어요.':'이 광물의 가방이 가득 찼어요.')
    for(const other of players.values())if(other.uid===uid){
-    if(result.state)other.miner=result.state
+    if(result.state){other.miner=result.state;if(result.state.honors?.crusher)other.honors.crusher=mineLimit}
     if(result.bag)other.oreBag=result.bag
    }
    if(result.blocked)return reply(p,'오늘의 채굴 한도에 도달했거나 바위가 회복 중이에요.')
@@ -2876,7 +2894,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  // _place is a test hook for putting a player somewhere without walking there.
  // An account upgraded a weapon: every duck of that account uses the longer combo from now on.
- function setStars(uid,weapon,stars){for(const p of players.values())if(p.uid===uid)p.stars[weapon]=stars}
+ function setStars(uid,weapon,stars){for(const p of players.values())if(p.uid===uid){p.stars[weapon]=stars;if(weapon==='fist')checkTitles(p)}}
  // The admin program changed an account: every duck of that account gets the new bag at once.
  // A weapon no longer owned is swapped for fists; gear no longer owned comes off.
  // A member's nickname changed (chosen for the first time, or by an admin): the duck's name follows.
@@ -2897,6 +2915,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(!p.owned.has(p.weapon)){p.weapon='fist';p.savedWeapon='fist'}
    }
    if(skills)p.skills=new Set(skills)
+   if(stars||skills)checkTitles(p)
    if(gear){
     p.gear=new Set(gear)
     if(p.portals&&!p.gear.has('portal'))toys.clearPortals(p)
@@ -2948,6 +2967,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   pay:(player,amount,done)=>{
    const have=Math.min(amount,Number(player.gold)||0)
    if(!phoneStore||!player.uid||have<=0)return done(0)
+   if(phoneStore.busTicket){
+    Promise.resolve(phoneStore.busTicket(player.uid)).then(ticket=>{
+     if(!ticket)return done(0)
+     player.honors.rides=ticket.rides
+     setGold(player.uid,ticket.gold);done(ticket.paid)
+    }).catch(()=>done(0))
+    return
+   }
    Promise.resolve(phoneStore.spendGold(player.uid,have)).then(gold=>{if(gold==null)return done(0);setGold(player.uid,gold);done(have)}).catch(()=>done(0))
   }})
  // AI 오리: robot ducks by the 비서봇 desks; E takes one along (admins only for now). Played through input() like a player.

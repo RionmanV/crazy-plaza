@@ -1,5 +1,4 @@
 export const veins:(typeof mine)[],veinCapacity:number,mineLimit:number,veinRest:number
-export const titles:Record<string,number>
 export const smith:{x:number;z:number}
 export function nearSmith(p:{x:number;z:number;y?:number}):boolean
 export function digTime(stars?:number):number

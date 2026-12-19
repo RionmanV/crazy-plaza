@@ -1,4 +1,5 @@
-import {oreIds,oreValue,veins,veinCapacity,veinRest,mineDay,mineLimit,dailyDigs,canWear} from '../shared/mining.mjs'
+import {oreIds,oreValue,veins,veinCapacity,veinRest,mineDay,mineLimit,dailyDigs} from '../shared/mining.mjs'
+import {canWear} from '../shared/titles.mjs'
 // Only the backend receives a database connection. Browser requests never contain SQL.
 import {weapons,weaponProgress,starThresholds} from '../shared/weapons.mjs'
 import {attendanceRewards,attendanceDay,attendanceState} from '../shared/attendance.mjs'
@@ -46,6 +47,8 @@ export function postgresStore(pool) {
   async saveClerkQuests(host,def){return (await pool.query('SELECT plaza.save_clerk_quests($1,$2) AS id',[host,JSON.stringify(def)])).rows[0].id},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
   async mineOre(uid,id,rock){return (await pool.query('SELECT plaza.dig_ore($1,$2,$3) AS result',[uid,id,rock])).rows[0].result},
+  async unlockTitles(uid,beta,owner,dojo){await pool.query('SELECT plaza.unlock_titles($1,$2,$3,$4)',[uid,beta,owner,dojo])},
+  async busTicket(uid){return (await pool.query('SELECT plaza.bus_ticket($1) AS ticket',[uid])).rows[0].ticket},
   async wearTitle(uid,title){return (await pool.query('SELECT plaza.wear_title($1,$2) AS ok',[uid,title])).rows[0].ok},
   async recordDeath(v){await pool.query('SELECT plaza.record_death($1,$2,$3,$4,$5)',[v.uid,v.who,v.otherId,v.otherName,v.reason])},
   async activityList(kind,search,before){
@@ -282,11 +285,26 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    const id=current?.[0]??++npcSerial;npcList.set(id,structuredClone(def));return id
   },
   async deleteNpc(id){for(const q of quests.values())for(const key of q.keys())if(questRef(key).npc===id)q.delete(key);return npcList.delete(id)},
-  async recordDeath(v){activity.unshift({id:String(activity.length+1),at:new Date(clock()),kind:'death',uid:v.uid,who:v.who,other_id:v.otherId,other_name:v.otherName,reason:v.reason})},
+  async unlockTitles(uid,beta,owner,dojo){
+   const s=(outdoorOf(uid).miner??={}).honors??={}
+   if(beta)s.beta=1
+   if(owner)s.owner=1
+   if(dojo)s.dojo=4
+  },
+  async busTicket(uid){
+   const s=(outdoorOf(uid).miner??={}).honors??={}
+   const paid=s.rides>=100?4:5,gold=await this.spendGold(uid,paid)
+   if(gold==null)return null
+   s.rides=(s.rides??0)+1
+   return {gold,paid,rides:s.rides}
+  },
+  async recordDeath(v){
+   if(v.uid){const s=(outdoorOf(v.uid).miner??={}).honors??={};s.deaths=(s.deaths??0)+1}
+   activity.unshift({id:String(activity.length+1),at:new Date(clock()),kind:'death',uid:v.uid,who:v.who,other_id:v.otherId,other_name:v.otherName,reason:v.reason})},
   async activityList(kind,search,before){return activity.filter(v=>(!kind||v.kind===kind)&&(!before||Number(v.id)<Number(before))&&[v.who,v.other_name,v.uid,v.other_id].some(x=>x?.includes(search))).slice(0,200)},
   async wearTitle(uid,title){
    const state=outdoorOf(uid).miner??={}
-   if(!canWear(title,state.total))return false
+   if(!canWear(title,state.honors))return false
    state.title=title;return true
   },
   async mineOre(uid,id,rock){
@@ -297,6 +315,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    bag[id]=(bag[id]??0)+1
    const hits=(node?.hits??0)+1
    nodes[rock]=hits>=veinCapacity?{until:ms+veinRest}:{hits}
+   if(used+1===mineLimit)(state.honors??={}).crusher=mineLimit
    Object.assign(state,{day:mineDay(ms),used:used+1,total:(state.total??0)+1})
    return {bag:{...bag},state:structuredClone(state)}
   },

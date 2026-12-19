@@ -1,4 +1,5 @@
-import {canWear} from '../shared/mining.mjs'
+import {dailyDigs} from '../shared/mining.mjs'
+import {canWear} from '../shared/titles.mjs'
 // 휴대폰 (src/ui/Phone.ts): friends, gold to a friend, parties and the paid 내 차 호출.
 // Friends and gold are kept by the store (DB 043); parties live only while the server runs.
 // The client sends one action at a time ({do:'friend', name} …) and sees the result in its frame
@@ -13,7 +14,7 @@ export const callRing=20000
 
 // duckOf: the AI 오리 a player has taken along (aiduck.mjs), or null. It can be put in its owner's
 // party (no invitation to answer) and leaves it with them.
-export function createPhone({players,reply,setGold,spending,store,callCar,carSeats,setCarSeats,duckOf=()=>null,now=()=>Date.now()}){
+export function createPhone({clock=Date.now,players,reply,setGold,spending,store,callCar,carSeats,setCarSeats,duckOf=()=>null,now=()=>Date.now()}){
  const friendLists=new Map(),loading=new Set()
  const isFriend=(owner,uid)=>!!friendLists.get(owner)?.some(f=>f.uid===uid&&f.state==='friend')
  const savingSeats=new Set()
@@ -74,7 +75,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
  }
  const actions={
   async title(p,{title}){
-   if(!p.uid||!store?.wearTitle||p.savingTitle||!canWear(title,p.miner?.total))return
+   if(!p.uid||!store?.wearTitle||p.savingTitle||!canWear(title,p.honors))return
    p.savingTitle=true
    try{
     if(await store.wearTitle(p.uid,title)){
@@ -260,7 +261,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
     }
    }
    const view={
-    title:player.title??'',dug:player.miner?.total??0,
+    title:player.title??'',progress:{...player.honors,crusher:player.honors?.crusher||dailyDigs(player.miner,clock())},
     notice:player.phoneNotice??null,
     call:player.call?{id:player.call.id,role:player.call.role,uid:player.call.uid,name:player.call.name}:null,
     talk:player.phoneTalk??null,

@@ -1,4 +1,5 @@
-import {titles} from '../../server/shared/mining.mjs'
+import {titles} from '../../server/shared/titles.mjs'
+import {renderName} from './Title'
 import {ownedCars,specOf,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
 import {block,blocked,blockedNames,onBlockChange,unblock} from './Blocklist'
 import type {PhoneAction,PhoneView,PhoneFriend,DuckOrder,HomeView} from '../net/Network'
@@ -229,19 +230,42 @@ export class Phone{
 
  // What the open app shows; it is drawn again when this changes.
  private titleApp(body:HTMLElement,view:PhoneView|null){
-  const active=view?.title??'',count=view?.dug??0
-  const card=this.section(active?'사용 중 · ['+active+']':'칭호 선택',el('p','','누적 채굴 '+count.toLocaleString('ko-KR')+'회'))
-  for(const [title,need] of Object.entries({'':0,...titles})){
-   const locked=need>count,selected=active===title
-   const row=this.action(title?'['+title+']':'칭호 없음','phone-btn-soft',()=>this.host.send({do:'title',title}))
-   row.append(el('small','',locked?'채굴 '+need.toLocaleString('ko-KR')+'회':selected?'선택됨':'선택'))
+  const active=view?.title??'',progress=view?.progress??{}
+  const value=(t:typeof titles[number])=>t.key==='newbie'?1:Math.min(t.goal,progress[t.key]??0)
+  const visible=titles.filter(t=>!t.hidden||value(t)>=t.goal)
+  const unlocked=visible.filter(t=>value(t)>=t.goal)
+  const me=this.host.me(),nickname=this.host.players().find(p=>p.id===me?.id)?.name??'나'
+  const hero=el('div','honor-hero'),preview=el('div','honor-preview')
+  renderName(preview,nickname,active)
+  const top=el('div','honor-top','내 이름표')
+  if(active)top.append(this.action('해제','honor-off',()=>this.host.send({do:'title',title:''})))
+  hero.append(top,preview)
+  const head=el('div','honor-heading','칭호 컬렉션')
+  head.append(el('small','',unlocked.length+' / '+visible.length))
+  body.append(hero,head)
+  for(const t of visible){
+   const current=value(t),locked=current<t.goal,selected=t.name===active
+   const row=this.action('','honor-row',()=>this.host.send({do:'title',title:t.name}))
+   row.style.setProperty('--ink',t.ink)
    row.disabled=locked||selected
-   row.setAttribute('aria-pressed',String(selected));card.append(row)
+   row.setAttribute('aria-pressed',String(selected))
+   const mark=el('span','honor-mark')
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI!,'path')
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+   path.setAttribute('d',t.icon);svg.append(path);mark.append(svg)
+   const info=el('span','honor-info'),line=el('span','honor-line')
+   const status=selected?'장착 중':!locked?'장착':t.goal===1?'미획득':current.toLocaleString('ko-KR')+' / '+t.goal.toLocaleString('ko-KR')
+   line.append(el('strong','','['+t.name+']'),el('small','',status))
+   info.append(line,el('span','honor-hint',t.hint))
+   if(locked&&t.goal>1){
+    const track=el('span','honor-track'),bar=el('span')
+    bar.style.width=current/t.goal*100+'%';track.append(bar);info.append(track)
+   }
+   row.append(mark,info);body.append(row)
   }
-  body.append(card)
  }
  private dataKey(view:PhoneView|null){
-  if(this.app==='titles')return JSON.stringify([view?.title,view?.dug])
+  if(this.app==='titles')return JSON.stringify([view?.title,view?.progress])
   const duck=view?.duck
   return JSON.stringify([view?.bell,view?.hasBell,view?.friends,view?.party?.members.map(m=>[m.id,m.name]),view?.party?.leader,view?.invites,this.host.gold(),this.app==='party'?this.nearby().map(p=>p.id):0,
    this.app==='duck'&&duck?[duck.name,duck.party,duck.order,duck.thinking,Math.round(duck.hp)]:0,this.app==='home'?this.host.home()?.mine??null:0])

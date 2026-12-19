@@ -1,3 +1,4 @@
+import {renderName} from './Title'
 import type {ChatMessage} from '../net/Network'
 
 // Chat box at the lower left. Enter opens the line (or / to start a command), Enter sends,
@@ -145,7 +146,7 @@ export class Chat{
     line.append(tag)
    }
    if(m.npc)line.classList.add('npc')
-   if(m.from){const name=document.createElement('b');name.textContent=(m.title?'['+m.title+'] ':'')+m.from;if(me&&m.by===me)name.className='me';line.append(name)}
+   if(m.from){const name=document.createElement('b');renderName(name,m.from,m.title);if(me&&m.by===me)name.className='me';line.append(name)}
    line.append(document.createTextNode(m.text))
    batch.append(line);this.lines.push({element:line,fadeAt:now+fadeAfter,expiresAt:m.expiresAt})
   }

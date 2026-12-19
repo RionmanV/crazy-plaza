@@ -82,10 +82,11 @@ export function createBuses({players,cars,open,addNpc,placeCar,driveTo,stopAuto,
   const bus=lineBus(car)
   if(!bus)return true
   if(bus.mode!=='dwell'){reply(player,'버스가 정류장에 섰을 때 탈 수 있어요.');return false}
-  if(player.uid&&player.gold!=null&&Number(player.gold)<busRules.fare){reply(player,`버스 요금 ${busRules.fare}G가 부족해요.`);return false}
+  const fare=player.honors?.rides>=100?4:busRules.fare
+  if(player.uid&&player.gold!=null&&Number(player.gold)<fare){reply(player,`버스 요금 ${fare}G가 부족해요.`);return false}
   // Riding on round the line is not getting on again.
   bus.until=Math.max(bus.until,time+1500)
-  pay(player,busRules.fare,paid=>{if(paid>0)reply(player,`🚌 ${busLineName(bus.line.number)} 요금 ${paid}G가 결제되었어요.`)})
+  pay(player,fare,paid=>{if(paid>0)reply(player,`🚌 ${busLineName(bus.line.number)} 요금 ${paid}G가 결제되었어요.`)})
   return true
  }
  function respawned(driver){

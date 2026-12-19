@@ -137,7 +137,7 @@ export type PhoneAction={do:'title';title:string}|{do:'ring';uid:string}|{do:'an
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
 export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null;bot?:boolean}
-export type PhoneView={title?:string;dug?:number;bell?:{id:number;name:string};hasBell?:boolean;notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
+export type PhoneView={title?:string;progress?:Record<string,number>;bell?:{id:number;name:string};hasBell?:boolean;notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
  carSeats?:Record<string,{driver:string[]|null;passenger:string[]|null}>;
  party:{leader:string;members:{id:string;name:string;x:number;z:number;hp:number;max:number;duck?:boolean}[]}|null;friends:PhoneFriend[]|null;duck?:PhoneDuck|null
  // 전화: a call ringing (in: to me, out: from me), and the friend whose call was answered (talk).
