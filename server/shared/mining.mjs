@@ -21,7 +21,13 @@ export function rollOre(random){
  return 'coal'
 }
 export const oreValue=bag=>oreIds.reduce((sum,id)=>sum+(bag?.[id]??0)*ores[id].price,0)
-export const atRock=p=>Math.abs(p.y??0)<.75&&Math.hypot(p.x-mine.x,p.z-mine.z)<=mine.r+2.25
+export const veins=[mine,...[-1,1].map(side=>({x:mine.x+9*side,z:mine.z-6,r:2.65}))]
+export const veinCapacity=30,veinRest=180000,mineLimit=2000
+export const mineDay=ms=>new Date(ms+32400000).toISOString().slice(0,10)
+export const dailyDigs=(state,ms)=>state?.day===mineDay(ms)?state.used:0
+export const atRock=(p,rock=mine)=>Math.abs(p.y??0)<.75&&Math.hypot(p.x-rock.x,p.z-rock.z)<=rock.r+2.25
+export const titles={'새내기':0,'산책러':0,'수다쟁이':0,'광부':30,'숙련 광부':300,'광산의 전설':2000}
+export const canWear=(title,total)=>title===''||typeof title==='string'&&Object.hasOwn(titles,title)&&titles[title]<=(total??0)
 export const ridge=Array.from({length:15},(_,i)=>{
  const angle=2.45+i*.258,r=3.7+1.2*Math.sin(i*2.1)
  return {x:mine.x+1+Math.cos(angle)*21,z:mine.z+3+Math.sin(angle)*19,r,top:r*(1.3+.5*Math.sin(i*3.55))}

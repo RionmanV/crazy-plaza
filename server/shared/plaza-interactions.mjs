@@ -1,4 +1,4 @@
-import {mine,atRock,dealer,smith,nearSmith} from './mining.mjs'
+import {veins,atRock,dealer,smith,nearSmith} from './mining.mjs'
 import {canReachCar,freeSeat,isTube} from './cars.mjs'
 import {camps,tents,treeHouses,carousel,playOffsets,swingFrame,seesaw,roundabout} from './terrain.mjs'
 import {createPlayground} from './playground-motion.mjs'
@@ -275,7 +275,7 @@ export function chooseInteraction(player,players,open,yaw,vehicles=[]){
  if(nearFountain(player))candidates.push({kind:'fountain',id:0,...fountainSite})
  if(Math.abs(player.y??0)<.8){
   if(nearSmith(player))candidates.push({kind:'smith',id:0,...smith})
-  if(atRock(player))candidates.push({kind:'mine',id:0,x:mine.x,z:mine.z})
+  veins.forEach((rock,id)=>{if(atRock(player,rock))candidates.push({kind:'mine',id,x:rock.x,z:rock.z})})
   if(Math.hypot(player.x-dealer.x,player.z-dealer.z)<3.9)candidates.push({kind:'oreDealer',id:0,...dealer})
   if(hideTrader&&Math.hypot(player.x-hideTrader.x,player.z-hideTrader.z)<2.4)candidates.push({kind:'hideTrader',id:0,...hideTrader})
   for(const p of players)if(p.wildlife&&p.hp<=0&&p.lootable&&Math.hypot(player.x-p.x,player.z-p.z)<2.4&&clearAt((player.x+p.x)/2,(player.z+p.z)/2,open,0))

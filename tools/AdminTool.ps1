@@ -682,6 +682,33 @@ function Connect-Server([bool]$production) {
       </GroupBox>
      </StackPanel>
     </TabItem>
+    <TabItem x:Name="ActivityTab" Header="  골드·사망 기록  ">
+     <DockPanel>
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+       <ComboBox x:Name="ActivityKind" Width="100" SelectedIndex="0">
+        <ComboBoxItem Content="전체"/><ComboBoxItem Content="골드"/><ComboBoxItem Content="사망"/>
+       </ComboBox>
+       <TextBlock Text="닉네임 / 계정 ID" VerticalAlignment="Center" Margin="10,0,6,0"/>
+       <TextBox x:Name="ActivitySearch" Width="220" MaxLength="80"/>
+       <Button x:Name="ActivityReload" Content="조회" Margin="6,0"/>
+       <Button x:Name="ActivityMore" Content="이전 200건" IsEnabled="False"/>
+      </StackPanel>
+      <TextBlock DockPanel.Dock="Bottom" Text="잠수 보상은 한국 날짜별 합계이며, 시각과 잔액은 마지막 지급 기준입니다." Margin="0,6,0,0"/>
+      <DataGrid x:Name="ActivityGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column">
+       <DataGrid.Columns>
+        <DataGridTextColumn Header="시각" Binding="{Binding At}" Width="145"/>
+        <DataGridTextColumn Header="구분" Binding="{Binding Kind}" Width="58"/>
+        <DataGridTextColumn Header="대상" Binding="{Binding Who}" Width="115"/>
+        <DataGridTextColumn Header="처치자" Binding="{Binding Killer}" Width="110"/>
+        <DataGridTextColumn Header="사유" Binding="{Binding Why}" Width="170"/>
+        <DataGridTextColumn Header="변동 G" Binding="{Binding Delta}" Width="92"/>
+        <DataGridTextColumn Header="잔액 G" Binding="{Binding Balance}" Width="95"/>
+        <DataGridTextColumn Header="대상 ID" Binding="{Binding Uid}" Width="260"/>
+        <DataGridTextColumn Header="처치자 ID" Binding="{Binding OtherId}" Width="260"/>
+       </DataGrid.Columns>
+      </DataGrid>
+     </DockPanel>
+    </TabItem>
    </TabControl>
   </Grid>
  </DockPanel>
@@ -691,7 +718,7 @@ $Window = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $Xaml)
 $ui = @{}
 foreach ($name in 'Target','ConnectButton','RefreshButton','Status','SearchButton','SearchBox','SelectedInfo','Members','Tabs','MemberTitle','MemberEmail','MemberInfo','EmailCopy','MemberDelete','NickBox','NickSave','GoldNow','GoldBox',
  'GoldSet','GoldAdd','GoldTake','Weapons','WeaponSave','WeaponRemove','WeaponReset','WeaponAdd','Skills','SkillsEmpty','SkillsAdd','SkillsRemove','GearTool','GearToolEmpty','GearToolAdd','GearToolRemove','GearHat','GearHatEmpty','GearHatAdd','GearHatRemove','GearTop','GearTopEmpty','GearTopAdd','GearTopRemove','GearCar','GearCarEmpty','GearCarAdd','GearCarRemove','LockBox','GiveCount','GiveButton','GiveInfo',
- 'CatalogGrid','LogRefresh','LogGrid','MusicTab','MusicRefresh','MusicTitle','MusicUpload','MusicAdd','MusicLibrary','MusicUp','MusicDown','MusicRemove','MusicPlaylist','MusicNow',
+ 'CatalogGrid','ActivityTab','ActivityKind','ActivitySearch','ActivityReload','ActivityMore','ActivityGrid','LogRefresh','LogGrid','MusicTab','MusicRefresh','MusicTitle','MusicUpload','MusicAdd','MusicLibrary','MusicUp','MusicDown','MusicRemove','MusicPlaylist','MusicNow',
  'NpcTab','NpcNew','NpcRefresh','NpcCount','NpcList','NpcSave','NpcDelete','NpcTitle','NpcName','NpcLook','NpcEnabled','NpcX','NpcZ','NpcYaw','NpcWho','NpcWhere',
  'NpcAttitude','NpcAttackable','NpcHp','NpcWeapon','NpcDamage','NpcSight','NpcRespawn','NpcMove','NpcWander','NpcPace','NpcLines','NpcQuestOn','NpcQuestPanel',
  'NpcQuestForm','NpcQuestManage','NpcQuestCode','NpcQuestGear','NpcQuestRequires','NpcQuestPickRequires','NpcQuestLocked','NpcQuestProgress',
@@ -1135,6 +1162,31 @@ $ui.GiveButton.Add_Click({
   else { Show-Status "$label → $($results.Count)명에게 줌" }
  }
 })
+function Show-PlazaActivity([bool]$More = $false) {
+ $kind = @('','gold','death')[$ui.ActivityKind.SelectedIndex]
+ $query = '/activity?kind=' + $kind + '&q=' + [uri]::EscapeDataString($ui.ActivitySearch.Text.Trim())
+ $path = $query
+ if ($More -and $script:ActivityFilter -eq $query) { $path += '&before=' + $script:ActivityCursor }
+ $result = Invoke-Admin GET $path
+ $rows = @(foreach ($entry in $result.rows) {
+  $gold = $entry.kind -eq 'gold'
+  [pscustomobject]@{
+   At = ([datetime]$entry.at).ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss')
+   Kind = $(if ($gold) { '골드' } else { '사망' })
+   Who = $entry.who; Killer = $entry.other_name
+   Why = $(if ($entry.times -gt 1) { "$($entry.reason) · $($entry.times)회" } else { $entry.reason })
+   Delta = $(if ($gold) { '{0:+#,0;-#,0;0}' -f [long]$entry.delta })
+   Balance = $(if ($gold) { '{0:N0}' -f [long]$entry.balance })
+   Uid = $entry.uid; OtherId = $entry.other_id
+  }
+ })
+ $ui.ActivityGrid.ItemsSource = $rows
+ $script:ActivityFilter = $query
+ $ui.ActivityMore.IsEnabled = $rows.Count -eq 200
+ if ($rows.Count) { $script:ActivityCursor = $result.rows[-1].id }
+}
+$ui.ActivityReload.Add_Click({ Invoke-Safe { Show-PlazaActivity } })
+$ui.ActivityMore.Add_Click({ Invoke-Safe { Show-PlazaActivity $true } })
 $ui.LogRefresh.Add_Click({ Invoke-Safe { Load-Log } })
 $ui.MusicRefresh.Add_Click({ Invoke-Safe { Load-Music } })
 $ui.MusicAdd.Add_Click({ Invoke-Safe { Edit-Music 'add' $ui.MusicLibrary.SelectedItem } })
@@ -1526,6 +1578,7 @@ $ui.Tabs.Add_SelectionChanged({
  param($s, $e)
  if ($e.OriginalSource -ne $ui.Tabs -or -not $script:Base) { return }
  if ($ui.Tabs.SelectedItem -eq $ui.MusicTab) { Invoke-Safe { Load-Music } }
+ elseif ($ui.Tabs.SelectedItem -eq $ui.ActivityTab) { Invoke-Safe { Show-PlazaActivity } }
  elseif ($ui.Tabs.SelectedIndex -eq 2) { Invoke-Safe { Load-Log } }
  elseif ($ui.Tabs.SelectedItem -eq $ui.NpcTab) { Invoke-Safe { Load-Npcs $script:NpcId } }
  elseif ($ui.Tabs.SelectedItem -eq $ui.WhiteTab) { Invoke-Safe { Load-Whitelist } }

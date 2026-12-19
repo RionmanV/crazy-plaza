@@ -81,9 +81,10 @@ export type LiftSite='mansion'|`mansion${number}`|'observatory'|`apartment${numb
 export type MansionState={estateLifts?:MansionElevator[];water:boolean[];villaWater?:boolean[];bays:boolean[];elevator?:MansionElevator;observatoryElevator?:MansionElevator;apartmentElevators?:MansionElevator[];apartmentTv?:boolean[];lift:MansionElevator|null;liftSite?:LiftSite|null}
 export type Toys={portals:ToyPortal[];bananas:ToyBanana[];magnets:{who:string;t:number}[];events:ToyEvent[];rewindPreview?:RewindTarget}
 // channel: 'party' (파티 채팅) or 'friend' (a talk with one friend: peer is their account id, peerName their name).
-export type ChatMessage={id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;npc?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}
+export type ChatMessage={title?:string;id:number;from:string;by?:string;text:string;system:boolean;expiresAt:number;bubbleOnly?:boolean;npc?:boolean;channel?:'party'|'friend';peer?:string;peerName?:string}
 export type TrickEffect={id:number;kind:'bag'|'boomerang'|'brush'|'ink'|'rod'|'miss'|'spring'|'swap';x:number;y:number;z:number;tx:number;tz:number;left:number}
 export interface PlayerSnapshot {
+ title?:string;dailyDigs?:number;veinState?:number[];rock?:number
  giant?:boolean;umbrella?:boolean;heldBy?:string;carrying?:string;failedCast?:'swap'|'spring'|'carry'|'kick'|'toss';failedSeq?:number
  guest?:boolean
  phonePose?:PhonePose
@@ -129,14 +130,14 @@ const presses=['dodge','attack','toolUse','hornTap','beamRelease','eat'] as cons
 const idle=():Command=>({x:0,z:0,yaw:0,run:false,dodge:false,attack:false,jump:false,interact:false,weapon:'fist'})
 
 // 휴대폰: what the phone asks the server to do, and what the server says back in each frame.
-export type PhoneAction={do:'ring';uid:string}|{do:'answerBell';id:number;accept:boolean}|{do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
+export type PhoneAction={do:'title';title:string}|{do:'ring';uid:string}|{do:'answerBell';id:number;accept:boolean}|{do:'friend';name:string}|{do:'answer';uid:string;accept:boolean}|{do:'unfriend';uid:string}
  |{do:'party'|'leave'}|{do:'invite'|'kick';id:string}|{do:'join'|'decline';party:number}|{do:'callCar';car:string}|{do:'duck';join:boolean}
  |{do:'call';uid:string;mobile?:boolean}|{do:'pickUp';accept:boolean}|{do:'hangUp'}|{do:'callTaxi'}|{do:'payTaxi'}
  |{do:'carSeats';car:string;driver:string[]|null;passenger:string[]|null}
 // The AI 오리 you have taken along (no: its spot in the shop, for its orders).
 export type PhoneDuck={id:string;no:number;name:string;x:number;z:number;hp:number;max:number;party:boolean;order:'follow'|'stay';thinking:boolean}
 export type PhoneFriend={uid:string;name:string;state:'friend'|'incoming'|'outgoing';online:boolean;id:string|null;bot?:boolean}
-export type PhoneView={bell?:{id:number;name:string};hasBell?:boolean;notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
+export type PhoneView={title?:string;dug?:number;bell?:{id:number;name:string};hasBell?:boolean;notice:{text:string;ok:boolean;seq:number}|null;invites:{party:number;from:string}[];member:boolean;
  carSeats?:Record<string,{driver:string[]|null;passenger:string[]|null}>;
  party:{leader:string;members:{id:string;name:string;x:number;z:number;hp:number;max:number;duck?:boolean}[]}|null;friends:PhoneFriend[]|null;duck?:PhoneDuck|null
  // 전화: a call ringing (in: to me, out: from me), and the friend whose call was answered (talk).

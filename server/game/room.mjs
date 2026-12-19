@@ -1,4 +1,4 @@
-import {ores,rollOre,atRock,nearSmith,mine as oreRock,digTime} from '../shared/mining.mjs'
+import {ores,rollOre,atRock,nearSmith,veins,digTime,dailyDigs,mineLimit,canWear} from '../shared/mining.mjs'
 import {canReach} from './contact.mjs'
 import {gearNames} from '../shared/gear.mjs'
 import {createRepulsors} from './repulsor.mjs'
@@ -93,7 +93,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const guarded=(target,attacker)=>protectedAfterDeath(target)||!!seats[target.sitting]?.nap||!!seats[target.sitting]?.tent||shielded(target,attacker,houseAt)
  const rays=createRepulsors(players,open,(attacker,target,damage,time,weapon='repulsor')=>{
   if(guarded(target,attacker))return
-  hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
+  hurt(target,damage,attacker,false,weapon);target.hit++;target.hitWeapon=weapon;attacker.landed++
  },vehicleTarget)
  // Knocked-over furniture and trees (id -> state); open.knocked stops them blocking.
  const knocked = new Map()
@@ -108,7 +108,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // speech bubble over the speaker, though not in their chat box.
  const say = (text, {from = '', by = '', to = null, system = false, bubble = false, channel = undefined, uids = undefined, names = undefined} = {}) => {
   const npc=!!by&&(by.startsWith('clerk:')||[...players.values()].some(p=>p.id===by&&p.npc))
-  chat.push({id:++chatId,from,by,text,to,system,bubble,npc,channel,uids,names,expires:now()+chatLifetime})
+  chat.push({id:++chatId,from,by,title:(by&&!npc?[...players.values()].find(p=>p.id===by)?.title:undefined),text,to,system,bubble,npc,channel,uids,names,expires:now()+chatLifetime})
  }
  const expireChat=time=>{
   let count=0
@@ -126,7 +126,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  const arrows=createArrows(players,(attacker,target,damage,time,weapon)=>{
   if(guarded(target,attacker))return
   pushed(target,attacker,time)
-  hurt(target,damage,attacker);target.hit++;target.hitWeapon=weapon;attacker.landed++
+  hurt(target,damage,attacker,false,weapon);target.hit++;target.hitWeapon=weapon;attacker.landed++
  },guarded)
  // 장난감 도구 (gadgets.mjs). A 분신 인형 is a still duck the server plays (npc 'decoy') wearing
  // its owner's look and name; every screen draws it as that duck.
@@ -338,6 +338,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   const owned=new Set((account?.owned?.length?account.owned:starterWeapons).filter(w=>Object.hasOwn(weapons,w)))
   return {token,repulsorReady:0,repulsorTotal:0,repulsorHeld:false,repulsorPressAt:null,fireFlash:0,gold:account?.gold??null,tool:'',hookReady:0,arrowReady:0,id:String(number),number,name:nickname || '게스트 '+number,seen:now(),lastInput:-Infinity,
    moveX:0,moveZ:0,running:false,yaw:0,dodgeX:0,dodgeZ:0,dodgeReady:0,dodges:0,jumps:0,bounces:0,warped:0,interactReady:0,interactId:0,
+   miner:account?.outdoor?.miner??{},
+   title:canWear(account?.outdoor?.miner?.title,account?.outdoor?.miner?.total)?account.outdoor.miner.title:'',
    oreBag:account?.outdoor?.ores??{},mining:null,
    tipsFriend:account?.outdoor?.tips_friend===true,hideBag:{tiger:account?.outdoor?.tiger??0,leopard:account?.outdoor?.leopard??0,bear:account?.outdoor?.bear??0},
    weapon:owned.has(account?.weapon)?account.weapon:'fist',owned,stars:{fist:0,hammer:0,katana:0,...account?.stars},hitWeapon:'fist',uid:account?.uid,guest:account?.guest===true,admin:account?.admin===true,gear:new Set(account?.gear??[]),repulsorOwner:account?.repulsorOwner===true,grants:0,chatSeen:chatId,chatSent:chatId,chatRequest:0,chatReady:0,savedAt:0,skills:new Set(account?.skills??[]),skillReady:{},casts:0,castSkill:'',castX:0,castZ:0,strikes:[],attack:0,hit:0,landed:0,sequence:-1,moving:false}
@@ -694,7 +696,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  // Gold for a player (a monster's drop, a hunting job's reward), then a line saying so.
  function payGold(player,amount,label,after=''){
   if(!player.uid||!onLoot)return reply(player,label+after)
-  Promise.resolve(onLoot(player.uid,amount)).then(gold=>{if(gold!=null)setGold(player.uid,gold);reply(player,`${label} · +${amount}G${after}`)},
+  Promise.resolve(onLoot(player.uid,amount,label)).then(gold=>{if(gold!=null)setGold(player.uid,gold);reply(player,`${label} · +${amount}G${after}`)},
    ()=>reply(player,`${label} (골드를 받지 못했어요)${after}`))
  }
  // A monster fell: whoever beat it gets its gold, and it counts for their hunting job.
@@ -727,7 +729,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   reply(player,`[퀘스트] ${job.title} — ${name} ${job.count}마리 잡기 · 보상 ${job.reward}G`)
  }
  // by: whoever dealt it (a 시민봇 goes after them; a 허수아비 just adds it up and never falls).
- function hurt(player,damage,by,ignoreDefense=false){
+ function hurt(player,damage,by,ignoreDefense=false,cause=by?.weapon){
   if(player.ridingLift||protectedAfterDeath(player))return
   if(player.npc==='decoy'){toys.pop(player,now());return}
   // Remembered for a 비서봇 on 호위; a 비서봇 hits back.
@@ -745,7 +747,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(player.npc==='custom'&&!player.def.attackable)return
   const before=player.hp
   player.hp=Math.max(0,player.hp-damageAfterDefense(damage,ignoreDefense?0:player.defense));player.hitAt=now()
-  if(before>0&&!player.hp){player.respawnAt=player.hitAt+10000;player.punchAt=0}
+  if(before>0&&!player.hp){
+   player.respawnAt=player.hitAt+10000;player.punchAt=0
+   if(!player.npc&&phoneStore?.recordDeath){
+    const reason=({fall:'낙하',car:'차량 충돌',jetBall:'제트볼'})[cause]??weapons[cause]?.name??skills[cause]?.name??cause??'환경'
+    const event={uid:player.uid??null,who:player.name,otherId:by?.npc?null:by?.uid??null,otherName:by?.name??'환경',reason}
+    Promise.resolve().then(()=>phoneStore.recordDeath(event)).catch(()=>console.warn('사망 기록 저장 실패'))
+   }
+  }
   if(player.wildlife&&before>0&&!player.hp){
    player.respawnAt=player.hitAt+60000
    player.lootOwner=by&&!by.npc?by.uid??by.id:null
@@ -760,7 +769,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   if(guarded(p,null))return
   const by=source&&players.get(source.token)===source?source:null
   const before=p.hp
-  hurt(p,damage,by,true)
+  hurt(p,damage,by,true,'fall')
   if(p.hp===before)return
   p.hit++;p.hitWeapon='fall'
   if(!p.hp&&!p.npc&&by&&!by.npc){
@@ -781,7 +790,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      !clearAt((target.x+contactX)/2,(target.z+contactZ)/2,open,contactY))continue
    source.shieldUntil=0
    source.jetHits.set(target.id,time+jetSet.hitCooldown)
-   hurt(target,jetSet.damage,source);target.hit++;target.hitWeapon='jetBall'
+   hurt(target,jetSet.damage,source,false,'jetBall');target.hit++;target.hitWeapon='jetBall'
   }
  }
  const driverOf=car=>[...players.values()].find(p=>p.car===car.id&&p.seat===0&&!p.respawnAt)
@@ -1120,10 +1129,10 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function chatNews(player,time){
   const news=[]
   for(let i=chat.length?Math.max(0,player.chatSeen-chat[0].id+1):0;i<chat.length&&news.length<12;i++){
-   const {id,from,by,to,text,system,bubble,npc,channel,uids,names,expires}=chat[i]
+   const {id,from,by,to,title,text,system,bubble,npc,channel,uids,names,expires}=chat[i]
    if(Array.isArray(to)?!to.includes(player.id):to&&to!==player.id&&!bubble)continue
    const peer=channel==='friend'?uids.find(uid=>uid!==player.uid)??uids[0]:undefined
-   news.push({id,from,by,text,system,...(npc?{npc:true}:{}),remaining:expires-time,...((bubble&&to!==player.id||typeof to==='string'&&to!==player.id)?{bubbleOnly:true}:{}),
+   news.push({id,from,by,...(title?{title}:{}),text,system,...(npc?{npc:true}:{}),remaining:expires-time,...((bubble&&to!==player.id||typeof to==='string'&&to!==player.id)?{bubbleOnly:true}:{}),
     ...(channel?{channel}:{}),...(peer?{peer,peerName:names[peer]}:{})})
    player.chatSent=Math.max(player.chatSent,id)
   }
@@ -1197,6 +1206,8 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    guest:p.guest||undefined,
    casts:p.casts,castSkill:p.castSkill,castX:p.castX,castZ:p.castZ,castFromX:p.castFromX??p.x,castFromZ:p.castFromZ??p.z,grants:p.grants,emote:p.emote??'',emotes:p.emotes??0,snack:p.snack==null||p.respawnAt?null:+p.snack.toFixed(3),cocoa:p.respawnAt?0:p.cocoa||0,sips:p.sips??0,roasting:!!p.roasting,eats:p.eats??0,ate:p.ate??0,
    cooldown:Math.max(0,(p.dodgeReady-time)/1000),frozen:p.respawnAt?0:Math.max(0,(p.frozenUntil??0)-time),jetBall:!!p.jetBall&&!p.respawnAt,jetLeft:Math.max(0,((p.jetReady??0)-time)/1000),respawn:Math.max(0,(p.respawnAt-time)/1000),
+   ...(p.title?{title:p.title}:{}),
+   ...(p.mining?{rock:p.mining.rock,miningLeft:Math.max(0,p.mining.end-time),miningDuration:p.mining.duration}:{}),
    ...(p.shieldUntil>time?{shieldLeft:Math.ceil((p.shieldUntil-time)/1000)}:{}),
    ...(!p.respawnAt&&p.stealthUntil>time?{stealth:p.stealthUntil-time}:{}),
    ...(p.npc&&p.npc!=='decoy'?{npc:p.npc,dealt:Math.round(p.dealt),bonks:p.bonks,bonkX:p.bonkX,bonkZ:p.bonkZ,angry:!!p.mind?.chase}:{}),
@@ -1208,7 +1219,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  function personalEntry(entry,p,viewer,time){
   if(!personalTo(p,viewer))return entry
   const out={...entry}
-  if(p.mining){out.miningLeft=Math.max(0,p.mining.end-time);out.miningDuration=p.mining.duration}
+  if(p===viewer&&!p.npc){
+   const ms=clock()
+   out.dailyDigs=dailyDigs(p.miner,ms)
+   if(p.miner?.nodes)out.veinState=veins.map((_,i)=>{
+    const node=p.miner.nodes[i]
+    return node?.until>ms?-Math.ceil((node.until-ms)/1000):node?.hits??0
+   })
+  }
   if(p.mined&&time-p.mined.at<2000)out.mined=p.mined.id
   if(p===viewer&&Object.keys(p.oreBag??{}).length)out.oreBag=p.oreBag
   if(p===viewer){out.bambooCharge=+(p.bambooCharge??bambooCapacity).toFixed(2);out.hides=(p.hideBag?.tiger??0)+(p.hideBag?.leopard??0)+(p.hideBag?.bear??0);out.hideBag=p.hideBag}
@@ -2275,10 +2293,13 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
    if(kind==='oreDealer')void oreTrade(player,true)
    else if(player.weapon!=='pickaxe'||!player.owned.has('pickaxe'))reply(player,'곡괭이를 장착해 주세요. 맞은편 곡괭이 상인에게 살 수 있어요.')
    else{
+    const ms=clock(),oreRock=veins[id]
+    if(dailyDigs(player.miner,ms)>=mineLimit)return reply(player,'오늘은 2,000번 모두 캤어요. 자정에 다시 캘 수 있어요.')
+    if(player.miner.nodes?.[id]?.until>ms)return reply(player,'이 바위는 회복 중이에요. 옆 바위를 캐 보세요.')
     const duration=digTime(player.stars.pickaxe)
     player.mined=null
     player.yaw=Math.atan2(oreRock.x-player.x,oreRock.z-player.z)
-    player.mining={x:player.x,z:player.z,end:time+duration,duration}
+    player.mining={rock:id,x:player.x,z:player.z,end:time+duration,duration}
    }
    return
   }
@@ -2348,16 +2369,20 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
  }
  // 광산: one accepted interaction starts one job. The server alone picks and credits the ore.
  const miningBusy=new Set()
- async function oreTrade(p,selling){
+ async function oreTrade(p,selling,rock){
   const uid=p.uid
   if(miningBusy.has(uid)||selling&&spending.has(uid))return
   miningBusy.add(uid)
   if(selling)spending.add(uid)
   try{
    const id=selling?null:rollOre(Math.random())
-   const result=selling?await phoneStore.sellOre(uid):await phoneStore.mineOre(uid,id)
+   const result=selling?await phoneStore.sellOre(uid):await phoneStore.mineOre(uid,id,rock)
    if(!result)return reply(p,selling?'판매할 광물이 없어요.':'이 광물의 가방이 가득 찼어요.')
-   for(const other of players.values())if(other.uid===uid)other.oreBag=selling?result.bag:result
+   for(const other of players.values())if(other.uid===uid){
+    if(result.state)other.miner=result.state
+    if(result.bag)other.oreBag=result.bag
+   }
+   if(result.blocked)return reply(p,'오늘의 채굴 한도에 도달했거나 바위가 회복 중이에요.')
    if(selling){
     setGold(uid,result.gold)
     reply(p,`광물 ${result.count}개 판매 · +${result.earned}G`)
@@ -2372,13 +2397,14 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
   for(const p of players.values()){
    const job=p.mining
    if(!job)continue
+   const oreRock=veins[job.rock]
    p.yaw=Math.atan2(oreRock.x-p.x,oreRock.z-p.z)
-   if(p.weapon!=='pickaxe'||p.respawnAt||p.car>=0||p.bus>=0||p.flying||!atRock(p)||Math.hypot(p.x-job.x,p.z-job.z)>.85){
+   if(p.weapon!=='pickaxe'||p.respawnAt||p.car>=0||p.bus>=0||p.flying||!atRock(p,oreRock)||Math.hypot(p.x-job.x,p.z-job.z)>.85){
     p.mining=null
     reply(p,'채굴이 취소됐어요.')
    }else if(time>=job.end){
     p.mining=null
-    void oreTrade(p,false)
+    void oreTrade(p,false,job.rock)
    }
   }
  }
@@ -2523,7 +2549,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     const driver=driverOf(car)
     if(driver)driver.shieldUntil=0
     pushed(target,driver,time)
-    target.carHitAt=time+1000;hurt(target,damage,driver);target.hit++;target.hitWeapon='car'
+    target.carHitAt=time+1000;hurt(target,damage,driver,false,'car');target.hit++;target.hitWeapon='car'
     const away=Math.atan2(target.x-car.x,target.z-car.z),power=12+speed
     target.knockX=v.x/speed*power+Math.sin(away)*8;target.knockZ=v.z/speed*power+Math.cos(away)*8;target.vy=9
    }
@@ -2736,7 +2762,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
      if(dist>rule.radius+playerRadius)continue
      target.hit++
      target.hitWeapon=strike.skill
-     hurt(target,rule.damage,caster)
+     hurt(target,rule.damage,caster,false,strike.skill)
      pushed(target,caster,time)
      target.knockX=dist>.01?dx/dist*rule.knock:0
      target.knockZ=dist>.01?dz/dist*rule.knock:0
@@ -2775,7 +2801,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(target===wave.caster||target.respawnAt||target.car>=0||target.dodgeEnd>time||Math.abs(target.y-wave.y)>2.4||wave.hit.has(target)||target.waveRide||guarded(target,wave)||guarded(target,wave.caster))continue
     if(!inside(target.x,target.z,playerRadius))continue
     wave.hit.add(target);target.hit++;target.hitWeapon=wave.skill
-    hurt(target,rule.damage,wave.caster)
+    hurt(target,rule.damage,wave.caster,false,wave.skill)
     if(target.hp>0&&target.npc!=='dummy'){
      Object.assign(target,{waveRide:wave,sitting:-1,flying:false,knockX:0,knockZ:0,vy:0})
      wave.carried.add(target)
@@ -2819,7 +2845,7 @@ export function createPlaza(now = () => performance.now(), {onEquip, onGrant, on
     if(level>=3&&attacker.punchWeapon==='baton'&&side===2)damage=26
     if(attacker.punchWeapon==='pickaxe')damage+=2*level
     if(level>=2&&attacker.punchWeapon==='pan')damage=29
-    hurt(target,attacker.giantUntil>time?Math.round(damage*1.2):damage,attacker)
+    hurt(target,attacker.giantUntil>time?Math.round(damage*1.2):damage,attacker,false,attacker.punchWeapon)
     let knock=charged?22+36*chargePower:w.knock[side]
     if(spin)knock=3
     if(toy&&level>=2)knock=attacker.combo===2?52+38*attacker.baseballSwingPower:52

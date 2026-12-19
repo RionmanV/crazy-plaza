@@ -1,3 +1,5 @@
+export const veins:(typeof mine)[],veinCapacity:number,mineLimit:number,veinRest:number
+export const titles:Record<string,number>
 export const smith:{x:number;z:number}
 export function nearSmith(p:{x:number;z:number;y?:number}):boolean
 export function digTime(stars?:number):number
@@ -9,4 +11,4 @@ export const ores:Record<Ore,{name:string;weight:number;price:number;color:numbe
 export const oreIds:Ore[]
 export function oreValue(bag?:OreBag):number
 export function rollOre(random:number):Ore
-export function atRock(p:{x:number;y?:number;z:number}):boolean
+export function atRock(p:{x:number;y?:number;z:number},rock?:typeof mine):boolean

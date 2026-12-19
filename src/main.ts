@@ -45,7 +45,7 @@ import {NpcAvatar,DummyModel,BotModel} from './character/NpcModels'
 import {SlimeModel,GolemModel} from './character/MonsterModels'
 import {WildcatModel} from './character/WildcatModel'
 import {TaxiMeter} from './ui/TaxiMeter'
-import {mine,oreValue,nearSmith,ores,digTime} from '../server/shared/mining.mjs'
+import {mine,veins,veinCapacity,mineLimit,oreValue,nearSmith,ores,digTime} from '../server/shared/mining.mjs'
 import {buildMine} from './world/Mine'
 import {MapView} from './world/MapView'
 import {PlazaNetwork,type PlayerSnapshot} from './net/Network'
@@ -594,7 +594,8 @@ function miningPose(avatar:Player,p?:PlayerSnapshot){
  avatar.miningProgress=p?.miningLeft&&p.miningDuration?Math.max(0,1-p.miningLeft/p.miningDuration):null
  if(avatar.miningProgress!==null){
   const pos=avatar.root.position
-  avatar.root.rotation.y=Math.atan2(mine.x-pos.x,mine.z-pos.z)
+  const rock=veins[p?.rock??0]
+  avatar.root.rotation.y=Math.atan2(rock.x-pos.x,rock.z-pos.z)
  }
 }
 const oreLabel=document.createElement('span')
@@ -611,6 +612,7 @@ const napMeter=Object.assign(document.createElement('div'),{id:'nap-meter',hidde
 napMeter.setAttribute('role','status');document.body.append(napMeter)
 let shownNap=''
 let shownGold:string|null|undefined
+const titledName=(p:PlayerSnapshot)=>(p.title?'['+p.title+'] ':'')+p.name
 const selfCarLabel=document.createElement('span');selfCarLabel.hidden=true;labels.append(selfCarLabel)
 // Wave: "휘우우욱" as it rises, louder and shakier the closer it is.
 const waveFx=new WaveFx(scene,(x,z)=>{
@@ -921,7 +923,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
   avatar.root.position.set(snapshot.x,snapshot.y??0,snapshot.z);scene.add(avatar.root);addMover(avatar.root,4)
   if(snapshot.npc)avatar.root.rotation.y=snapshot.yaw
   if(avatar instanceof Player)avatar.onClap=()=>audio.clap(nearTo(avatar.root.position.x,avatar.root.position.z,22))
-  const label=document.createElement('span');label.textContent=snapshot.name;labels.append(label)
+  const label=document.createElement('span');label.textContent=titledName(snapshot);labels.append(label)
   if(snapshot.npc)label.classList.add('npc-label')
   if(snapshot.npc==='custom'&&snapshot.attitude==='hostile')label.classList.add('npc-hostile')
   let tally:HTMLElement|undefined
@@ -929,7 +931,7 @@ function updateRemote(snapshot:PlayerSnapshot,dt:number,snapshotAge:number){
   remote={avatar,tally,label,attack:snapshot.attack,hit:snapshot.hit,dodges:snapshot.dodges,jumps:snapshot.jumps,bounces:snapshot.bounces??0,casts:snapshot.casts??0,fire:snapshot.fireFlash??0,warp:snapshot.warped??0,slipped:snapshot.slipped??0,emotes:snapshot.emotes??0,eats:snapshot.eats??0}
   remotes.set(snapshot.id,remote)
  }
- {const owner=snapshot.assistant?.owner??snapshot.aiduck?.owner,shown=(snapshot.aiduck?.thinking?'💭 ':'')+(owner?snapshot.name+' · '+owner:snapshot.name);if(remote.label.textContent!==shown)remote.label.textContent=shown}
+ {const owner=snapshot.assistant?.owner??snapshot.aiduck?.owner,shown=(snapshot.aiduck?.thinking?'💭 ':'')+(owner?snapshot.name+' · '+owner:titledName(snapshot));if(remote.label.textContent!==shown)remote.label.textContent=shown}
  const pos=remote.avatar.root.position
  const sitting=(snapshot.sitting??-1)>=0
  // Riding a carousel horse: go round with the horse itself, not lag behind on snapshots.
@@ -1749,7 +1751,7 @@ renderer.setAnimationLoop((now:number)=>{
  dealerView.bot.root.visible=!behindCutWall(dealerView.bot.root.position)
  dealerView.bot.animate(dt,false)
  const mineDistance=Math.hypot(pos.x-mine.x,pos.z-mine.z)
- quarry.update(mineDistance,dt,network.players)
+ quarry.update(mineDistance,dt,network.players,self?.veinState)
  if(jarvisOn||mineDistance>32)oreLabel.hidden=true
  else placeLabel(oreLabel,quarry.duck.root.position,undefined,4.2)
  if(jarvisOn||mineDistance>32)smithLabel.hidden=true
@@ -1770,8 +1772,8 @@ renderer.setAnimationLoop((now:number)=>{
   if(hideShop.open&&!near)hideShop.close()
  }
  if(jarvisOn||!inDealerShop(pos.x,pos.z)||pos.y>2)dealerView.label.hidden=true;else placeLabel(dealerView.label,dealerView.bot.root.position)
- selfCarLabel.hidden=(self?.car??-1)<0||isHidden(self)
- if(!selfCarLabel.hidden&&self){selfCarLabel.textContent=self.name;placeLabel(selfCarLabel,pos,self)}
+ selfCarLabel.hidden=(!self?.title&&(self?.car??-1)<0)||isHidden(self)
+ if(!selfCarLabel.hidden&&self){selfCarLabel.textContent=titledName(self);placeLabel(selfCarLabel,pos,self)}
  for(const [id,bubble] of bubbles){
   const at=id===network.id?drawnPlayer:remotes.get(id)?.avatar.root.position
   bubble.lines=bubble.lines.filter(line=>{if(at&&now<=line.until)return true;line.element.remove();return false})
@@ -1992,7 +1994,12 @@ renderer.setAnimationLoop((now:number)=>{
   else if(target?.kind==='npc')promptText.textContent=(network.players.find(p=>p.npc==='custom'&&Math.hypot(p.x-target.x,p.z-target.z)<.01)?.name??'NPC')+'와 대화'
   else if(target?.kind==='wildlifeLoot')promptText.textContent='가죽 챙기기'
   else if(target?.kind==='smith')promptText.textContent='곡괭이 상점 · 500G'
-  else if(target?.kind==='mine')promptText.textContent=weapon!=='pickaxe'?'곡괭이를 장착하세요':self?.miningLeft?'채굴 중 · '+(self.miningLeft/1000).toFixed(1)+'초':'광물 캐기 · '+digTime(arsenal.stars('pickaxe'))/1000+'초'
+  else if(target?.kind==='mine'){
+   const state=self?.veinState?.[target.id]??0,used=self?.dailyDigs??0
+   promptText.textContent=used>=mineLimit?'오늘 채굴 완료 · 자정 초기화':state<0?'회복 중 · '+(-state)+'초':weapon!=='pickaxe'?'곡괭이를 장착하세요':
+    self?.miningLeft?'채굴 중 · '+(self.miningLeft/1000).toFixed(1)+'초':
+    '캐기 '+digTime(arsenal.stars('pickaxe'))/1000+'초 · 바위 '+(veinCapacity-state)+'회 · 오늘 '+used+'/'+mineLimit
+  }
   else if(target?.kind==='oreDealer')promptText.textContent=oreValue(self?.oreBag)?'광물 전부 팔기 · +'+oreValue(self?.oreBag)+'G':'광물 매입상 · 판매할 광물 없음'
   else if(target?.kind==='hideTrader')promptText.textContent='정글 잡화상 · 가죽 팔기'
   else if(target?.kind==='grandma')promptText.textContent='코코아 할머니와 이야기'

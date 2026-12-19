@@ -39,7 +39,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
  const targetable=(p,q,time)=>q!==p&&active(q)&&q.car<0&&q.bus<0&&!q.ridingLift&&q.dodgeEnd<=time&&
   Math.abs(q.y-p.y)<1.7&&!guarded(q,p)
  function hit(p,q,id,damage=weapons[id].damage[0]){
-  hurt(q,damage,p)
+  hurt(q,damage,p,false,id)
   q.hit++;q.hitWeapon=id;p.landed++
  }
  function add(p,kind,time,ms,a,b=a){
@@ -135,7 +135,7 @@ export function createTricks(players,doors,guarded,hurt,reply,phone){
   }
   release(p)
   if(id==='kick'){
-   hurt(q,p.giantUntil>time?Math.round(rule.damage*1.2):rule.damage,p)
+   hurt(q,p.giantUntil>time?Math.round(rule.damage*1.2):rule.damage,p,false,id)
    q.hit++;q.hitWeapon='kick';p.landed++
   }else q.gripImmune=time+1800
   if(!q.respawnAt){

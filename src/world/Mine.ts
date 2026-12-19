@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {mine,dealer,ridge,ores,smith} from '../../server/shared/mining.mjs'
+import {mine,dealer,ridge,ores,smith,veins} from '../../server/shared/mining.mjs'
 import {pickaxeModel} from '../weapons/Pickaxe'
 import {editableRoads} from '../../server/shared/terrain.mjs'
 import {Player} from '../character/Player'
@@ -56,7 +56,14 @@ export function buildMine(scene:T.Scene){
  part(cart,cube,iron,0,.88,0,2.25,1.1,2.5)
  for(const s of [-1,1])for(const t of [-1,1])part(cart,new T.CylinderGeometry(.36,.36,.2,10),0x24282c,s*1.08,.49,t*.78,1,1,1).rotation.z=1.57
  for(let i=0;i<8;i++)part(cart,stone,i%3?0x626573:ores.gold.color,Math.sin(i*7)*.65,1.43,Math.cos(i*7)*.77,.52,.53,.54)
- const rock=new T.Group();site.add(rock)
+ const rocks=veins.map(v=>{
+ const rock=new T.Group(),depleted=new T.Group()
+ const base=new T.Group();base.position.set(v.x-mine.x,0,v.z-mine.z);base.scale.setScalar(v.r/mine.r)
+ site.add(base);base.add(rock,depleted);depleted.visible=false
+ for(let i=0;i<13;i++){
+  const a=i*2.4,r=i<8?3:1.25
+  part(depleted,stone,i%2?0x797170:0x635e64,Math.sin(a)*r,.2,Math.cos(a)*r,1.25,.65+i%3*.25,1.25)
+ }
  part(rock,stone,0x555663,0,.38,0,4.4,4.8,4.4)
  for(let i=0;i<9;i++){
   const a=i*Math.PI*2/9,x=Math.sin(a),z=Math.cos(a)
@@ -66,6 +73,8 @@ export function buildMine(scene:T.Scene){
    crystal.rotation.order='YXZ';crystal.rotation.set(.59,a,j*.38)
   }
  }
+ return {rock,depleted}
+ })
  for(let i=0;i<48;i++){
   const a=i*2.4,r=6.8+i%10
   part(site,stone,i%2?0x908070:0xa7907b,r*Math.cos(a),.035,r*Math.sin(a),.14+.09*(i%4),.13,.26)
@@ -92,12 +101,16 @@ export function buildMine(scene:T.Scene){
  for(const [i,o] of Object.values(ores).entries())part(stall,gem,o.color,(i-2.5)*.71,1.36,1,.23,.32,.23)
  const duck=new Player({animal:'duck',color:1});duck.setClothing({hat:'straw'})
  duck.root.position.set(dealer.x,.34,dealer.z+.36);scene.add(duck.root)
- function update(distance:number,dt:number,actors:readonly {miningLeft?:number}[]){
+ function update(distance:number,dt:number,actors:readonly {miningLeft?:number;rock?:number}[],state:readonly number[]=[]){
   site.visible=distance<170
   seller.root.visible=duck.root.visible=distance<90
   if(duck.root.visible){
    duck.animate(dt,false);seller.animate(dt,false)
-   rock.scale.y=actors.some(p=>p.miningLeft)?1-.012*Math.sin(performance.now()*.022):1
+   rocks.forEach(({rock,depleted},i)=>{
+    depleted.visible=state[i]<0
+    rock.visible=!depleted.visible
+    rock.scale.y=actors.some(p=>p.rock===i&&p.miningLeft)?1-.012*Math.sin(performance.now()*.022):1
+   })
   }
  }
  return {duck,seller,update}

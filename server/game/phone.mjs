@@ -1,3 +1,4 @@
+import {canWear} from '../shared/mining.mjs'
 // 휴대폰 (src/ui/Phone.ts): friends, gold to a friend, parties and the paid 내 차 호출.
 // Friends and gold are kept by the store (DB 043); parties live only while the server runs.
 // The client sends one action at a time ({do:'friend', name} …) and sees the result in its frame
@@ -72,6 +73,17 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
   if(text)notify(player,text)
  }
  const actions={
+  async title(p,{title}){
+   if(!p.uid||!store?.wearTitle||p.savingTitle||!canWear(title,p.miner?.total))return
+   p.savingTitle=true
+   try{
+    if(await store.wearTitle(p.uid,title)){
+     p.title=title
+     notify(p,title?'['+title+'] 칭호를 달았어요.':'칭호를 해제했어요.')
+    }else notify(p,'아직 사용할 수 없는 칭호예요.',false)
+   }catch{notify(p,'칭호를 저장하지 못했어요.',false)}
+   finally{p.savingTitle=false}
+  },
   // Friends (accounts only: a guest has no friends to keep).
   friend(player,{name}){
    if(!member(player))return notify(player,'친구는 구글 계정으로 입장해야 쓸 수 있어요.',false)
@@ -211,7 +223,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
     if(gold==null)return tell(player,'차를 부르려면 '+carCallPrice+'G가 필요해요.',false)
     setGold(player.uid,gold)
     if(callCar(player,car))return notify(player,'차를 불렀어요. ('+carCallPrice+'G)')
-    return Promise.resolve(store.giveGold?.(player.uid,carCallPrice)).then(back=>{if(back!=null)setGold(player.uid,back);tell(player,'차를 부르지 못해 '+carCallPrice+'G를 돌려드렸어요.',false)})
+    return Promise.resolve(store.giveGold?.(player.uid,carCallPrice,"차량 호출 환불")).then(back=>{if(back!=null)setGold(player.uid,back);tell(player,'차를 부르지 못해 '+carCallPrice+'G를 돌려드렸어요.',false)})
    }))
   },
  }
@@ -248,6 +260,7 @@ export function createPhone({players,reply,setGold,spending,store,callCar,carSea
     }
    }
    const view={
+    title:player.title??'',dug:player.miner?.total??0,
     notice:player.phoneNotice??null,
     call:player.call?{id:player.call.id,role:player.call.role,uid:player.call.uid,name:player.call.name}:null,
     talk:player.phoneTalk??null,

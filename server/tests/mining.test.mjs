@@ -6,7 +6,7 @@ import {memoryStoreForTests} from '../db/postgres.mjs'
 import {defaultShopGoods,shopCatalog} from '../shared/shopgoods.mjs'
 import {landmarkPosition,storedMapLayout} from '../shared/map-layout.mjs'
 import {plazaRoadsFor} from '../shared/terrain.mjs'
-import {mine,smith,digTime,dealer,rollOre,oreValue,ores,oreIds} from '../shared/mining.mjs'
+import {veins,mine,smith,digTime,dealer,rollOre,oreValue,ores,oreIds} from '../shared/mining.mjs'
 import {chooseInteraction} from '../shared/plaza-interactions.mjs'
 import {clearAt} from '../shared/world.mjs'
 import {editableRoads} from '../shared/terrain.mjs'
@@ -94,4 +94,49 @@ test('광산: 상인은 곡괭이만 팔고, 별마다 채굴 시간이 줄고, 
  const layout={...storedMapLayout,landmarks:{...storedMapLayout.landmarks,mine:{x:-312,z:-315}}}
  assert.deepEqual(landmarkPosition('mine',layout),{x:-312,z:-315})
  assert.deepEqual(plazaRoadsFor(layout).find(r=>r.key==='mine-approach').points.at(-1),[-307,-305])
+})
+
+test('개인 광맥과 자정 한도, 누적 칭호',async()=>{
+ const start=Date.parse('2026-01-01T00:00Z')
+ let ms=start
+ const store=memoryStoreForTests({clock:()=>ms})
+ assert.equal(veins.length,3)
+ assert.equal(await store.wearTitle('a','광부'),false)
+ const dig=(uid='a',rock=0)=>store.mineOre(uid,'coal',rock)
+ for(let i=0;i<30;i++)assert.ok((await dig()).bag)
+ assert.ok((await dig()).blocked)
+ assert.ok((await dig('b')).bag)
+ assert.ok((await dig('a',1)).bag)
+ assert.ok(await store.wearTitle('a','광부'))
+ for(let i=31;i<2000;i++){
+  if((i-31)%30===0)ms+=180000
+  assert.ok((await dig()).bag)
+ }
+ assert.ok((await dig('a',2)).blocked)
+ ms=start+15*3600000
+ const {state}=await dig('a',2)
+ assert.equal(state.used,1)
+ assert.equal(state.total,2001)
+ assert.equal(state.title,'광부')
+})
+test('칭호 공개와 개인 채굴 정보 분리, 사망 중복 방지',async()=>{
+ const store=memoryStoreForTests()
+ await store.mineOre('a','coal',1)
+ let now=0,sequence=0
+ const room=createPlaza(()=>now,{phoneStore:store})
+ const a=room.join('오리',{uid:'a',outdoor:await store.outdoor('a')}),b=room.join('곰이',{uid:'b'})
+ const send=(p,extra={})=>room.input(p.token,{x:0,z:0,yaw:0,run:false,dodge:false,attack:false,weapon:'fist',sequence:++sequence,...extra})
+ send(a,{phone:{do:'title',title:'새내기'}})
+ await new Promise(setImmediate)
+ now+=400;room.tick()
+ assert.equal(send(a,{chat:'안녕'}).players.find(p=>p.id===a.id).veinState[1],1)
+ const view=send(b),other=view.players.find(p=>p.id===a.id)
+ assert.equal(other.veinState,undefined)
+ assert.equal(other.title,'새내기')
+ assert.equal(view.chat.find(c=>c.text==='안녕')?.title,'새내기')
+ room._hurt(a.id,500,b.token);room._hurt(a.id,500,b.token)
+ await new Promise(setImmediate)
+ const deaths=await store.activityList('death','오리',null)
+ assert.equal(deaths.length,1)
+ assert.equal(deaths[0].other_name,'곰이')
 })

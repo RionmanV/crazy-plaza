@@ -1,4 +1,4 @@
-import {oreIds,oreValue} from '../shared/mining.mjs'
+import {oreIds,oreValue,veins,veinCapacity,veinRest,mineDay,mineLimit,dailyDigs,canWear} from '../shared/mining.mjs'
 // Only the backend receives a database connection. Browser requests never contain SQL.
 import {weapons,weaponProgress,starThresholds} from '../shared/weapons.mjs'
 import {attendanceRewards,attendanceDay,attendanceState} from '../shared/attendance.mjs'
@@ -45,11 +45,16 @@ export function postgresStore(pool) {
   async saveNpc(id,def) {const row=(await pool.query('SELECT plaza.save_npc($1,$2) AS id',[id??null,JSON.stringify(def)])).rows[0];return row.id==null?null:Number(row.id)},
   async saveClerkQuests(host,def){return (await pool.query('SELECT plaza.save_clerk_quests($1,$2) AS id',[host,JSON.stringify(def)])).rows[0].id},
   async deleteNpc(id) {return (await pool.query('SELECT plaza.delete_npc($1) AS gone',[id])).rows[0].gone},
-  async mineOre(uid,id){return (await pool.query('SELECT plaza.mine_ore($1,$2) AS bag',[uid,id])).rows[0].bag},
+  async mineOre(uid,id,rock){return (await pool.query('SELECT plaza.dig_ore($1,$2,$3) AS result',[uid,id,rock])).rows[0].result},
+  async wearTitle(uid,title){return (await pool.query('SELECT plaza.wear_title($1,$2) AS ok',[uid,title])).rows[0].ok},
+  async recordDeath(v){await pool.query('SELECT plaza.record_death($1,$2,$3,$4,$5)',[v.uid,v.who,v.otherId,v.otherName,v.reason])},
+  async activityList(kind,search,before){
+   return (await pool.query('SELECT id::text,at,kind,uid,who,other_id,other_name,reason,delta::text,balance::text,times FROM plaza.activity_list($1,$2,$3) ORDER BY activity_list.id DESC',[kind,search,before])).rows
+  },
   async sellOre(uid){return (await pool.query('SELECT plaza.sell_ore($1) AS result',[uid])).rows[0].result},
   async outdoor(uid){
-   const [minerals,status,hides]=await Promise.all([pool.query('SELECT plaza.ore_bag($1) AS bag',[uid]),pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid]),pool.query('SELECT * FROM plaza.jungle_hides($1)',[uid])])
-   return {ores:minerals.rows[0].bag,tips_friend:false,hides:0,...status.rows[0],tiger:hides.rows[0]?.tiger??0,leopard:hides.rows[0]?.leopard??0,bear:hides.rows[0]?.bear??0}
+   const [minerals,status,hides]=await Promise.all([pool.query('SELECT plaza.ore_bag($1) AS bag,plaza.miner_state($1) AS miner',[uid]),pool.query('SELECT * FROM plaza.outdoor_status($1)',[uid]),pool.query('SELECT * FROM plaza.jungle_hides($1)',[uid])])
+   return {miner:minerals.rows[0].miner,ores:minerals.rows[0].bag,tips_friend:false,hides:0,...status.rows[0],tiger:hides.rows[0]?.tiger??0,leopard:hides.rows[0]?.leopard??0,bear:hides.rows[0]?.bear??0}
   },
   async setTipsFriend(uid,enabled){await pool.query('SELECT plaza.set_tips_friend($1,$2)',[uid,enabled])},
   // 호랑이 / 표범 / 곰 가죽 (DB 064): {tiger, leopard, bear} after it, null when the bag is full.
@@ -100,7 +105,7 @@ export function postgresStore(pool) {
   async giveWeapon(uid,weapon,count) {await pool.query('SELECT plaza.give_weapon($1,$2,$3)',[uid,weapon,count])},
   async giveGear(uid,id) {await pool.query('SELECT plaza.give_gear($1,$2)',[uid,id])},
   async giveSkill(uid,skill) {await pool.query('SELECT plaza.give_skill($1,$2)',[uid,skill])},
-  async giveGold(uid,amount) {return (await pool.query('SELECT plaza.give_gold($1,$2)::text AS gold',[uid,amount])).rows[0].gold},
+  async giveGold(uid,amount,source='관리자 지급') {return (await pool.query('SELECT plaza.award_gold($1,$2,$3)::text AS gold',[uid,amount,source])).rows[0].gold},
   async tossFountainCoin(uid) {
    return (await pool.query('SELECT plaza.toss_fountain_coin($1)::text AS gold',[uid])).rows[0].gold
   },
@@ -234,7 +239,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
  const skillsOf=uid=>{if(!learned.has(uid))learned.set(uid,new Set());return learned.get(uid)}
  const gearOf=uid=>{if(!gear.has(uid))gear.set(uid,new Set());return gear.get(uid)}
  let guests=0
- const log=[]
+ const log=[],activity=[]
  const weaponTable=Object.fromEntries(Object.entries(weapons).map(([id,w])=>[id==='fist'?'fists':id,[id==='fist'?'맨주먹':w.name,w.maxStars]]))
  const earned=copies=>({stars:weaponProgress(copies).stars,copies,max:3})
  const give=(uid,weapon,count)=>{
@@ -277,11 +282,23 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    const id=current?.[0]??++npcSerial;npcList.set(id,structuredClone(def));return id
   },
   async deleteNpc(id){for(const q of quests.values())for(const key of q.keys())if(questRef(key).npc===id)q.delete(key);return npcList.delete(id)},
-  async mineOre(uid,id){
-   const bag=outdoorOf(uid).ores
+  async recordDeath(v){activity.unshift({id:String(activity.length+1),at:new Date(clock()),kind:'death',uid:v.uid,who:v.who,other_id:v.otherId,other_name:v.otherName,reason:v.reason})},
+  async activityList(kind,search,before){return activity.filter(v=>(!kind||v.kind===kind)&&(!before||Number(v.id)<Number(before))&&[v.who,v.other_name,v.uid,v.other_id].some(x=>x?.includes(search))).slice(0,200)},
+  async wearTitle(uid,title){
+   const state=outdoorOf(uid).miner??={}
+   if(!canWear(title,state.total))return false
+   state.title=title;return true
+  },
+  async mineOre(uid,id,rock){
+   const data=outdoorOf(uid),bag=data.ores,state=data.miner??={},ms=clock()
+   const nodes=state.nodes??={},used=dailyDigs(state,ms),node=nodes[rock]
+   if(!veins[rock]||used>=mineLimit||node?.until>ms)return {blocked:true,state:structuredClone(state)}
    if(!oreIds.includes(id)||bag[id]>=10000)return null
    bag[id]=(bag[id]??0)+1
-   return {...bag}
+   const hits=(node?.hits??0)+1
+   nodes[rock]=hits>=veinCapacity?{until:ms+veinRest}:{hits}
+   Object.assign(state,{day:mineDay(ms),used:used+1,total:(state.total??0)+1})
+   return {bag:{...bag},state:structuredClone(state)}
   },
   async sellOre(uid){
    const data=outdoorOf(uid),bag=data.ores,earned=oreValue(bag)
@@ -290,7 +307,7 @@ export function memoryStoreForTests({clock=Date.now}={}) {
    try{return {bag:{},count:Object.values(bag).reduce((a,b)=>a+b,0),earned,gold:await this.giveGold(uid,earned)}}
    catch(error){for(const id in bag)data.ores[id]=(data.ores[id]??0)+bag[id];throw error}
   },
-  async outdoor(uid){return {...outdoorOf(uid),ores:{...outdoorOf(uid).ores}}},
+  async outdoor(uid){return {...outdoorOf(uid),miner:structuredClone(outdoorOf(uid).miner??{}),ores:{...outdoorOf(uid).ores}}},
   async setTipsFriend(uid,enabled){outdoorOf(uid).tips_friend=enabled},
   async collectHides(uid,amount,kind){const data=outdoorOf(uid);if(!['tiger','leopard','bear'].includes(kind)||data[kind]+amount>10000)return null;data[kind]+=amount;return {tiger:data.tiger,leopard:data.leopard,bear:data.bear}},
   async sellHides(uid,{tiger=0,leopard=0,bear=0}={}){

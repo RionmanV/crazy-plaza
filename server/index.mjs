@@ -80,7 +80,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
   phoneStore:store.friends?store:null,onDonate:(uid,amount)=>store.donate(uid,amount),onCharity:uid=>store.charity(uid),
   onQuest:{start:(uid,id)=>store.startQuest(uid,id),drop:(uid,id)=>store.dropQuest?.(uid,id),finish:(uid,id,reward,repeat,gear)=>store.finishQuest(uid,id,reward,repeat,gear)},
   // 몬스터 빌딩: monsters' gold and 관리인's job rewards.
-  dungeonNpcs:true,wildlifeNpcs:true,onLoot:(uid,amount)=>store.giveGold(uid,amount),
+  dungeonNpcs:true,wildlifeNpcs:true,onLoot:(uid,amount,label)=>store.giveGold(uid,amount,label),
   onEquip:(uid,weapon)=>{
   void store.equip(uid,dbWeapon(weapon)).catch(()=>console.error('Weapon save failed'))
  },onCoin:uid=>store.tossFountainCoin(uid),onBuy:async(uid,good)=>{
@@ -105,7 +105,7 @@ export function createAuthServer(env = process.env, googleFetch = fetch, store, 
    if(kind==='weapon'){await store.giveWeapon(uid,dbWeapon(value),count);return syncWeapon(uid,value)}
    if(kind==='gear')return await store.giveGear(uid,value)
    if(kind==='skill')return await store.giveSkill(uid,value)
-   if(kind==='gold')return await store.giveGold(uid,count)
+   if(kind==='gold')return await store.giveGold(uid,count,'관리자 명령')
   }catch(e){console.error('Admin grant failed:',kind,e?.code??'');throw e}
  }})
  // Guest accounts are cheap to make; a global budget keeps a script from flooding the table.

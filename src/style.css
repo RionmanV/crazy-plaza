@@ -945,3 +945,7 @@ body.photo-mode #friend-chat{display:none}
 #hide-shop .hide-row button{min-width:2.2em;padding:4px 8px}
 #hide-shop .hide-total{font-weight:700}
 #hide-shop{width:min(400px,calc(100vw - 24px))}
+.phone-app-view[data-app=titles] .phone-btn{width:100%;display:flex;align-items:center;justify-content:space-between;margin:5px 0;min-height:35px;padding:6px 10px}
+.phone-app-view[data-app=titles] .phone-btn[aria-pressed=true]{background:#216956;color:white;opacity:1}
+.phone-app-view[data-app=titles] small{font-size:11px}
+.phone-app-view[data-app=titles] p{font-size:12px;margin:5px 0 10px}

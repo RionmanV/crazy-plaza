@@ -268,6 +268,12 @@ export function createAdminServer({store, plaza, music, port=8090}) {
    const online = plaza.online()
    return {members: (await store.adminMembers(q)).map(m=>({...m, online: online.has(m.id)}))}
   }
+  if(req.method==='GET'&&path==='/activity'){
+   const params=new URL(req.url,'http://localhost').searchParams
+   const kind=params.get('kind')||'',q=(params.get('q')||'').trim().slice(0,80),before=params.get('before')||null
+   if(!['','death','gold'].includes(kind)||before&&!/^\d{1,18}$/.test(before))throw fail(400,'기록 검색 조건을 확인해 주세요.')
+   return {rows:await store.activityList(kind,q,before)}
+  }
   if (req.method==='GET'&&path==='/log') return {log: await store.adminLog(200)}
   // Plaza entry lock (same as /lock): only accounts in the plaza right now may join.
   if (req.method==='GET'&&path==='/lock') return {locked: plaza.isLocked()}

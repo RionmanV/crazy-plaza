@@ -1,3 +1,4 @@
+import {titles} from '../../server/shared/mining.mjs'
 import {ownedCars,specOf,vehicleName,type OwnedCarId} from '../../server/shared/cars.mjs'
 import {block,blocked,blockedNames,onBlockChange,unblock} from './Blocklist'
 import type {PhoneAction,PhoneView,PhoneFriend,DuckOrder,HomeView} from '../net/Network'
@@ -13,6 +14,7 @@ const apps=[
  {id:'gallery',name:'갤러리',icon:'🖼️'},
  {id:'friends',name:'친구',icon:'💬'},
  {id:'add',name:'친구 추가',icon:'➕'},
+ {id:'titles',name:'칭호',icon:'🏅'},
  {id:'blocks',name:'차단 목록',icon:'🚫'},
  {id:'party',name:'파티',icon:'🎉'},
  {id:'cars',name:'내 차',icon:'🚗'},
@@ -209,6 +211,7 @@ export class Phone{
   else if(app.id==='call')this.callApp(body,view)
   else if(app.id==='friends')this.friendsApp(body,view)
   else if(app.id==='add')this.addApp(body,view)
+  else if(app.id==='titles')this.titleApp(body,view)
   else if(app.id==='blocks')this.blockApp(body)
   else if(app.id==='party')this.partyApp(body,view)
   else if(app.id==='duck')this.duckApp(body,view)
@@ -225,7 +228,20 @@ export class Phone{
  }
 
  // What the open app shows; it is drawn again when this changes.
+ private titleApp(body:HTMLElement,view:PhoneView|null){
+  const active=view?.title??'',count=view?.dug??0
+  const card=this.section(active?'사용 중 · ['+active+']':'칭호 선택',el('p','','누적 채굴 '+count.toLocaleString('ko-KR')+'회'))
+  for(const [title,need] of Object.entries({'':0,...titles})){
+   const locked=need>count,selected=active===title
+   const row=this.action(title?'['+title+']':'칭호 없음','phone-btn-soft',()=>this.host.send({do:'title',title}))
+   row.append(el('small','',locked?'채굴 '+need.toLocaleString('ko-KR')+'회':selected?'선택됨':'선택'))
+   row.disabled=locked||selected
+   row.setAttribute('aria-pressed',String(selected));card.append(row)
+  }
+  body.append(card)
+ }
  private dataKey(view:PhoneView|null){
+  if(this.app==='titles')return JSON.stringify([view?.title,view?.dug])
   const duck=view?.duck
   return JSON.stringify([view?.bell,view?.hasBell,view?.friends,view?.party?.members.map(m=>[m.id,m.name]),view?.party?.leader,view?.invites,this.host.gold(),this.app==='party'?this.nearby().map(p=>p.id):0,
    this.app==='duck'&&duck?[duck.name,duck.party,duck.order,duck.thinking,Math.round(duck.hp)]:0,this.app==='home'?this.host.home()?.mine??null:0])
